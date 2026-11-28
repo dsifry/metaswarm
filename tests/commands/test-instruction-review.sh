@@ -199,10 +199,10 @@ fi
 # Allowlist: "<file>|<fixed text on the line>|<reason>". Only lines that describe a PR and do not instruct creating one.
 PR_ALLOW=(
   "commands/create-issue.md|Create comprehensive PR|Related Commands list entry describing /create-pr, not an instruction"
-  "agents/issue-orchestrator.md|Create PR|ASCII flow diagram node; the pre-PR /self-reflect step is in the workflow text"
-  "skills/start/agents/issue-orchestrator.md|Create PR|copy of agents/issue-orchestrator.md"
-  "agents/security-auditor-agent.md|Create PR|ASCII flow diagram node in the audit report, not an instruction"
-  "skills/start/agents/security-auditor-agent.md|Create PR|copy of agents/security-auditor-agent.md"
+  "agents/issue-orchestrator.md|=Create PR|ASCII flow diagram node; the pre-PR /self-reflect step is in the workflow text"
+  "skills/start/agents/issue-orchestrator.md|=Create PR|copy of agents/issue-orchestrator.md"
+  "agents/security-auditor-agent.md|=Create PR|ASCII flow diagram node in the audit report, not an instruction"
+  "skills/start/agents/security-auditor-agent.md|=Create PR|copy of agents/security-auditor-agent.md"
   "agents/sre-agent.md|Create PR for exponential backoff|incident-report action-item example"
   "skills/start/agents/sre-agent.md|Create PR for exponential backoff|copy of agents/sre-agent.md"
   "skills/pr-shepherd/SKILL.md|Agent just created a PR|pr-shepherd trigger: the PR already exists"
@@ -211,7 +211,15 @@ PR_ALLOW=(
   "skills/setup/templates/task-completion-checklist.md|Do NOT push or create a PR if coverage|copy of templates/task-completion-checklist.md"
 )
 pr_allowed() { local e; for e in "${PR_ALLOW[@]}"; do
-  [ "${e%%|*}" = "$1" ] && { t="${e#*|}"; t="${t%%|*}"; case "$2" in *"$t"*) return 0;; esac; }; done; return 1; }
+  [ "${e%%|*}" = "$1" ] && { t="${e#*|}"; t="${t%%|*}"
+    # "=text" entries match a whole line (a diagram node), so a real instruction on another line is not exempt
+    case "$t" in =*) l="${2#"${2%%[![:space:]]*}"}"; [ "$l" = "${t#=}" ] && return 0;;
+      *) case "$2" in *"$t"*) return 0;; esac;; esac; }; done; return 1; }
+if pr_allowed "agents/issue-orchestrator.md" "Create PR immediately"; then
+  fail "per-occurrence scan: a real 'Create PR immediately' instruction must not be exempted by the diagram allowlist"
+else
+  pass "per-occurrence scan: diagram exceptions match the whole diagram line only"
+fi
 pr_offenders=""
 pr_n=0
 while IFS= read -r f; do

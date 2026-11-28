@@ -59,7 +59,7 @@ When working before the PR, run the `/self-reflect` Step 7 instruction review an
 
 ### Step 1: Learning Extraction (end of round, before the PR; also after a merge)
 
-At the end of a round of work, or when a PR is merged:
+At the end of a round of work, or when a PR is merged. Before the PR exists there is no `<pr-number>`: skip the `gh` commands below and extract from the BEADS task, the round's review findings and user corrections in the session, and the commit history on the branch. The `gh` commands apply once a PR exists.
 
 ```bash
 # Get the BEADS task

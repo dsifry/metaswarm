@@ -660,7 +660,7 @@ Before closing the epic, verify ALL of the following:
 - [ ] Human has approved merge
 - [ ] PR is merged to main
 - [ ] GitHub Issue is closed
-- [ ] Pre-PR /self-reflect ran before `gh pr create`, including the instruction review answered by the user, and approved edits were committed in the same commit as the knowledge-base updates
+- [ ] Pre-PR /self-reflect ran before `gh pr create`, including the instruction review (answered by the user, handed off unanswered and listed in the PR body, or `none, because ...`), and approved edits were committed in the same commit as the knowledge-base updates
 - [ ] (Optional) Post-merge Knowledge Curator follow-up spawned
 - [ ] External dependencies identified and user confirmed credentials available
 - [ ] UI/UX flows documented and integration work units completed
