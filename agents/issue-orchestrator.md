@@ -396,12 +396,12 @@ git log main..HEAD --oneline
 
 ### Phase 4: Pre-PR Reflection, PR & Merge
 
-**Step 4a (REQUIRED, before the PR): run `/self-reflect`.** After the final comprehensive review passes and BEFORE `gh pr create`, run `/self-reflect` in this session (or have the Knowledge Curator return its output, see below). Its Step 7 instruction review is required and never skipped:
+**Step 4a (REQUIRED, before the PR): run `/self-reflect`.** After the final comprehensive review passes and BEFORE `gh pr create`, run `/self-reflect` in this session (or have the Knowledge Curator return its output, see below). Its Step 7 instruction review is required and never skipped. You are a Task subagent, so you cannot ask the user and you do not apply instruction edits (see "When running as a subagent" in `commands/self-reflect.md`):
 
 1. Produce the "Instruction changes proposed" list (project CLAUDE.md, agent and skill prompts, and metaswarm itself; "none, because ..." is allowed).
-2. A Task subagent cannot ask the user, so YOU relay the list to the user as one decision request (see Decision requests in `guides/delivery-scope.md`).
-3. Commit the approved edits in the same commit as the knowledge-base updates. Rejected items are recorded as rejected.
-4. Create the PR only after the user has answered. If the session must hand off before an answer, leave the items unapplied and list them in the PR body as open questions.
+2. RETURN the list to your spawner (the main session, the Swarm Coordinator or whoever launched you) before `gh pr create`, and stop there. Do not ask the user and do not apply the edits. The spawner asks the decision request (see Decision requests in `guides/delivery-scope.md`), or relays it upward until it reaches the main session.
+3. When the spawner hands back, the approved edits are committed on the branch in the same commit as the knowledge-base updates (or an adjacent one). Rejected items are recorded as rejected.
+4. Create the PR only after the spawner hands back. If the main session handed off without an answer, leave the items unapplied and list them in the PR body as open questions.
 
 Post-merge Knowledge Curator runs (Phase 5) are an optional follow-up. Instruction changes are never made there.
 

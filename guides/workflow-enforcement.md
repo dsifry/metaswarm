@@ -90,4 +90,4 @@ Reply with a letter. If there's no answer: nothing starts; the plan stays ready 
 2. **Ask.** Present the list as one decision request (see Decision requests in `guides/delivery-scope.md`): items 1, 2, 3, each with options A, B, C and a default.
 3. **Commit.** Commit the approved project-instruction edits together with the knowledge-base updates, so they land in the same PR. Rejected items are recorded as rejected.
 
-Do not create the PR, or present merge or PR options, until this step has run.
+Do not create the PR, or present merge or PR options, until this step has run. The default leaves edits unapplied: an item the user has not approved is not applied, and is listed in the PR body as an open question. The decision-request format is in `guides/delivery-scope.md`. A subagent returns the list to its parent before the PR; only the main session asks and applies (see "When running as a subagent" in `commands/self-reflect.md`).

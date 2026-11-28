@@ -145,10 +145,10 @@ Coverage thresholds are enforced as a blocking gate. Do NOT push or create a PR 
 
 ### 8. Agent Full-Lifecycle PR Ownership (MANDATORY for worktree agents)
 
-When working as a task agent in a worktree (spawned by an orchestrator), you own the **complete lifecycle** -- not just implementation. Do NOT return to the orchestrator after committing. You must:
+When working as a task agent in a worktree (spawned by an orchestrator), you own the **complete lifecycle** -- not just implementation. Do NOT stop after committing, with one exception: RETURN to the orchestrator before the PR (see the `/self-reflect` item below). You must:
 
 - [ ] **Coverage gate (BLOCKS PR creation)**: If `.coverage-thresholds.json` exists, read `enforcement.command` from it and run that command. Verify ALL thresholds are met. **Do NOT push or create a PR if coverage is below any threshold. Fix coverage first.**
-- [ ] **Run `/self-reflect` BEFORE the PR** (its instruction review is required; commit the approved edits with the knowledge-base updates in the same commit; unanswered items are listed in the PR body as open questions)
+- [ ] **Run `/self-reflect` BEFORE the PR** (its instruction review is required). You are a subagent and only the main session may put the decision request, so produce the "Instruction changes proposed" list and RETURN it to the orchestrator before `gh pr create`. The orchestrator puts it (or relays upward to the main session), the approved edits are committed with the knowledge-base updates in the same commit, and then you create the PR. Unanswered items stay unapplied and are listed in the PR body as open questions
 - [ ] Push branch to remote: `git push -u origin HEAD`
 - [ ] Create PR: `gh pr create --title "..." --body "..."`
 - [ ] Shepherd PR through CI (monitor checks, fix failures)

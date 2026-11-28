@@ -215,7 +215,7 @@ Always validate in this order (fail fast):
 ## PR Creation Workflow
 
 1. **Verify branch**: `git branch --show-current`
-2. **Run `/self-reflect` first** (required instruction review included); commit knowledge-base updates and approved instruction edits in the same commit, before the PR
+2. **Run `/self-reflect` first** (required instruction review included); commit knowledge-base updates and approved instruction edits in the same commit, before the PR. Run as a subagent, return the "Instruction changes proposed" list to the parent before `gh pr create`; the main session asks and the approved edits are committed, then the PR is created
 3. **Push branch**: `git push -u origin <branch-name>`
 4. **Create PR with comprehensive description**:
 

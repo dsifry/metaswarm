@@ -290,9 +290,9 @@ Each agent owns the complete lifecycle of its story:
 1. Implement (TDD, in worktree)
 2. Run validation (lint, typecheck, test, coverage)
 3. Commit changes
-4. Run /self-reflect (instruction review required) and commit its output
+4. Run /self-reflect (instruction review required); RETURN the "Instruction changes proposed" list to the orchestrator; the orchestrator asks, and the approved edits are committed with the knowledge-base updates
 5. Push branch
-6. Create PR (gh pr create)
+6. Create PR (gh pr create), after the orchestrator hands back
 7. Shepherd PR through CI
 8. Address EVERY code review comment (fix or explain)
 9. Resolve ALL review threads

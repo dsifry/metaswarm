@@ -66,7 +66,9 @@ ELSE → Task Mode (default, current behavior)
 
 ### Task Mode (Default)
 
-Fire-and-forget `Task()` subagents per worktree orchestrator, each with role type `roleType("issue-orchestrator")` (resolved per [Role type resolution](../guides/agent-coordination.md#role-type-resolution)). Each gets full context in its prompt. No cross-agent communication. This is the existing behavior.
+Fire-and-forget `Task()` subagents per worktree orchestrator, each with role type `roleType("issue-orchestrator")` (resolved per [Role type resolution](../guides/agent-coordination.md#role-type-resolution)). Each gets full context in its prompt. No cross-agent communication, except that each orchestrator returns its instruction-review list before its PR.
+
+**Collect the returns before any PR**: each Issue Orchestrator RETURNS its "Instruction changes proposed" list (from `/self-reflect` Step 7) before it runs `gh pr create`, so the spawn is not fire-and-forget past that point. Tell each orchestrator so in its prompt. Collect these returns before any PR is created. If the coordinator is a subagent, it relays each list upward to the main session, which asks it as one decision request (see `guides/delivery-scope.md`) and commits the approved edits on that orchestrator's branch. Then let the orchestrator continue to `gh pr create`. If the main session hands off without an answer, the items stay unapplied and the orchestrator lists them in the PR body as open questions.
 
 ### Team Mode
 
@@ -133,7 +135,7 @@ Review the output for patterns about multi-agent coordination and conflict resol
 2. Swarm Coordinator receives event
 3. Check priority and existing workload
 4. Select available worktree OR queue if all busy
-5. Spawn Issue Orchestrator (role type `roleType("issue-orchestrator")`) in selected worktree
+5. Spawn Issue Orchestrator (role type `roleType("issue-orchestrator")`) in selected worktree, told to return its instruction-review list before its PR, and collect that return before any PR is created
 6. Record assignment in active-assignments.jsonl
 7. Post GitHub comment: "🤖 Agent claiming this work"
 ```

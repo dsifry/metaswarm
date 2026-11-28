@@ -104,5 +104,5 @@ echo '{"id": "...", ...}' >> .beads/knowledge/gotchas.jsonl
 ## Maintenance
 
 - **Weekly**: Knowledge Curator reviews for staleness
-- **On PR merge**: Extract learnings from CodeRabbit
+- **Before the PR**: `/self-reflect` extracts learnings (CodeRabbit comments included) and ships them in the same PR
 - **On incident**: Add post-mortem learnings

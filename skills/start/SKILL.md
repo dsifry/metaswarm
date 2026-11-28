@@ -408,11 +408,12 @@ If the CI check is stale: `gh workflow run gtg.yml -f pr_number=<PR_NUMBER>`
 
 Every PR gets the same cycle, however it was created:
 
-1. **Create the PR** with `gh pr create` and a proper title/body
-2. **Start pr-shepherd** right away with `/pr-shepherd <pr-number>`
-3. **PR Shepherd monitors**: CI status, review comments, thread resolution
-4. **Auto-fixes**: Lint, type errors, test failures in your code
-5. **Reports when ready**: All CI green, all threads resolved
+1. **Run `/self-reflect` first**, with its required instruction review. In a subagent, return the "Instruction changes proposed" list to the parent before the PR; the main session asks and commits the approved edits
+2. **Create the PR** with `gh pr create` and a proper title/body
+3. **Start pr-shepherd** right away with `/pr-shepherd <pr-number>`
+4. **PR Shepherd monitors**: CI status, review comments, thread resolution
+5. **Auto-fixes**: Lint, type errors, test failures in your code
+6. **Reports when ready**: All CI green, all threads resolved
 
 ---
 
@@ -530,9 +531,12 @@ Your task:
 - GitHub Issue: #123
 - Begin the orchestration workflow
 
-Follow the workflow phases exactly as specified.`,
+Follow the workflow phases exactly as specified.
+- Before gh pr create, RETURN the "Instruction changes proposed" list from /self-reflect Step 7 and stop. Do not ask the user and do not apply instruction edits.`,
 });
 ```
+
+**Handling the return**: the Issue Orchestrator is a subagent and cannot ask the user. When it returns the "Instruction changes proposed" list, the main session asks it as one decision request (see Decision requests in `guides/delivery-scope.md`). If you are yourself a subagent, relay the list upward until it reaches the main session. Then commit the approved edits on the orchestrator's branch with the knowledge-base updates, and resume or message the orchestrator so it creates the PR. If the main session must hand off without an answer, the items stay unapplied and are listed in the PR body as open questions.
 
 ---
 

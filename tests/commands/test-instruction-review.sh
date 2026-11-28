@@ -140,6 +140,48 @@ for F in commands/self-reflect.md skills/orchestrated-execution/SKILL.md; do
 done
 need commands/self-reflect.md "never commit to the default branch" 'default branch'
 
+# 10. Subagent rule: only the main session asks and applies; a subagent RETURNS the list to its parent before the PR.
+F=commands/self-reflect.md
+echo "Subagent rule: $F"
+if grep -qi 'subagent' "$REPO_ROOT/$F" && grep -qi 'return' "$REPO_ROOT/$F" && grep -qi 'parent' "$REPO_ROOT/$F" \
+  && grep -qF 'When running as a subagent' "$REPO_ROOT/$F"; then
+  pass "$F: subagent rule (subagent + return + parent)"
+else
+  fail "$F: subagent rule (subagent + return + parent)"
+fi
+
+# 10b. Structural scan: any file that mentions both /self-reflect and gh pr create must say the list is
+# returned to the parent/orchestrator before the PR (or that it runs in the main session).
+offenders=""
+scanned=0
+while IFS= read -r f; do
+  rel="${f#$REPO_ROOT/}"
+  if grep -qF '/self-reflect' "$f" && grep -qF 'gh pr create' "$f"; then
+    scanned=$((scanned + 1))
+    if grep -qiE 'return[^.]{0,120}(parent|orchestrator|spawner)|main session' "$f"; then :; else offenders="$offenders $rel"; fi
+  fi
+done < <(find "$REPO_ROOT/agents" "$REPO_ROOT"/skills/*/agents "$REPO_ROOT/templates" "$REPO_ROOT/skills/setup/templates" "$REPO_ROOT/guides" "$REPO_ROOT"/skills/*/guides -type f -name '*.md' 2>/dev/null)
+if [ "$scanned" -ge 1 ] && [ -z "$offenders" ]; then
+  pass "structural scan: $scanned files with /self-reflect and gh pr create all return to the parent first"
+else
+  fail "structural scan: files lacking the return-to-parent rule (scanned $scanned):$offenders"
+fi
+
+# 10c. docs/index.html pipeline has a reflect step before PR Creation.
+lrf=$(grep -n 'Reflect + review instructions' "$REPO_ROOT/docs/index.html" | head -1 | cut -d: -f1) || true
+lpc=$(grep -n 'PR Creation' "$REPO_ROOT/docs/index.html" | head -1 | cut -d: -f1) || true
+if [ -n "$lrf" ] && [ -n "$lpc" ] && [ "$lrf" -lt "$lpc" ]; then pass "docs/index.html: reflect step before PR Creation"; else fail "docs/index.html: reflect step before PR Creation"; fi
+
+# 10d. Knowledge READMEs do not time extraction at PR merge.
+for f in knowledge/README.md skills/setup/knowledge/README.md; do
+  if grep -qE 'On PR merge\**: Extract learnings' "$REPO_ROOT/$f"; then fail "$f: no 'On PR merge: Extract learnings'"; else pass "$f: no 'On PR merge: Extract learnings'"; fi
+done
+
+# 10e. Spawners handle the return.
+need skills/start/SKILL.md "spawner handles the orchestrator's returned list" 'Instruction changes proposed'
+need agents/swarm-coordinator-agent.md "swarm coordinator collects returns before any PR" 'before any PR'
+need guides/workflow-enforcement.md "default leaves edits unapplied" 'unapplied'
+
 echo
 echo "Results: $PASS passed, $FAIL failed"
 DONE=1

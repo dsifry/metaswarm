@@ -207,6 +207,10 @@ Produce an **Instruction changes proposed** list. Each item names the target fil
 
 The list may be `Instruction changes proposed: none, because <reason>` (for example, "no review comments, corrections or failures this round"). It is never omitted.
 
+### When running as a subagent
+
+Only the main session (the one talking to the user) asks the decision request and applies instruction edits. An agent running `/self-reflect` as a subagent (a Task, an Issue Orchestrator, a worktree task agent, a Knowledge Curator) does 7a only: it produces the "Instruction changes proposed" list and neither asks nor applies. It RETURNS the list to its parent before `gh pr create`. The parent asks, or relays upward until the request reaches the main session, then commits the approved edits on the branch. The subagent may create the PR after the parent hands back. If the main session must hand off without an answer, the items stay unapplied by default and are listed in the PR body as open questions.
+
 ### 7b. Ask the user
 
 Present the list as one decision request, in the format `guides/delivery-scope.md` defines (see Decision requests): items numbered 1, 2, 3, the recommended option first as Option A, and the default. The default for an item that edits instructions is to leave it unapplied. Questions never block independent work: continue the report and other work while waiting. If the list is `none, because ...`, state it in the report and ask nothing.
