@@ -168,7 +168,7 @@ When the task has a spec with Definition of Done items, use the orchestrated exe
 2. **Plan Review Gate (BLOCKING)** — submit plan to adversarial review (3 reviewers: Feasibility, Completeness, Scope & Alignment must all PASS). This gate is MANDATORY — do NOT present the plan to the user or begin implementation until all 3 reviewers PASS. See `skills/plan-review-gate/SKILL.md`
 3. **Execute** the 4-phase loop per work unit: IMPLEMENT → VALIDATE → ADVERSARIAL REVIEW → COMMIT
 4. **Final review** after all work units: cross-unit integration check
-5. **Self-reflect**: Run `/self-reflect` to extract learnings, then commit knowledge base updates
+5. **Self-reflect**: Run `/self-reflect` to extract learnings. Its instruction review is required and never skipped (proposed changes to CLAUDE.md, agent and skill prompts, and metaswarm itself, asked as one decision request). Then commit knowledge base updates and approved instruction edits
 6. **Create PR** — knowledge base changes are included in the PR
 
 See the `orchestrated-execution` skill for the full pattern. Key principles:

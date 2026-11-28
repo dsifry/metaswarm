@@ -35,7 +35,7 @@ This runs the full orchestration pipeline: Research -> Plan -> Plan Review Gate 
 - **Assumptions** -> never label your own proposal as a user decision, and restate an answer that changes the design and get it confirmed before relying on it.
 - **After a project-sized design doc is committed** -> MUST run `/metaswarm:review-design` before planning (see the metaswarm plugin's `guides/workflow-enforcement.md`)
 - **After the plan is written** -> MUST run Plan Review Gate before writing-plans presents the plan (see the metaswarm plugin's `guides/workflow-enforcement.md`)
-- **Before finishing branch** -> MUST run `/metaswarm:self-reflect` before PR
+- **Before finishing branch** -> MUST run `/metaswarm:self-reflect` before PR (its instruction review is required, never skipped; approved edits are committed with the knowledge base updates)
 - **Coverage** -> `.coverage-thresholds.json` is the single source of truth. BLOCKING gate.
 - **TDD is mandatory** -> Write tests first, watch them fail, then implement
 

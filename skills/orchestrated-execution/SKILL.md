@@ -881,7 +881,10 @@ Final review PASSED. Before creating the PR, extracting learnings...
 /self-reflect
 
 Learnings captured: [N] items added to knowledge base.
-Committing knowledge base updates...
+Instruction review (REQUIRED, Step 7 of /self-reflect):
+  Instruction changes proposed: [list, or "none, because ..."]
+  Asked the user as one decision request: [approved / rejected per item]
+Committing knowledge base updates and approved instruction edits...
 Proceeding to PR creation.
 ```
 
@@ -889,7 +892,9 @@ Proceeding to PR creation.
 
 **Follow-ups go in the PR body.** Collect every follow-up recorded by the gates and work units (BEADS task IDs, or the `### Follow-ups` lists kept when `bd` was unavailable) and include them in the PR body under a `### Follow-ups` heading, so non-blocking findings are not lost.
 
-**Knowledge base changes are part of the PR.** After self-reflect updates the knowledge base files, commit them alongside the implementation. This ensures learnings are reviewed as part of the PR and land atomically with the code that generated them. Do NOT defer knowledge base commits to a separate PR or post-merge step.
+**The instruction review is required.** Every `/self-reflect` run includes the instruction review (Step 7 of `commands/self-reflect.md`): an "Instruction changes proposed" list covering the project's CLAUDE.md, agent and skill prompts, and metaswarm itself, asked of the user as one decision request (see Decision requests in `guides/delivery-scope.md`). The list may say "none, because ..." but is never skipped. Do not create the PR until the user has answered it (or its stated default applied). For changes to metaswarm itself, offer an issue or PR on `dsifry/metaswarm`; never file one automatically.
+
+**Knowledge base changes are part of the PR.** After self-reflect updates the knowledge base files, commit them, together with the approved project-instruction edits from the instruction review, alongside the implementation. Rejected instruction changes are recorded as rejected. This ensures learnings are reviewed as part of the PR and land atomically with the code that generated them. Do NOT defer knowledge base commits to a separate PR or post-merge step.
 
 ---
 
@@ -1040,5 +1045,6 @@ After all work units:
 - [ ] Verify SERVICE-INVENTORY.md is complete
 - [ ] Present final report
 - [ ] Run `/self-reflect` to capture learnings (BEFORE PR creation)
-- [ ] Commit knowledge base updates (included in the PR)
+- [ ] Run the instruction review (required step of `/self-reflect`): proposed list shown to the user as one decision request
+- [ ] Commit knowledge base updates and approved instruction edits (included in the PR)
 - [ ] Proceed to PR creation

@@ -87,8 +87,8 @@ When writing-plans has written a plan, run the Plan Review Gate before writing-p
 
 ### Before Finishing a Development Branch
 
-1. **RUN `/metaswarm:self-reflect`** to capture learnings
-2. **COMMIT** the knowledge base updates
+1. **RUN `/metaswarm:self-reflect`** to capture learnings. Its instruction review is REQUIRED and never skipped: proposed changes to GEMINI.md, agent and skill prompts and metaswarm itself, asked as one decision request
+2. **COMMIT** the knowledge base updates and the approved instruction edits
 3. **THEN** proceed to PR creation
 
 ### Coverage Source of Truth

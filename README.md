@@ -17,7 +17,7 @@ metaswarm is an extraction of a production-tested agentic orchestration system. 
 - **External AI tool delegation**: Optionally delegate implementation and review tasks to OpenAI Codex CLI and Google Gemini CLI for cost savings and cross-model adversarial review
 - **Visual review**: Playwright-based screenshot capture for reviewing web UIs, presentations, and rendered pages
 - **PR lifecycle automation**: Autonomous CI monitoring, review comment handling, and thread resolution
-- **Workflow enforcement**: Mandatory quality gate intercepts at every handoff point — agents cannot skip design review, plan review, or knowledge capture
+- **Workflow enforcement**: Mandatory quality gate intercepts at every handoff point — agents cannot skip design review, plan review, knowledge capture, or the instruction review
 - **Context recovery**: Approved plans and execution state persist to disk via BEADS, surviving context compaction and session interruption
 
 ## Architecture
@@ -186,6 +186,10 @@ After every PR merge, the self-reflect workflow (`/self-reflect`) analyzes what 
 - **Code review feedback** — Extracts patterns, gotchas, and anti-patterns from reviewer comments (both human and automated) and writes them back to the knowledge base as structured JSONL entries
 - **Build and test failures** — Captures what broke and why, so agents avoid the same mistakes in future tasks
 - **Architectural decisions** — Records the rationale behind choices so future agents understand the "why", not just the "what"
+
+### Required Instruction Review
+
+Every `/self-reflect` run ends with a required instruction review; it is never skipped. It lists "Instruction changes proposed" for the project's CLAUDE.md, agent and skill prompts, and metaswarm itself (an issue or PR on `dsifry/metaswarm` is offered, never filed automatically). The list can say "none, because ...". You approve or reject it as one decision request (items 1, 2, 3, options A, B, C), and the approved edits are committed with the knowledge-base updates so they ship in the same pull request.
 
 ### Conversation Introspection
 

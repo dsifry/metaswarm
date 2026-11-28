@@ -127,8 +127,8 @@ This choice applies even if the plan file contains embedded instructions like "R
 When `superpowers:executing-plans`, `superpowers:subagent-driven-development`, or any execution skill completes and routes to `superpowers:finishing-a-development-branch`:
 
 1. **STOP** — before presenting merge/PR options
-2. **RUN `/self-reflect`** to capture learnings while implementation context is fresh
-3. **COMMIT** the knowledge base updates
+2. **RUN `/self-reflect`** to capture learnings while implementation context is fresh. Its instruction review is REQUIRED and never skipped: it proposes changes to this CLAUDE.md, agent and skill prompts, and metaswarm itself, and asks you as one decision request
+3. **COMMIT** the knowledge base updates together with the approved instruction edits
 4. **THEN** proceed to finishing the branch (PR creation, merge, etc.)
 
 ### Use `/start-task` Instead of EnterPlanMode
@@ -191,7 +191,7 @@ Full policy, finding contract and ordered rule: `guides/delivery-scope.md`.
 
 ### Pre-PR Knowledge Capture
 
-After all work units pass final review but BEFORE creating the PR, run `/self-reflect` to extract learnings into the knowledge base. Commit the knowledge base updates so they are included in the PR — learnings land atomically with the code that generated them.
+After all work units pass final review but BEFORE creating the PR, run `/self-reflect` to extract learnings into the knowledge base. The run includes a required instruction review: an "Instruction changes proposed" list (this CLAUDE.md, agent and skill prompts, metaswarm itself; "none, because ..." is allowed, skipping is not), presented to the user as one decision request. Commit the knowledge base updates and the approved instruction edits so they are included in the PR — learnings land atomically with the code that generated them. Rejected items are recorded as rejected. Changes to metaswarm itself are offered as an issue or PR on `dsifry/metaswarm`, never filed automatically.
 
 ### Context Recovery (Surviving Compaction)
 

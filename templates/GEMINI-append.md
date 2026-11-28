@@ -40,7 +40,7 @@ This project uses [metaswarm](https://github.com/dsifry/metaswarm) for multi-age
 - **Assumptions** -> never label your own proposal as a user decision, and restate an answer that changes the design and get it confirmed before relying on it.
 - **After a project-sized design doc is committed** -> MUST run Design Review Gate before planning or implementation (see the metaswarm plugin's `guides/workflow-enforcement.md`)
 - **After the plan is written** -> MUST run Plan Review Gate before writing-plans presents the plan (see the metaswarm plugin's `guides/workflow-enforcement.md`)
-- **Before finishing a branch** -> MUST run `/metaswarm:self-reflect` and commit knowledge base updates before PR creation
+- **Before finishing a branch** -> MUST run `/metaswarm:self-reflect` (its instruction review is required, never skipped: proposed changes to GEMINI.md, agent and skill prompts and metaswarm itself, asked as one decision request) and commit knowledge base updates and approved instruction edits before PR creation
 - **Coverage** -> `.coverage-thresholds.json` is the single source of truth. All skills must check it.
 - **Subagents** -> NEVER use `--no-verify`, NEVER `git push --force` without approval, NEVER self-certify, ALWAYS follow TDD, STAY within file scope
 

@@ -81,3 +81,13 @@ I implement every task myself in this session, then one fresh reviewer checks th
 - Cons: no independent review until the end.
 
 Reply with a letter. If there's no answer: nothing starts; the plan stays ready and I wait for your choice.
+
+## Instruction review (required)
+
+`/self-reflect` runs before every PR (pre-PR capture in orchestrated execution, and before finishing a development branch), and every run includes the instruction review: Step 7 of `commands/self-reflect.md`. It is required and never skipped.
+
+1. **Propose.** Produce an "Instruction changes proposed" list covering the project's CLAUDE.md, agent and skill prompts, and metaswarm itself. For metaswarm itself, offer an issue or PR on `dsifry/metaswarm`; never file one automatically. The list may be "none, because ...".
+2. **Ask.** Present the list as one decision request (see Decision requests in `guides/delivery-scope.md`): items 1, 2, 3, each with options A, B, C and a default.
+3. **Commit.** Commit the approved project-instruction edits together with the knowledge-base updates, so they land in the same PR. Rejected items are recorded as rejected.
+
+Do not create the PR, or present merge or PR options, until this step has run.

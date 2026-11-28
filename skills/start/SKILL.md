@@ -672,7 +672,7 @@ After compaction or in a new session with an active plan: if bd is installed, `b
 
 ### After Completing Work
 
-Run self-reflection to extract learnings:
+Run self-reflection to extract learnings. Its instruction review (proposed changes to CLAUDE.md, agent and skill prompts, and metaswarm itself, asked as one decision request) is required and never skipped, and approved edits are committed with the knowledge base updates:
 
 ```bash
 # Fetch recent PR comments (metaswarm-specific GitHub integration)

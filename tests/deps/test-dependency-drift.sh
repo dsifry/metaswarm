@@ -448,11 +448,11 @@ else
   pass "WU3: .gitattributes (merge=beads driver) is removed"
 fi
 
-# 3.2 self-reflect has no compaction step, no bd compact, and no Step 8.
+# 3.2 self-reflect has no compaction step and no bd compact. (The old "no Step 8" check was a proxy
+# for the removed compaction step; Step 8 is now the report, after the required Step 7 instruction review.)
 for f in commands/self-reflect.md .claude/commands/self-reflect.md; do
   assert_not_matches "WU3 3.2: no bd compact in $f" "$f" 'bd (admin )?compact'
   assert_not_matches "WU3 3.2: no compaction step in $f" "$f" '^#+ .*(compact|compaction)'
-  assert_not_matches "WU3 3.2: no Step 8 in $f" "$f" 'step 8'
   assert_contains_fixed "WU3 3.2: Step 7 still exists in $f (renumbered)" "$f" "Step 7"
 done
 

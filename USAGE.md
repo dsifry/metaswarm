@@ -232,7 +232,7 @@ Prerequisites: `npx playwright install chromium`
 | `/prime` | Load relevant knowledge before starting work |
 | `/review-design <path>` | Run the 6-agent Design Review Gate |
 | `/brainstorm` | Refine an idea before implementation |
-| `/self-reflect` | Extract learnings from recent PR reviews |
+| `/self-reflect` | Extract learnings from recent PR reviews, then the required instruction review (proposed CLAUDE.md, prompt and metaswarm changes, asked as one decision request) |
 | `/handoff` | Write a self-contained handoff doc so a fresh agent can resume the work |
 | `/pr-shepherd <pr>` | Monitor PR through to merge |
 | `/handle-pr-comments <pr>` | Address PR review feedback |
