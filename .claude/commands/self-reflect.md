@@ -209,7 +209,7 @@ The list may be `Instruction changes proposed: none, because <reason>` (for exam
 
 ### 7b. Ask the user
 
-Present the list as one decision request, using the format in `guides/delivery-scope.md` (see Decision requests): number the items 1, 2, 3; give each item options lettered A, B, C (for example A. apply it, B. apply it with edits, C. reject) with pros and cons, a recommended option, and a default. End with "Reply with a letter" (`1 A 2 C` for several items) and the "If there's no answer" default. The default for an item that edits instructions is to leave it unapplied. Questions never block independent work: continue Steps 1-6 while waiting. If the list is `none, because ...`, state it in the report and ask nothing.
+Present the list as one decision request, in the format `guides/delivery-scope.md` defines (see Decision requests): items numbered 1, 2, 3, the recommended option first as Option A, and the default. The default for an item that edits instructions is to leave it unapplied. Questions never block independent work: continue the report and other work while waiting. If the list is `none, because ...`, state it in the report and ask nothing.
 
 ### 7c. Commit what is approved
 

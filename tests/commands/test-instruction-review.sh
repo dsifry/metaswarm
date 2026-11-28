@@ -63,6 +63,40 @@ need guides/workflow-enforcement.md "section" '## Instruction review (required)'
 need README.md "README mentions it" 'instruction review'
 need CHANGELOG.md "changelog mentions it" 'instruction review'
 
+# 3. No user-facing doc puts /self-reflect after a merge.
+for f in README.md GETTING_STARTED.md docs/index.html GEMINI.md CLAUDE.md \
+  templates/CLAUDE.md templates/CLAUDE-append.md templates/GEMINI.md templates/GEMINI-append.md \
+  skills/setup/templates/CLAUDE.md skills/setup/templates/CLAUDE-append.md \
+  skills/setup/templates/GEMINI.md skills/setup/templates/GEMINI-append.md; do
+  if grep -qiE 'after (a |every |each )?(merged )?PR( is)? merge|after every merged PR' "$REPO_ROOT/$f"; then
+    fail "$f: no 'after a PR merge' timing for self-reflect"
+  else
+    pass "$f: no 'after a PR merge' timing for self-reflect"
+  fi
+done
+need README.md "README says end of every round" 'end of every round of work'
+need GETTING_STARTED.md "getting started mentions instruction review" 'instruction review'
+need README.md "README: metaswarm changes are an issue or PR" 'changes to metaswarm itself are offered'
+
+# 4. The Knowledge Curator alternative still runs the instruction review.
+if sed -n '/Or spawn Knowledge Curator/,/^```$/p' "$REPO_ROOT/skills/start/SKILL.md" | grep -qiF 'instruction review'; then
+  pass "skills/start/SKILL.md: Knowledge Curator alternative mentions the instruction review"
+else
+  fail "skills/start/SKILL.md: Knowledge Curator alternative mentions the instruction review"
+fi
+
+# 5. Step 7b points to the guide's format instead of restating a fixed A/B/C.
+if grep -qF 'A. apply it, B. apply it with edits, C. reject' "$REPO_ROOT/commands/self-reflect.md"; then
+  fail "commands/self-reflect.md: no fixed A/B/C restatement"
+else
+  pass "commands/self-reflect.md: no fixed A/B/C restatement"
+fi
+if grep -qF 'continue Steps 1-6' "$REPO_ROOT/commands/self-reflect.md"; then
+  fail "commands/self-reflect.md: no moot 'continue Steps 1-6'"
+else
+  pass "commands/self-reflect.md: no moot 'continue Steps 1-6'"
+fi
+
 echo
 echo "Results: $PASS passed, $FAIL failed"
 DONE=1

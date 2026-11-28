@@ -566,7 +566,7 @@ When all work units pass, create a PR.</code></pre>
   <!-- SELF-LEARNING -->
   <section>
     <h2>It Gets Smarter Over Time</h2>
-    <p>metaswarm maintains a JSONL knowledge base in your repo. Patterns, gotchas, architectural decisions, anti-patterns. After every merged PR, the self-reflect workflow analyzes what happened and writes new entries.</p>
+    <p>metaswarm maintains a JSONL knowledge base in your repo. Patterns, gotchas, architectural decisions, anti-patterns. At the end of every round of work, before the PR, the self-reflect workflow analyzes what happened and writes new entries. It also suggests changes to your instructions; the ones you approve ship in the same PR.</p>
     <p>But the interesting part is conversation introspection. The system looks at your Claude Code session and watches for signals:</p>
     <ul>
       <li><strong>You repeated yourself.</strong> If you corrected the same behavior twice, that is a candidate for a new skill or command. The system flags it.</li>

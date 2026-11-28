@@ -31,7 +31,7 @@ This triggers the full orchestration pipeline: Research, Plan, Plan Review Gate,
 | `/metaswarm:prime` | Load relevant knowledge before starting |
 | `/metaswarm:review-design` | Trigger design review gate (6 reviewers) |
 | `/metaswarm:pr-shepherd` | Monitor a PR through to merge |
-| `/metaswarm:self-reflect` | Extract learnings after a PR merge |
+| `/metaswarm:self-reflect` | Extract learnings and review instructions at the end of every round of work, before the PR |
 | `/metaswarm:handle-pr-comments` | Handle PR review comments |
 | `/metaswarm:brainstorm` | Refine an idea before implementation |
 | `/metaswarm:create-issue` | Create a well-structured GitHub Issue |

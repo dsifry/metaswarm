@@ -16,7 +16,7 @@ This project uses [metaswarm](https://github.com/dsifry/metaswarm) for multi-age
 | `/prime` | Load relevant knowledge before starting |
 | `/review-design` | Trigger parallel design review gate (6 agents) |
 | `/pr-shepherd <pr>` | Monitor a PR through to merge |
-| `/self-reflect` | Extract learnings after a PR merge |
+| `/self-reflect` | Extract learnings and review instructions at the end of every round of work, before the PR |
 | `/handoff` | Write a self-contained handoff doc so a fresh agent can resume the work |
 | `/handle-pr-comments` | Handle PR review comments |
 | `/brainstorm` | Refine an idea before implementation |

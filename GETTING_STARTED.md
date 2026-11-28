@@ -319,13 +319,13 @@ The shepherd:
 
 ## Step 8: Extract Learnings
 
-After a PR is merged, extract learnings for the knowledge base:
+At the end of every round of work, before you create the PR, extract learnings for the knowledge base:
 
 ```text
 > /self-reflect
 ```
 
-This analyzes recent PR review comments and suggests new knowledge entries for patterns, gotchas, and decisions.
+This analyzes recent PR review comments and suggests new knowledge entries for patterns, gotchas, and decisions. It also runs a required instruction review: proposed changes to your CLAUDE.md, agent and skill prompts, and metaswarm itself, which you approve or reject. Approved edits are committed with the knowledge entries and ship in the same PR.
 
 ## Customization
 

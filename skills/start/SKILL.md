@@ -682,7 +682,7 @@ GITHUB_TOKEN=$(gh auth token) npx tsx scripts/beads-fetch-pr-comments.ts --days 
 /self-reflect
 ```
 
-Or spawn Knowledge Curator agent:
+Or spawn Knowledge Curator agent (it must still run the `/self-reflect` Step 7 instruction review, and approved edits ship in the same PR):
 
 ```typescript
 Task({
@@ -697,7 +697,9 @@ Then analyze:
 - What gotchas were discovered?
 - What should future agents know?
 
-Use the knowledge capture service to store learnings.`,
+Use the knowledge capture service to store learnings.
+
+Then run the /self-reflect Step 7 instruction review.`,
 });
 ```
 
