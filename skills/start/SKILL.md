@@ -536,7 +536,7 @@ Follow the workflow phases exactly as specified.
 });
 ```
 
-**Handling the return**: the Issue Orchestrator is a subagent and cannot ask the user. When it returns the "Instruction changes proposed" list, the main session asks it as one decision request (see Decision requests in `guides/delivery-scope.md`), unless the list is `none, because ...`, which needs no question: proceed to PR creation. If you are yourself a subagent, relay the list upward until it reaches the main session. Then commit the approved edits with the knowledge-base updates inside that orchestrator's worktree (`git -C <worktree-path> ...`, on its branch), and resume or message the orchestrator so it creates the PR. If the main session must hand off without an answer, the items stay unapplied and are listed in the PR body as open questions.
+**Handling the return**: the Issue Orchestrator is a subagent and cannot ask the user. When it returns the "Instruction changes proposed" list, the main session asks it as one decision request (see Decision requests in `guides/delivery-scope.md`), unless the list is `none, because ...`, which needs no instruction question. If the orchestrator also returned candidate learnings, still run `/self-reflect` Step 4 approval and Step 5 storage and commit them before PR creation. If you are yourself a subagent, relay the list upward until it reaches the main session. Then commit the approved edits with the knowledge-base updates inside that orchestrator's worktree (`git -C <worktree-path> ...`, on its branch), and resume or message the orchestrator so it creates the PR. If the main session must hand off without an answer, the items stay unapplied and are listed in the PR body as open questions.
 
 ---
 
