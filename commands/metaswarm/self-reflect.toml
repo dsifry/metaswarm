@@ -3,5 +3,5 @@ prompt = """Follow the metaswarm /self-reflect command: read `commands/self-refl
 
 Arguments provided by the user: {{args}}
 
-Follow the 7-step reflection process: fetch PR comments, extract learnings, filter quality, get user approval, store to knowledge base.
+Follow the 9-step reflection process: fetch PR comments, extract learnings, filter quality, get user approval, store to knowledge base, then the required instruction review (propose changes to CLAUDE.md, agent and skill prompts and metaswarm itself; ask as one decision request; commit what is approved with the knowledge base updates).
 """

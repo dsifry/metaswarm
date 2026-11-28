@@ -263,10 +263,11 @@ Your task: [Detailed task description]
 
 After implementation:
 1. Run validation (lint, typecheck, test, coverage)
-2. Create PR
-3. Monitor CI and handle failures autonomously
-4. Respond to review comments
-5. Report back when PR is ready to merge or if blocked
+2. Run /self-reflect (including the instruction review). You are a subagent: do not put the review to the user and do not apply instruction edits yourself. RETURN the "Instruction changes proposed" list to the orchestrator, and wait for it to hand back
+3. Create PR (only after the orchestrator hands back)
+4. Monitor CI and handle failures autonomously
+5. Respond to review comments
+6. Report back when PR is ready to merge or if blocked
 
 Run autonomously - the orchestrator will check in periodically.
 `,
@@ -290,12 +291,13 @@ Each agent owns the complete lifecycle of its story:
 1. Implement (TDD, in worktree)
 2. Run validation (lint, typecheck, test, coverage)
 3. Commit changes
-4. Push branch
-5. Create PR (gh pr create)
-6. Shepherd PR through CI
-7. Address EVERY code review comment (fix or explain)
-8. Resolve ALL review threads
-9. Squash merge when all checks pass
+4. Run /self-reflect (instruction review required); RETURN the "Instruction changes proposed" list to the orchestrator; the orchestrator asks, and the approved edits are committed with the knowledge-base updates inside this worktree (`git -C <worktree-path> ...`)
+5. Push branch
+6. Create PR (gh pr create), after the orchestrator hands back
+7. Shepherd PR through CI
+8. Address EVERY code review comment (fix or explain)
+9. Resolve ALL review threads
+10. Squash merge when all checks pass
 ```
 
 **The orchestrator does NOT batch these steps.** Each agent pipelines its own output through to merge independently.
@@ -361,7 +363,7 @@ Anti-pattern (wasteful):
 1. **Identify layers**: Group stories by dependency. Independent stories = Layer 1.
 2. **Create worktrees from current main**: `git worktree add <path> -b feat/<story> main`
 3. **Launch agents in parallel** (`roleType("coder")`) with explicit context about what services exist on main.
-4. **As each agent completes**: Push, create PR, begin shepherding immediately.
+4. **As each agent completes**: Collect the agent's returned "Instruction changes proposed" list and have the main session run the instruction review (`/self-reflect` Step 7) first; then push, create PR, begin shepherding immediately.
 5. **Shepherd agents handle CI and reviews** autonomously.
 6. **Layer N+1 worktree creation can overlap**: While layer N shepherds are running, create N+1 worktrees for stories that have no dependency on unmerged layer N code. Implementation agents for N+1 still wait for the phase gate.
 7. **PHASE GATE**: Do NOT start layer N+1 implementation until ALL layer N PRs are squash-merged to main. No exceptions.

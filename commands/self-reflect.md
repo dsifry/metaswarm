@@ -6,6 +6,8 @@ description: Extract learnings from recent PR reviews, conversations, and sessio
 
 You are performing a self-reflection for the BEADS agent swarm. Your job is to analyze PR review comments, conversation history, and session patterns to extract high-quality, reusable learnings.
 
+Every run ends with a required Instruction Review (Step 7): proposed changes to CLAUDE.md, agent and skill prompts, and metaswarm itself, asked as one decision request, with what is approved committed in the same PR.
+
 **Philosophy**: Be judicious. Quality over quantity. Each learning should make future development measurably better.
 
 ## Phase A: PR Comment Analysis
@@ -86,15 +88,13 @@ Analyze current context window and optionally historical sessions for implicit i
 
 **Filter**: Only capture insights that are codebase-specific, non-obvious, actionable, and durable.
 
-## Phase C: Config Reflection (Optional)
+## Phase C: Config Reflection (always runs)
 
-Review Claude instructions and config for improvement opportunities:
+Review Claude instructions and config for improvement opportunities. Findings feed Step 7 (Instruction Review), which is required:
 
 - `.claude/commands/*` - Are commands still accurate?
 - `CLAUDE.md` - Any outdated guidance?
 - `.claude/settings.json` - Missing permissions or tools?
-
-Present findings interactively: explain issue -> propose change -> get feedback -> implement.
 
 ## Step 3: Analyze Comment Patterns
 
@@ -193,7 +193,33 @@ For each validated learning, add it to the appropriate knowledge base JSONL file
 
 Before adding, check for semantic duplicates in existing knowledge files.
 
-## Step 7: Generate Report
+## Step 7: Instruction Review (REQUIRED)
+
+This step runs in every `/self-reflect` run, wherever it runs (pre-PR capture in orchestrated execution, before finishing a branch, or on its own). It is never skipped. It turns what went wrong or was corrected this round (review comments, user corrections, repeated friction) into proposed changes to the instructions that caused it.
+
+### 7a. Propose changes
+
+Produce an **Instruction changes proposed** list. Each item names the target file, the exact change, and the evidence from this round (the review comment, correction or failure that motivates it). Cover three targets:
+
+1. **The project's CLAUDE.md** (and AGENTS.md or GEMINI.md when the project has them).
+2. **Agent and skill prompts** in the project (`.claude/commands/*`, project skills, agent definitions).
+3. **metaswarm itself** (its skills, agents, guides, rubrics or templates). For these, offer to file an issue or open a PR on `dsifry/metaswarm`, and never file one automatically. Edit metaswarm's own files directly only when the current repo is metaswarm itself; never edit the plugin's files in any other project.
+
+The list may be `Instruction changes proposed: none, because <reason>` (for example, "no review comments, corrections or failures this round"). It is never omitted.
+
+### When running as a subagent
+
+Only the main session (the one talking to the user) asks the decision request and applies instruction edits. An agent running `/self-reflect` as a subagent (a Task, an Issue Orchestrator, a worktree task agent, a Knowledge Curator) does 7a only: it produces the "Instruction changes proposed" list and neither asks nor applies. It RETURNS the list to its parent before `gh pr create`. The parent asks, or relays upward until the request reaches the main session, then commits the approved edits on the branch. A subagent also skips Step 4's "Which numbers do you want to capture?" selection, its "Does this look right?" confirmation, any conflict-resolution question and the Misreading Capture issue offer, and returns those to the parent too; it defers storing the affected facts and returns the candidate learnings with the instruction list. The parent asks, then stores the approved facts (Step 5) and commits them with the approved instruction edits on the branch, in the subagent's worktree when it has one. The subagent may create the PR after the parent hands back. If the main session must hand off without an answer, the items stay unapplied by default and are listed in the PR body as open questions.
+
+### 7b. Ask the user
+
+Present the list as one decision request, in the format `guides/delivery-scope.md` defines (see Decision requests): items numbered 1, 2, 3, the recommended option first as Option A, and the default. The default for an item that edits instructions is to leave it unapplied. Questions never block independent work: continue the report and other work while waiting. If the list is `none, because ...`, state it in the report and ask nothing.
+
+### 7c. Commit what is approved
+
+Apply the approved project-instruction edits (CLAUDE.md, project commands, project skills). Commit them in the same commit as the knowledge-base updates from Step 5, or in an adjacent commit on the same branch, so both land in the same PR. Rejected items are recorded as rejected in the report (Step 8), and in the knowledge base as a `decision` fact when the reason will help a future agent. Approved changes to metaswarm itself are filed or opened only after the user says yes to that item.
+
+## Step 8: Generate Report
 
 ```markdown
 ## Self-Reflection Results
@@ -225,7 +251,20 @@ Before adding, check for semantic duplicates in existing knowledge files.
 - Total facts: N
 - By type: pattern (X), decision (Y), gotcha (Z)...
 - Quality: high (A), medium (B), low (C)
+
+### Instruction Changes
+
+- Proposed: <count, or "none, because ...">
+- Applied (committed with the knowledge-base updates): <item, file>
+- Rejected: <item, reason>
+- Offered for metaswarm itself: <issue or PR offered, and the user's answer>
 ```
+
+## Step 9: Commit
+
+Commit the knowledge-base updates and the approved instruction edits from Step 7 so they are included in the PR (see the pre-PR knowledge capture step in `skills/orchestrated-execution/SKILL.md`). Do not defer them to a separate PR or to after the merge. If the current branch is the repo's default branch (for example a standalone run on main), create a branch first and commit there. Never commit to the default branch.
+
+**Unanswered decision request.** The PR waits for the answer to the Step 7 request. If the session must hand off before the user answers, the items stay unapplied by default and are listed in the PR body as open questions. There is no timer. The run is not complete until Step 7 has been answered (or handed off this way) and this commit exists. Exception: when there is nothing to commit (no validated learnings, and the instruction list is `none, because ...`, every item was rejected, an unanswered handoff left every item unapplied, or every approved item is an offer to file an issue or PR on metaswarm with no local edit), the run completes with no commit. Record that in the Step 8 report and ask nothing.
 
 ## Anti-Patterns to Avoid
 

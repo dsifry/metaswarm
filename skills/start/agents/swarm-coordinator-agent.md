@@ -66,7 +66,9 @@ ELSE → Task Mode (default, current behavior)
 
 ### Task Mode (Default)
 
-Fire-and-forget `Task()` subagents per worktree orchestrator, each with role type `roleType("issue-orchestrator")` (resolved per [Role type resolution](../guides/agent-coordination.md#role-type-resolution)). Each gets full context in its prompt. No cross-agent communication. This is the existing behavior.
+Fire-and-forget `Task()` subagents per worktree orchestrator, each with role type `roleType("issue-orchestrator")` (resolved per [Role type resolution](../guides/agent-coordination.md#role-type-resolution)). Each gets full context in its prompt. No cross-agent communication, except that each orchestrator returns its instruction-review list before its PR.
+
+**Collect the returns before any PR**: each Issue Orchestrator RETURNS its "Instruction changes proposed" list (from `/self-reflect` Step 7) before it runs `gh pr create`, so the spawn is not fire-and-forget past that point. Tell each orchestrator so in its prompt. Collect each return before that orchestrator's own PR is created; an orchestrator waiting on an answer never holds up the others. If the coordinator is a subagent, it relays each list upward to the main session, which asks it as one decision request (see `guides/delivery-scope.md`; an empty `none, because ...` list needs no instruction request, but if the orchestrator also returned candidate learnings, run the `/self-reflect` Step 4 approval and Step 5 storage for them and commit them first inside that orchestrator's worktree, `git -C <worktree-path> ...` on its branch) and commits the approved edits on that orchestrator's branch. Then continue that orchestrator to `gh pr create`: a returned Task has ended, so spawn a fresh orchestrator in the same worktree and branch (the committed work and the approved edits carry over). Its prompt must say that implementation, validation, reflection and the instruction review are done and the answer is in its prompt (including any items left unanswered, which it lists in the PR body as open questions), so it must not return the list again: it starts at `gh pr create` and then shepherds the PR. If the platform can resume the returned agent (for example `SendMessage` to its agent ID), that works too; when the resume fails, use the fresh spawn. If the main session hands off without an answer, the items stay unapplied and the orchestrator lists them in the PR body as open questions.
 
 ### Team Mode
 
@@ -75,7 +77,7 @@ When Team tools are available:
 1. **Create initiative team**: `TeamCreate("swarm-{initiative-id}")` (e.g., `swarm-auth-overhaul`)
 2. **Spawn Issue Orchestrators as named teammates** (type `roleType("issue-orchestrator")`): `orch-123`, `orch-456`, etc.
 3. **Broadcast conflicts**: Use `SendMessage(type: "broadcast")` to alert all orchestrators of file/schema conflicts
-4. **Receive async updates**: Orchestrators send "PR merged", "blocked", "escalation" messages
+4. **Receive async updates**: Orchestrators send "PR merged", "blocked", "escalation" and "Instruction changes proposed" (the list returned from `/self-reflect` Step 7, before their `gh pr create`) messages. The coordinator asks it as one decision request, or relays it upward to the main session, before any PR. An empty `none, because ...` list needs no instruction request; candidate learnings returned with it still get the `/self-reflect` Step 4 approval and Step 5 storage, committed inside that orchestrator's worktree (`git -C <worktree-path> ...`, on its branch)
 5. **Enforce phase gates**: Via messaging (next phase starts only after all previous layer PRs merged)
 6. **Graceful shutdown**: Send `shutdown_request` to each teammate, then `TeamDelete`
 
@@ -133,7 +135,7 @@ Review the output for patterns about multi-agent coordination and conflict resol
 2. Swarm Coordinator receives event
 3. Check priority and existing workload
 4. Select available worktree OR queue if all busy
-5. Spawn Issue Orchestrator (role type `roleType("issue-orchestrator")`) in selected worktree
+5. Spawn Issue Orchestrator (role type `roleType("issue-orchestrator")`) in selected worktree, told to return its instruction-review list before its PR, and collect that return before any PR is created
 6. Record assignment in active-assignments.jsonl
 7. Post GitHub comment: "🤖 Agent claiming this work"
 ```

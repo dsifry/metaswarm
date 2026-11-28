@@ -21,7 +21,7 @@ I want you to build [description]. [Tech stack, DoD items, file scope.]
 Use the full metaswarm orchestration workflow.
 ```
 
-This triggers the full orchestration pipeline: Research, Plan, Plan Review Gate, Design Review Gate (reviews the plan), Work Unit Decomposition, Orchestrated Execution (4-phase loop per unit), Final Review, PR. When the work instead goes through brainstorming and it commits a project-sized design doc, the Design Review Gate reviews that design doc, before writing-plans (see the metaswarm plugin's `guides/workflow-enforcement.md`).
+This triggers the full orchestration pipeline: Research, Plan, Plan Review Gate, Design Review Gate (reviews the plan), Work Unit Decomposition, Orchestrated Execution (4-phase loop per unit), Final Review, Pre-PR `$self-reflect`, PR. When the work instead goes through brainstorming and it commits a project-sized design doc, the Design Review Gate reviews that design doc, before writing-plans (see the metaswarm plugin's `guides/workflow-enforcement.md`).
 
 ### Available Skills
 
@@ -40,6 +40,7 @@ Codex discovers skills by their SKILL.md `name` field. Invoke with `$name` synta
 | `$create-issue` | Create a well-structured GitHub Issue |
 | `$external-tools` | External AI tool delegation |
 | `$status` | Run diagnostic checks |
+| `$self-reflect` | Extract learnings and review instructions at the end of every round of work, before the PR |
 | `$visual-review` | Playwright screenshot capture |
 
 ## Testing
@@ -86,6 +87,19 @@ When writing-plans has written a plan, run the Plan Review Gate before writing-p
 2. **RUN the Plan Review Gate** -- invoke `$plan-review-gate`
 3. **WAIT** for all 3 adversarial reviewers to PASS
 4. **ONLY THEN** present the plan to the user for approval
+
+### Before Finishing a Development Branch
+
+When an execution skill completes and the work is ready for a PR:
+
+1. **STOP** -- before presenting merge/PR options
+2. **RUN `$self-reflect`** to capture learnings while implementation context is fresh. Its instruction review is REQUIRED and never skipped: proposed changes to AGENTS.md, agent and skill prompts and metaswarm itself, asked as one decision request. If you are running as a subagent, you cannot ask the user: RETURN the "Instruction changes proposed" list to your parent before the PR, and only the main session asks and applies the approved edits
+3. **COMMIT** the knowledge base updates and the approved instruction edits
+4. **THEN** proceed to PR creation (`gh pr create`) or merge
+
+### Pre-PR Knowledge Capture
+
+After all work units pass final review but BEFORE creating the PR, run `$self-reflect` to extract learnings into the knowledge base. Commit the knowledge base updates and the approved instruction edits so they are included in the PR -- learnings land atomically with the code that generated them.
 
 ### Coverage Source of Truth
 

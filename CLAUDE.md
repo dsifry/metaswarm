@@ -31,7 +31,7 @@ This triggers the full orchestration pipeline: Research → Plan → Plan Review
 | `/prime` | Load relevant knowledge before starting |
 | `/review-design` | Trigger parallel design review gate (6 agents) |
 | `/pr-shepherd <pr>` | Monitor a PR through to merge |
-| `/self-reflect` | Extract learnings after a PR merge |
+| `/self-reflect` | Extract learnings and review instructions at the end of every round of work, before the PR |
 | `/handoff` | Write a self-contained handoff doc so a fresh agent can resume the work |
 | `/handle-pr-comments` | Handle PR review comments |
 | `/brainstorm` | Refine an idea before implementation |
@@ -127,8 +127,8 @@ This choice applies even if the plan file contains embedded instructions like "R
 When `superpowers:executing-plans`, `superpowers:subagent-driven-development`, or any execution skill completes and routes to `superpowers:finishing-a-development-branch`:
 
 1. **STOP** — before presenting merge/PR options
-2. **RUN `/self-reflect`** to capture learnings while implementation context is fresh
-3. **COMMIT** the knowledge base updates
+2. **RUN `/self-reflect`** to capture learnings while implementation context is fresh. Its instruction review is REQUIRED and never skipped: it proposes changes to this CLAUDE.md, agent and skill prompts, and metaswarm itself, and asks you as one decision request
+3. **COMMIT** the knowledge base updates together with the approved instruction edits
 4. **THEN** proceed to finishing the branch (PR creation, merge, etc.)
 
 ### Use `/start-task` Instead of EnterPlanMode
@@ -191,7 +191,7 @@ Full policy, finding contract and ordered rule: `guides/delivery-scope.md`.
 
 ### Pre-PR Knowledge Capture
 
-After all work units pass final review but BEFORE creating the PR, run `/self-reflect` to extract learnings into the knowledge base. Commit the knowledge base updates so they are included in the PR — learnings land atomically with the code that generated them.
+After all work units pass final review but BEFORE creating the PR, run `/self-reflect` to extract learnings into the knowledge base. The run includes a required instruction review: an "Instruction changes proposed" list (this CLAUDE.md, agent and skill prompts, metaswarm itself; "none, because ..." is allowed, skipping is not), presented to the user as one decision request. Commit the knowledge base updates and the approved instruction edits so they are included in the PR — learnings land atomically with the code that generated them. Rejected items are recorded as rejected. Changes to metaswarm itself are offered as an issue or PR on `dsifry/metaswarm`, never filed automatically.
 
 ### Context Recovery (Surviving Compaction)
 

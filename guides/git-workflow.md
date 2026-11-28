@@ -215,8 +215,9 @@ Always validate in this order (fail fast):
 ## PR Creation Workflow
 
 1. **Verify branch**: `git branch --show-current`
-2. **Push branch**: `git push -u origin <branch-name>`
-3. **Create PR with comprehensive description**:
+2. **Run `/self-reflect` first** (required instruction review included); commit knowledge-base updates and approved instruction edits in the same commit, before the PR. In the main session, ask the instruction-review decision request yourself and commit the approved edits. Only when running as a subagent, return the "Instruction changes proposed" list to the parent before `gh pr create`; the main session then asks, the approved edits are committed, and the PR is created
+3. **Push branch**: `git push -u origin <branch-name>`
+4. **Create PR with comprehensive description**:
 
 ```bash
 gh pr create --title "feat: clear description" --body "$(cat <<'EOF'
@@ -358,7 +359,7 @@ When multiple agents work in parallel (e.g., across worktrees), use a **pipeline
 
 ### Core Rule: Pipeline, Don't Batch
 
-As soon as an agent finishes, immediately push, create a PR, and launch a shepherd. Do not wait for other agents to complete.
+As soon as an agent finishes, immediately run `/self-reflect` (a subagent returns its "Instruction changes proposed" list to the parent, and the main session runs the instruction review), then push, create a PR, and launch a shepherd. Do not wait for other agents to complete.
 
 ```text
 Timeline (correct - pipeline):

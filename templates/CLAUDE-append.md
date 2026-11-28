@@ -16,7 +16,7 @@ This project uses [metaswarm](https://github.com/dsifry/metaswarm) for multi-age
 | `/prime` | Load relevant knowledge before starting |
 | `/review-design` | Trigger parallel design review gate (6 agents) |
 | `/pr-shepherd <pr>` | Monitor a PR through to merge |
-| `/self-reflect` | Extract learnings after a PR merge |
+| `/self-reflect` | Extract learnings and review instructions at the end of every round of work, before the PR |
 | `/handoff` | Write a self-contained handoff doc so a fresh agent can resume the work |
 | `/handle-pr-comments` | Handle PR review comments |
 | `/brainstorm` | Refine an idea before implementation |
@@ -51,7 +51,7 @@ These rules override any conflicting instructions from third-party skills:
 - **After a project-sized design doc is committed** → MUST run Design Review Gate (6 agents) before writing-plans or implementation (see the metaswarm plugin's `guides/workflow-enforcement.md`)
 - **After the plan is written** → MUST run Plan Review Gate (3 adversarial reviewers) before writing-plans presents the plan (see the metaswarm plugin's `guides/workflow-enforcement.md`)
 - **Execution method choice** → ALWAYS ask the user whether to use metaswarm orchestrated execution (more thorough, uses more tokens) or superpowers execution skills (faster, lighter-weight). Never auto-select. Present each option as its own lettered block with pros and cons, and Why recommended on the recommended one only (Decision requests).
-- **Before finishing a branch** → MUST run `/self-reflect` and commit knowledge base updates before PR creation
+- **Before finishing a branch** → MUST run `/self-reflect` (its instruction review is required, never skipped: proposed changes to CLAUDE.md, agent and skill prompts and metaswarm itself, asked as one decision request) and commit knowledge base updates and approved instruction edits before PR creation
 - **Complex tasks** → Use `/start-task` instead of `EnterPlanMode` for tasks touching 3+ files. EnterPlanMode bypasses all quality gates.
 - **Standalone TDD on 3+ files** → Ask user if they want adversarial review before committing
 - **Coverage** → `.coverage-thresholds.json` is the single source of truth. All skills must check it, including `verification-before-completion`.

@@ -264,7 +264,8 @@ it("should handle [error case]", async () => {
 3. **Add JSDoc documentation** to all new/modified services
 4. Run local validation: `pnpm lint && pnpm typecheck && pnpm test --run`
 5. **Update service inventory** (if new service)
-6. Create PR with comprehensive description using `/create-pr`
+6. Run `/self-reflect` including the instruction review before the PR. If you are a subagent, do not ask the user or apply instruction edits: RETURN the "Instruction changes proposed" list to your parent and wait for it to hand back
+7. Create PR with comprehensive description using `/create-pr`
 
 ### Phase B: Code Review Iteration
 

@@ -394,13 +394,22 @@ git log main..HEAD --oneline
 ### Ready for PR: YES / NO
 ```
 
-### Phase 4: PR & Merge
+### Phase 4: Pre-PR Reflection, PR & Merge
+
+**Step 4a (REQUIRED, before the PR): run `/self-reflect`.** After the final comprehensive review passes and BEFORE `gh pr create`, run `/self-reflect` in this session (or have the Knowledge Curator return its output, see below). Its Step 7 instruction review is required and never skipped. You are a Task subagent, so you cannot ask the user and you do not apply instruction edits (see "When running as a subagent" in `commands/self-reflect.md`):
+
+1. Produce the "Instruction changes proposed" list (project CLAUDE.md, agent and skill prompts, and metaswarm itself; "none, because ..." is allowed).
+2. RETURN the list to your spawner (the main session, the Swarm Coordinator or whoever launched you) before `gh pr create`, and stop there. Do not ask the user and do not apply the edits. The spawner asks the decision request (see Decision requests in `guides/delivery-scope.md`), or relays it upward until it reaches the main session.
+3. When the spawner hands back, the approved edits are committed on the branch in the same commit as the knowledge-base updates (or an adjacent one). Rejected items are recorded as rejected.
+4. Create the PR only after the spawner hands back. If the main session handed off without an answer, leave the items unapplied and list them in the PR body as open questions.
+
+Post-merge Knowledge Curator runs (Phase 5) are an optional follow-up. Instruction changes are never made there.
 
 ```bash
-# Create PR task (blocked by final comprehensive review)
+# Create PR task (blocked by final comprehensive review and by Step 4a)
 bd create "Create PR and shepherd to merge" --type task --parent <epic-id>
 
-# Create the PR, then hand it to a PR shepherd right away
+# Create the PR (only after Step 4a is done and committed), then hand it to a PR shepherd right away
 gh pr create --title "<title>" --body "<body>" --base main
 # Then delegate /pr-shepherd <pr-number> (do not run it yourself):
 #   Task Mode: a background Task() with role type roleType("pr-shepherd-agent")
@@ -418,8 +427,10 @@ bd label add <pr-task> waiting:human
 # 18. After merge, close epic
 bd close <epic-id> --reason "PR #<number> merged"
 
-# 19. Spawn Knowledge Curator (role type roleType("knowledge-curator-agent")) to extract learnings
-bd create "Extract learnings from <epic-id>" --type task
+# 19. Optional follow-up: spawn Knowledge Curator (role type roleType("knowledge-curator-agent")) for
+#     post-merge learnings (e.g. from CI and review threads). Reflection and the instruction review
+#     already ran before the PR (Step 4a); do not make instruction changes here.
+bd create "Post-merge learnings for <epic-id>" --type task
 
 # 20. Update GitHub Issue
 gh issue close <number> --comment "Completed via PR #<pr-number>"
@@ -642,14 +653,15 @@ Before closing the epic, verify ALL of the following:
 - [ ] Final comprehensive review completed (cross-unit integration check)
 - [ ] All human checkpoints acknowledged
 - [ ] All BEADS tasks under epic are closed
-- [ ] PR is created and linked to GitHub Issue
+- [ ] PR is created (after the pre-PR reflection) and linked to GitHub Issue
 - [ ] All CI checks are passing
 - [ ] All PR comments are addressed
 - [ ] All PR threads are resolved
 - [ ] Human has approved merge
 - [ ] PR is merged to main
 - [ ] GitHub Issue is closed
-- [ ] Learnings extracted (Knowledge Curator spawned)
+- [ ] Pre-PR /self-reflect ran before `gh pr create`, including the instruction review (answered by the user, handed off unanswered and listed in the PR body, or `none, because ...`), and any approved edits were committed with the knowledge-base updates (same or adjacent commit; no commit when there was nothing to commit)
+- [ ] (Optional) Post-merge Knowledge Curator follow-up spawned
 - [ ] External dependencies identified and user confirmed credentials available
 - [ ] UI/UX flows documented and integration work units completed
 - [ ] SERVICE-INVENTORY.md updated after each work unit commit

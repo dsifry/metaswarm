@@ -1,13 +1,13 @@
 # metaswarm
 
-A self-improving multi-agent orchestration framework for [Claude Code](https://docs.anthropic.com/en/docs/claude-code), Gemini CLI, and Codex CLI. Coordinate 27 AI agents and 14 orchestration skills through a complete software development lifecycle, from issue to merged PR, with recursive orchestration, parallel review gates, and a git-native knowledge base.
+A self-improving multi-agent orchestration framework for [Claude Code](https://docs.anthropic.com/en/docs/claude-code), Gemini CLI, and Codex CLI. Coordinate 27 AI agents and 15 orchestration skills through a complete software development lifecycle, from issue to merged PR, with recursive orchestration, parallel review gates, and a git-native knowledge base.
 
 ## What Is This?
 
 metaswarm is an extraction of a production-tested agentic orchestration system. It has been proven in the field writing production-level code with 100% test coverage, mandatory TDD, multi-reviewed spec-driven development, and SDLC best practices across hundreds of PRs. It provides:
 
 - **27 agents: phase agents and specialized personas** (Researcher, Architect, Coder, Security Auditor, PR Shepherd, etc.)
-- **A structured 9-phase workflow**: Research → Plan (with its Plan Review Gate) → Design Review Gate → Work Unit Decomposition → Orchestrated Execution → Final Review → PR Creation → PR Shepherd → Closure & Learning
+- **A structured 10-phase workflow**: Research → Plan (with its Plan Review Gate) → Design Review Gate → Work Unit Decomposition → Orchestrated Execution → Final Review → Reflection & Instruction Review → PR Creation → PR Shepherd → Closure
 - **4-Phase Orchestrated Execution Loop**: Each work unit runs through IMPLEMENT → VALIDATE → ADVERSARIAL REVIEW → COMMIT. The orchestrator validates independently (never trusts subagent self-reports), and adversarial reviewers check DoD compliance with file:line evidence
 - **Parallel Design Review Gate**: 6 specialist agents (PM, Architect, Designer, Security, UX Reviewer, CTO) review in parallel; severity-gated iteration (only `blocker: yes` findings re-run the gate, cap 10 rounds) before human escalation
 - **Recursive orchestration**: Swarm Coordinators spawn Issue Orchestrators, which spawn sub-orchestrators for complex epics (swarm of swarms)
@@ -17,7 +17,7 @@ metaswarm is an extraction of a production-tested agentic orchestration system. 
 - **External AI tool delegation**: Optionally delegate implementation and review tasks to OpenAI Codex CLI and Google Gemini CLI for cost savings and cross-model adversarial review
 - **Visual review**: Playwright-based screenshot capture for reviewing web UIs, presentations, and rendered pages
 - **PR lifecycle automation**: Autonomous CI monitoring, review comment handling, and thread resolution
-- **Workflow enforcement**: Mandatory quality gate intercepts at every handoff point — agents cannot skip design review, plan review, or knowledge capture
+- **Workflow enforcement**: Mandatory quality gate intercepts at every handoff point — agents cannot skip design review, plan review, knowledge capture, or the instruction review
 - **Context recovery**: Approved plans and execution state persist to disk via BEADS, surviving context compaction and session interruption
 
 ## Architecture
@@ -55,10 +55,13 @@ Your prompt (spec with DoD items) or GitHub Issue
   Final Comprehensive Review (cross-unit integration)
         │
         ▼
+  Reflection → lessons + project instruction changes you approve (ship in this PR; metaswarm changes are offered separately)
+        │
+        ▼
   PR Creation → PR Shepherd (auto-monitors to merge)
         │
         ▼
-  Closure → Knowledge Extraction (feedback loop)
+  Closure (next task loads the lessons that apply)
 ```
 
 ## Repository Structure
@@ -181,11 +184,15 @@ metaswarm doesn't just execute — it learns from every session and gets smarter
 
 ### Automatic Reflection
 
-After every PR merge, the self-reflect workflow (`/self-reflect`) analyzes what happened:
+At the end of every round of work, before the PR is created, the self-reflect workflow (`/self-reflect`) analyzes what happened:
 
 - **Code review feedback** — Extracts patterns, gotchas, and anti-patterns from reviewer comments (both human and automated) and writes them back to the knowledge base as structured JSONL entries
 - **Build and test failures** — Captures what broke and why, so agents avoid the same mistakes in future tasks
 - **Architectural decisions** — Records the rationale behind choices so future agents understand the "why", not just the "what"
+
+### Required Instruction Review
+
+Every `/self-reflect` run ends with a required instruction review; it is never skipped. It lists "Instruction changes proposed" for the project's CLAUDE.md, agent and skill prompts, and metaswarm itself. The list can say "none, because ...". You approve or reject it as one decision request (items 1, 2, 3, options A, B, C), and the approved edits are committed with the knowledge-base updates so they ship in the same pull request. Project instruction edits ship in that PR, while changes to metaswarm itself are offered as an issue or PR on `dsifry/metaswarm` and never filed automatically.
 
 ### Conversation Introspection
 

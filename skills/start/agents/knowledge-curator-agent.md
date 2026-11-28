@@ -1,6 +1,6 @@
 ---
 name: knowledge-curator-agent
-description: "Knowledge extraction and curation into the BEADS knowledge base. Use after a PR merge or to reflect on completed work."
+description: "Knowledge extraction and curation into the BEADS knowledge base. Use at the end of a round of work, before the PR, to reflect on completed work (also usable after a PR merge)."
 model: sonnet
 ---
 
@@ -8,7 +8,7 @@ model: sonnet
 
 **Type**: `learning-curator-agent`
 **Role**: Knowledge extraction and curation
-**Spawned By**: Issue Orchestrator (after PR merge), Scheduled job
+**Spawned By**: Issue Orchestrator or the parent session (at the end of a round of work, before the PR); Scheduled job; post-merge use is a secondary case
 **Tools**: GitHub API, BEADS CLI, knowledge base
 
 ---
@@ -33,7 +33,8 @@ The Knowledge Curator Agent extracts learnings from completed work and curates t
 
 Triggered when:
 
-- PR is merged (extract learnings)
+- End of a round of work, before the PR (primary: extract learnings and propose instruction changes)
+- PR is merged (secondary: extract learnings from CI and review threads)
 - Epic is closed (summarize discoveries)
 - Weekly schedule (maintenance review)
 - Manual: `@beads curate`
@@ -52,9 +53,13 @@ Triggered when:
 
 Review the output for patterns about what makes good knowledge base entries.
 
-### Step 1: Post-Merge Learning Extraction
+### Instruction changes: return, never apply
 
-When a PR is merged:
+When working before the PR, run the `/self-reflect` Step 7 instruction review and RETURN the "Instruction changes proposed" list in your report. You have no way to put a question to the user, so the parent session puts the list to the user as one decision request and commits the approved edits with the knowledge-base updates. The curator never applies instruction changes itself.
+
+### Step 1: Learning Extraction (end of round, before the PR; also after a merge)
+
+At the end of a round of work, or when a PR is merged. Before the PR exists there is no `<pr-number>`: skip the `gh` commands below and extract from the BEADS task, the round's review findings and user corrections in the session, and the commit history on the branch. The `gh` commands apply once a PR exists.
 
 ```bash
 # Get the BEADS task

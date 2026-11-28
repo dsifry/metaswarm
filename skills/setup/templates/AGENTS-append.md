@@ -22,6 +22,7 @@ Codex discovers skills by their SKILL.md `name` field. Invoke with `$name` synta
 | `$brainstorming-extension` | Refine an idea with design review gate |
 | `$create-issue` | Create a well-structured GitHub Issue |
 | `$plan-review-gate` | Adversarial plan review (3 reviewers) |
+| `$self-reflect` | Extract learnings and review instructions at the end of every round of work, before the PR |
 
 ### Quality Gates
 
@@ -41,6 +42,7 @@ Codex discovers skills by their SKILL.md `name` field. Invoke with `$name` synta
 - **Assumptions** -> never label your own proposal as a user decision, and restate an answer that changes the design and get it confirmed before relying on it.
 - **After a project-sized design doc is committed** -> MUST run `$design-review-gate` before planning or implementation (see the metaswarm plugin's `guides/workflow-enforcement.md`)
 - **After the plan is written** -> MUST run `$plan-review-gate` before writing-plans presents the plan (see the metaswarm plugin's `guides/workflow-enforcement.md`)
+- **Before finishing a branch** -> MUST run `$self-reflect` (its instruction review is required, never skipped: proposed changes to AGENTS.md, agent and skill prompts and metaswarm itself, asked as one decision request) and commit knowledge base updates and approved instruction edits before PR creation. A subagent RETURNS the "Instruction changes proposed" list to its parent before the PR; only the main session asks and applies
 - **Coverage** -> `.coverage-thresholds.json` is the single source of truth. All skills must check it.
 - **Agent discipline** -> NEVER use `--no-verify`, NEVER `git push --force` without approval, NEVER self-certify, ALWAYS follow TDD, STAY within file scope
 

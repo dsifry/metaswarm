@@ -131,6 +131,7 @@ SITES=(
   skills/start/agents/security-auditor-agent.md skills/start/agents/sre-agent.md
   commands/start-task.md .claude/commands/start-task.md commands/pr-shepherd.md .claude/commands/pr-shepherd.md
   commands/review-design.md .claude/commands/review-design.md
+  commands/self-reflect.md .claude/commands/self-reflect.md skills/self-reflect/SKILL.md
   skills/brainstorming-extension/SKILL.md skills/create-issue/SKILL.md skills/design-review-gate/SKILL.md
   skills/handling-pr-comments/SKILL.md skills/migrate/SKILL.md skills/orchestrated-execution/SKILL.md
   skills/plan-review-gate/SKILL.md skills/pr-shepherd/SKILL.md skills/setup/SKILL.md skills/start/SKILL.md

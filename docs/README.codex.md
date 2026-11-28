@@ -34,6 +34,7 @@ Codex invokes metaswarm by skill name:
 | `$start` | Begin tracked work |
 | `$status` | Diagnose installation and project state |
 | `$pr-shepherd` | Monitor a PR through readiness |
+| `$self-reflect` | Extract learnings and run the required instruction review at the end of every round of work, before the PR |
 
 Claude slash-command shims are not used in Codex.
 

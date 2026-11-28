@@ -72,6 +72,7 @@ Codex uses the `name` field from each skill's `SKILL.md` frontmatter — not the
 | `$external-tools` | `external-tools` | Check/use external AI tools |
 | `$status` | `status` | Run diagnostic checks |
 | `$migrate` | `migrate` | Migrate from npm installation |
+| `$self-reflect` | `self-reflect` | Extract learnings and run the required instruction review before the PR |
 | `$visual-review` | `visual-review` | Playwright screenshot capture |
 
 ## Execution Model

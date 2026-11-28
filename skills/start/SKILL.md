@@ -347,6 +347,13 @@ GitHub Issue #123 (agent-ready label)
         │
         ▼
 ┌─────────────────────────────────────┐
+│   Pre-PR /self-reflect (required     │
+│   instruction review, one decision   │
+│   request, edits in the same commit) │
+└─────────────────────────────────────┘
+        │
+        ▼
+┌─────────────────────────────────────┐
 │   PR Creation                        │
 │   gh pr create                       │
 │   → then /pr-shepherd <pr-number>    │
@@ -373,7 +380,8 @@ GitHub Issue #123 (agent-ready label)
         │
         ▼
 ┌─────────────────────────────────────┐
-│       Close Epic & Extract Learnings │
+│   Close Epic (optional post-merge    │
+│   learnings follow-up)               │
 └─────────────────────────────────────┘
 ```
 
@@ -400,11 +408,12 @@ If the CI check is stale: `gh workflow run gtg.yml -f pr_number=<PR_NUMBER>`
 
 Every PR gets the same cycle, however it was created:
 
-1. **Create the PR** with `gh pr create` and a proper title/body
-2. **Start pr-shepherd** right away with `/pr-shepherd <pr-number>`
-3. **PR Shepherd monitors**: CI status, review comments, thread resolution
-4. **Auto-fixes**: Lint, type errors, test failures in your code
-5. **Reports when ready**: All CI green, all threads resolved
+1. **Run `/self-reflect` first**, with its required instruction review. In a subagent, return the "Instruction changes proposed" list to the parent before the PR; the main session asks and commits the approved edits
+2. **Create the PR** with `gh pr create` and a proper title/body
+3. **Start pr-shepherd** right away with `/pr-shepherd <pr-number>`
+4. **PR Shepherd monitors**: CI status, review comments, thread resolution
+5. **Auto-fixes**: Lint, type errors, test failures in your code
+6. **Reports when ready**: All CI green, all threads resolved
 
 ---
 
@@ -522,9 +531,12 @@ Your task:
 - GitHub Issue: #123
 - Begin the orchestration workflow
 
-Follow the workflow phases exactly as specified.`,
+Follow the workflow phases exactly as specified.
+- Before gh pr create, RETURN the "Instruction changes proposed" list from /self-reflect Step 7 and stop. Do not ask the user and do not apply instruction edits.`,
 });
 ```
+
+**Handling the return**: the Issue Orchestrator is a subagent and cannot ask the user. When it returns the "Instruction changes proposed" list, the main session asks it as one decision request (see Decision requests in `guides/delivery-scope.md`), unless the list is `none, because ...`, which needs no instruction question. If the orchestrator also returned candidate learnings, still run `/self-reflect` Step 4 approval and Step 5 storage and commit them inside that orchestrator's worktree (`git -C <worktree-path> ...`, on its branch) before PR creation. If you are yourself a subagent, relay the list upward until it reaches the main session. Then commit the approved edits with the knowledge-base updates inside that orchestrator's worktree (`git -C <worktree-path> ...`, on its branch), and resume or message the orchestrator so it creates the PR. If the main session must hand off without an answer, the items stay unapplied and are listed in the PR body as open questions.
 
 ---
 
@@ -672,7 +684,7 @@ After compaction or in a new session with an active plan: if bd is installed, `b
 
 ### After Completing Work
 
-Run self-reflection to extract learnings:
+Run self-reflection to extract learnings. Its instruction review (proposed changes to CLAUDE.md, agent and skill prompts, and metaswarm itself, asked as one decision request) is required and never skipped, and approved edits are committed with the knowledge base updates:
 
 ```bash
 # Fetch recent PR comments (metaswarm-specific GitHub integration)
@@ -682,7 +694,7 @@ GITHUB_TOKEN=$(gh auth token) npx tsx scripts/beads-fetch-pr-comments.ts --days 
 /self-reflect
 ```
 
-Or spawn Knowledge Curator agent:
+Or spawn Knowledge Curator agent. It runs before the PR, stores nothing, and RETURNS its candidate learnings with the "Instruction changes proposed" list from the `/self-reflect` Step 7 instruction review. A Task subagent cannot ask the user, so before the PR the parent session approves the candidates (`/self-reflect` Step 4), stores the approved ones (Step 5) and the parent session asks the instruction decision request (none for a `none, because ...` list), and commits the stored learnings with the approved edits:
 
 ```typescript
 Task({
@@ -697,7 +709,9 @@ Then analyze:
 - What gotchas were discovered?
 - What should future agents know?
 
-Use the knowledge capture service to store learnings.`,
+Do not store anything yourself: RETURN the candidate learnings to the parent session, which approves them (/self-reflect Step 4), stores the approved ones (Step 5) and commits them.
+
+Then run the /self-reflect Step 7 instruction review and RETURN the "Instruction changes proposed" list with the candidates. Do not ask the user and do not apply any instruction change; the parent session does both.`,
 });
 ```
 

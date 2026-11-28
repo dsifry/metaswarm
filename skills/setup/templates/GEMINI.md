@@ -31,7 +31,7 @@ This triggers the full orchestration pipeline: Research, Plan, Plan Review Gate,
 | `/metaswarm:prime` | Load relevant knowledge before starting |
 | `/metaswarm:review-design` | Trigger design review gate (6 reviewers) |
 | `/metaswarm:pr-shepherd` | Monitor a PR through to merge |
-| `/metaswarm:self-reflect` | Extract learnings after a PR merge |
+| `/metaswarm:self-reflect` | Extract learnings and review instructions at the end of every round of work, before the PR |
 | `/metaswarm:handle-pr-comments` | Handle PR review comments |
 | `/metaswarm:brainstorm` | Refine an idea before implementation |
 | `/metaswarm:create-issue` | Create a well-structured GitHub Issue |
@@ -87,8 +87,8 @@ When writing-plans has written a plan, run the Plan Review Gate before writing-p
 
 ### Before Finishing a Development Branch
 
-1. **RUN `/metaswarm:self-reflect`** to capture learnings
-2. **COMMIT** the knowledge base updates
+1. **RUN `/metaswarm:self-reflect`** to capture learnings. Its instruction review is REQUIRED and never skipped: proposed changes to GEMINI.md, agent and skill prompts and metaswarm itself, asked as one decision request
+2. **COMMIT** the knowledge base updates and the approved instruction edits
 3. **THEN** proceed to PR creation
 
 ### Coverage Source of Truth
