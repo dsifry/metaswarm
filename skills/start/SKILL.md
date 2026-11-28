@@ -536,7 +536,7 @@ Follow the workflow phases exactly as specified.
 });
 ```
 
-**Handling the return**: the Issue Orchestrator is a subagent and cannot ask the user. When it returns the "Instruction changes proposed" list, the main session asks it as one decision request (see Decision requests in `guides/delivery-scope.md`), unless the list is `none, because ...`, which needs no instruction question. If the orchestrator also returned candidate learnings, still run `/self-reflect` Step 4 approval and Step 5 storage and commit them before PR creation. If you are yourself a subagent, relay the list upward until it reaches the main session. Then commit the approved edits with the knowledge-base updates inside that orchestrator's worktree (`git -C <worktree-path> ...`, on its branch), and resume or message the orchestrator so it creates the PR. If the main session must hand off without an answer, the items stay unapplied and are listed in the PR body as open questions.
+**Handling the return**: the Issue Orchestrator is a subagent and cannot ask the user. When it returns the "Instruction changes proposed" list, the main session asks it as one decision request (see Decision requests in `guides/delivery-scope.md`), unless the list is `none, because ...`, which needs no instruction question. If the orchestrator also returned candidate learnings, still run `/self-reflect` Step 4 approval and Step 5 storage and commit them inside that orchestrator's worktree (`git -C <worktree-path> ...`, on its branch) before PR creation. If you are yourself a subagent, relay the list upward until it reaches the main session. Then commit the approved edits with the knowledge-base updates inside that orchestrator's worktree (`git -C <worktree-path> ...`, on its branch), and resume or message the orchestrator so it creates the PR. If the main session must hand off without an answer, the items stay unapplied and are listed in the PR body as open questions.
 
 ---
 
@@ -709,9 +709,9 @@ Then analyze:
 - What gotchas were discovered?
 - What should future agents know?
 
-Use the knowledge capture service to store learnings.
+Do not store anything yourself: RETURN the candidate learnings to the parent session, which approves them (/self-reflect Step 4), stores the approved ones (Step 5) and commits them.
 
-Then run the /self-reflect Step 7 instruction review and RETURN the "Instruction changes proposed" list. Do not ask the user and do not apply any instruction change; the parent session does both.`,
+Then run the /self-reflect Step 7 instruction review and RETURN the "Instruction changes proposed" list with the candidates. Do not ask the user and do not apply any instruction change; the parent session does both.`,
 });
 ```
 
