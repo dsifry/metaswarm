@@ -263,7 +263,7 @@ Your task: [Detailed task description]
 
 After implementation:
 1. Run validation (lint, typecheck, test, coverage)
-2. Run /self-reflect (including the instruction review). You are a subagent: do not ask the user or apply instruction edits. RETURN the "Instruction changes proposed" list to the orchestrator, and wait for it to hand back
+2. Run /self-reflect (including the instruction review). You are a subagent: do not put the review to the user and do not apply instruction edits yourself. RETURN the "Instruction changes proposed" list to the orchestrator, and wait for it to hand back
 3. Create PR (only after the orchestrator hands back)
 4. Monitor CI and handle failures autonomously
 5. Respond to review comments
