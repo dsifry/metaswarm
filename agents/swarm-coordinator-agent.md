@@ -77,7 +77,7 @@ When Team tools are available:
 1. **Create initiative team**: `TeamCreate("swarm-{initiative-id}")` (e.g., `swarm-auth-overhaul`)
 2. **Spawn Issue Orchestrators as named teammates** (type `roleType("issue-orchestrator")`): `orch-123`, `orch-456`, etc.
 3. **Broadcast conflicts**: Use `SendMessage(type: "broadcast")` to alert all orchestrators of file/schema conflicts
-4. **Receive async updates**: Orchestrators send "PR merged", "blocked", "escalation" messages
+4. **Receive async updates**: Orchestrators send "PR merged", "blocked", "escalation" and "Instruction changes proposed" (the list returned from `/self-reflect` Step 7, before their `gh pr create`) messages. The coordinator asks it as one decision request, or relays it upward to the main session, before any PR
 5. **Enforce phase gates**: Via messaging (next phase starts only after all previous layer PRs merged)
 6. **Graceful shutdown**: Send `shutdown_request` to each teammate, then `TeamDelete`
 

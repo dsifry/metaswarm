@@ -303,7 +303,17 @@ When `.coverage-thresholds.json` exists, agents will be blocked from creating PR
 
 For details on the three enforcement gates, see [docs/coverage-enforcement.md](docs/coverage-enforcement.md).
 
-## Step 7: Monitor a PR
+## Step 7: Extract Learnings
+
+At the end of every round of work, before you create the PR, extract learnings for the knowledge base:
+
+```text
+> /self-reflect
+```
+
+This analyzes recent PR review comments and suggests new knowledge entries for patterns, gotchas, and decisions. It also runs a required instruction review: proposed changes to your CLAUDE.md, agent and skill prompts, and metaswarm itself, which you approve or reject. Approved edits are committed with the knowledge entries and ship in the same PR.
+
+## Step 8: Monitor a PR
 
 After creating a PR, let the PR Shepherd monitor it:
 
@@ -316,16 +326,6 @@ The shepherd:
 - Handles review comments
 - Resolves threads
 - Reports when ready to merge
-
-## Step 8: Extract Learnings
-
-At the end of every round of work, before you create the PR, extract learnings for the knowledge base:
-
-```text
-> /self-reflect
-```
-
-This analyzes recent PR review comments and suggests new knowledge entries for patterns, gotchas, and decisions. It also runs a required instruction review: proposed changes to your CLAUDE.md, agent and skill prompts, and metaswarm itself, which you approve or reject. Approved edits are committed with the knowledge entries and ship in the same PR.
 
 ## Customization
 

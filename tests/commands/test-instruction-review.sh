@@ -67,7 +67,8 @@ need CHANGELOG.md "changelog mentions it" 'instruction review'
 for f in README.md GETTING_STARTED.md docs/index.html GEMINI.md CLAUDE.md \
   templates/CLAUDE.md templates/CLAUDE-append.md templates/GEMINI.md templates/GEMINI-append.md \
   skills/setup/templates/CLAUDE.md skills/setup/templates/CLAUDE-append.md \
-  skills/setup/templates/GEMINI.md skills/setup/templates/GEMINI-append.md; do
+  skills/setup/templates/GEMINI.md skills/setup/templates/GEMINI-append.md \
+  templates/AGENTS.md templates/AGENTS-append.md skills/setup/templates/AGENTS.md skills/setup/templates/AGENTS-append.md AGENTS.md; do
   if grep -qiE 'after (a |every |each )?(merged )?PR( is)? merge|after every merged PR' "$REPO_ROOT/$f"; then
     fail "$f: no 'after a PR merge' timing for self-reflect"
   else
@@ -151,21 +152,73 @@ else
 fi
 
 # 10b. Structural scan: any file that mentions both /self-reflect and gh pr create must say the list is
-# returned to the parent/orchestrator before the PR (or that it runs in the main session).
+# RETURNED to the parent/orchestrator before the PR. Saying "main session" is not enough: that phrase is
+# everywhere, including in files that tell a subagent to ask the user itself.
+SCAN_FILES=$(find "$REPO_ROOT/agents" "$REPO_ROOT"/skills/*/agents "$REPO_ROOT/templates" "$REPO_ROOT/skills/setup/templates" \
+  "$REPO_ROOT/guides" "$REPO_ROOT"/skills/*/guides "$REPO_ROOT"/skills/*/SKILL.md "$REPO_ROOT"/commands/*.md \
+  -type f -name '*.md' 2>/dev/null | sort)
 offenders=""
 scanned=0
 while IFS= read -r f; do
+  [ -n "$f" ] || continue
   rel="${f#$REPO_ROOT/}"
   if grep -qF '/self-reflect' "$f" && grep -qF 'gh pr create' "$f"; then
     scanned=$((scanned + 1))
-    if grep -qiE 'return[^.]{0,120}(parent|orchestrator|spawner)|main session' "$f"; then :; else offenders="$offenders $rel"; fi
+    if grep -qiE 'return[^.]{0,120}(parent|orchestrator|spawner)' "$f"; then :; else offenders="$offenders $rel"; fi
   fi
-done < <(find "$REPO_ROOT/agents" "$REPO_ROOT"/skills/*/agents "$REPO_ROOT/templates" "$REPO_ROOT/skills/setup/templates" "$REPO_ROOT/guides" "$REPO_ROOT"/skills/*/guides -type f -name '*.md' 2>/dev/null)
+done <<<"$SCAN_FILES"
 if [ "$scanned" -ge 1 ] && [ -z "$offenders" ]; then
   pass "structural scan: $scanned files with /self-reflect and gh pr create all return to the parent first"
 else
   fail "structural scan: files lacking the return-to-parent rule (scanned $scanned):$offenders"
 fi
+
+# 10b2. Negative scan: no scanned file tells a subagent, task agent or orchestrator to ask the user or apply
+# instruction edits itself. Lines that state the prohibition (not/never/cannot/only/do not) are the rule text.
+bad=""
+while IFS= read -r f; do
+  [ -n "$f" ] || continue
+  # Match with 40 characters of lead-in; a lead-in that negates (not/never/cannot/only/do not) is the rule text.
+  hits=$(grep -ioE '.{0,40}((ask|asks|asking|put|puts) (the user|the decision request)[^.]{0,20}(yourself|itself|directly)|apply(ies|ing)? (the |all )?(approved )?instruction (edits|changes)[^.]{0,20}(yourself|itself|directly)|(task agent|subagent|orchestrator) (asks|ask) the user)' "$f" \
+    | grep -viE '\bnot\b|never|cannot|only|don.t' || true)
+  [ -z "$hits" ] || bad="$bad ${f#$REPO_ROOT/}"
+done <<<"$SCAN_FILES"
+if [ -z "$bad" ]; then
+  pass "negative scan: no file tells a subagent or orchestrator to ask the user or apply instruction edits itself"
+else
+  fail "negative scan: files telling a subagent to ask or apply itself:$bad"
+fi
+
+# 10b3. Specific RETURN wording where subagents are spawned or briefed.
+need skills/start/SKILL.md "Issue Orchestrator spawn prompt RETURNs the list before gh pr create" 'Before gh pr create, RETURN the "Instruction changes proposed" list'
+for F in templates/task-completion-checklist.md skills/setup/templates/task-completion-checklist.md; do
+  need $F "task agent RETURNs the list to the orchestrator before gh pr create" 'RETURN it to the orchestrator before `gh pr create`'
+done
+
+# 10f. Codex route: AGENTS templates carry the pre-PR reflection rule, and Codex has a way to run it.
+for F in templates/AGENTS.md templates/AGENTS-append.md skills/setup/templates/AGENTS.md skills/setup/templates/AGENTS-append.md AGENTS.md; do
+  need $F "pre-PR reflection rule names \$self-reflect" '$self-reflect'
+  need $F "says the instruction review is required" 'instruction review'
+  need $F "instruction review never skipped" 'never skipped'
+  need $F "commits approved edits before PR creation" 'before PR creation'
+done
+need templates/AGENTS.md "has the Before Finishing a Development Branch section" '### Before Finishing a Development Branch'
+need templates/AGENTS-append.md "Before finishing a branch rule" '**Before finishing a branch**'
+need skills/self-reflect/SKILL.md "Codex wrapper skill is named self-reflect" 'name: self-reflect'
+need skills/self-reflect/SKILL.md "wrapper points at the command" 'commands/self-reflect.md'
+need skills/self-reflect/SKILL.md "wrapper keeps the instruction review required" 'instruction review'
+need skills/self-reflect/SKILL.md "wrapper keeps the subagent rule" 'subagent'
+for F in docs/README.codex.md .codex/README.md; do
+  need $F "lists \$self-reflect" '$self-reflect'
+done
+for F in AGENTS.md templates/AGENTS.md templates/AGENTS-append.md; do
+  need $F "skills table lists \$self-reflect" '| `$self-reflect` |'
+done
+# Every platform's instruction template carries the rule (CLAUDE, GEMINI, AGENTS).
+for F in templates/CLAUDE.md templates/CLAUDE-append.md templates/GEMINI.md templates/GEMINI-append.md \
+  templates/AGENTS.md templates/AGENTS-append.md; do
+  need $F "pre-PR self-reflect rule present" 'self-reflect'
+done
 
 # 10c. docs/index.html pipeline has a reflect step before PR Creation.
 lrf=$(grep -n 'Reflect + review instructions' "$REPO_ROOT/docs/index.html" | head -1 | cut -d: -f1) || true

@@ -401,7 +401,7 @@ if [ "$MERGED" = "true" ]; then
 fi
 ```
 
-**Note**: Self-reflect (`/self-reflect`) should have already run BEFORE the PR was created (see orchestrated-execution skill, section 8.5). If it was skipped, run it now as a fallback — but the preferred time is pre-PR while implementation context is freshest. Its instruction review is required in either case.
+**Note**: Self-reflect (`/self-reflect`) should have already run BEFORE the PR was created (see orchestrated-execution skill, section 8.5). If it was skipped, run it now as a fallback — but the preferred time is pre-PR while implementation context is freshest. Its instruction review is required in either case. This is the exception: the review was skipped before the PR, so the user must be asked now, and any approved instruction edits ship in a follow-up PR, not in the one just merged. If you are running as a subagent, RETURN the "Instruction changes proposed" list to your parent instead of asking; only the main session asks and applies the edits.
 
 ### Report to User
 
