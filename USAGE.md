@@ -57,7 +57,7 @@ The orchestrator picks the tier with [`guides/coder-selection.md`](guides/coder-
 
 | Agent | File | Role |
 |---|---|---|
-| **Knowledge Curator** | `agents/knowledge-curator-agent.md` | Extracts learnings from PRs, updates knowledge base. |
+| **Knowledge Curator** | `agents/knowledge-curator-agent.md` | Extracts learnings at the end of a round of work (before the PR), returns proposed instruction changes for the parent to ask about, updates knowledge base. |
 | **Metrics** | `agents/metrics-agent.md` | Analytics collection, weekly reports. |
 | **Slack Coordinator** | `agents/slack-coordinator-agent.md` | Slack notifications and human communication. |
 | **SRE** | `agents/sre-agent.md` | Infrastructure monitoring, performance optimization. |
@@ -424,9 +424,10 @@ The full orchestration lifecycle:
 | 4. Work Unit Decomposition | Issue Orchestrator | Work units with DoD items, file scopes, dependency graph |
 | 5. Orchestrated Execution | Coder (or External Tool) + Orchestrator + Adversarial Reviewer (per unit) | IMPLEMENT → VALIDATE → ADVERSARIAL REVIEW → COMMIT loop (optionally delegates to Codex/Gemini) |
 | 6. Final Comprehensive Review | Issue Orchestrator | Cross-unit integration check, full test suite |
-| 7. PR Creation | Issue Orchestrator | GitHub PR |
-| 8. PR Shepherd | PR Shepherd | CI fixes, comment responses |
-| 9. Closure | Knowledge Curator | Knowledge base updates |
+| 7. Pre-PR Reflection | Issue Orchestrator (`/self-reflect`) | Knowledge base updates plus the required instruction review (decision request to the user); approved edits committed before the PR |
+| 8. PR Creation | Issue Orchestrator | GitHub PR |
+| 9. PR Shepherd | PR Shepherd | CI fixes, comment responses |
+| 10. Closure | Knowledge Curator (optional) | Post-merge follow-up only; no instruction changes |
 
 **Note**: For simple tasks without DoD items, phases 4-6 collapse into a linear implementation + code review flow. The orchestrated execution loop is only activated when the task has a written spec with enumerable DoD items.
 

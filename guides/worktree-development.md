@@ -290,12 +290,13 @@ Each agent owns the complete lifecycle of its story:
 1. Implement (TDD, in worktree)
 2. Run validation (lint, typecheck, test, coverage)
 3. Commit changes
-4. Push branch
-5. Create PR (gh pr create)
-6. Shepherd PR through CI
-7. Address EVERY code review comment (fix or explain)
-8. Resolve ALL review threads
-9. Squash merge when all checks pass
+4. Run /self-reflect (instruction review required) and commit its output
+5. Push branch
+6. Create PR (gh pr create)
+7. Shepherd PR through CI
+8. Address EVERY code review comment (fix or explain)
+9. Resolve ALL review threads
+10. Squash merge when all checks pass
 ```
 
 **The orchestrator does NOT batch these steps.** Each agent pipelines its own output through to merge independently.

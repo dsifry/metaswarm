@@ -258,7 +258,9 @@ Apply the approved project-instruction edits (CLAUDE.md, project commands, proje
 
 ## Step 9: Commit
 
-Commit the knowledge-base updates and the approved instruction edits from Step 7 so they are included in the PR (see the pre-PR knowledge capture step in `skills/orchestrated-execution/SKILL.md`). Do not defer them to a separate PR or to after the merge. The run is not complete until Step 7 has been answered and this commit exists.
+Commit the knowledge-base updates and the approved instruction edits from Step 7 so they are included in the PR (see the pre-PR knowledge capture step in `skills/orchestrated-execution/SKILL.md`). Do not defer them to a separate PR or to after the merge. If the current branch is the repo's default branch (for example a standalone run on main), create a branch first and commit there. Never commit to the default branch.
+
+**Unanswered decision request.** The PR waits for the answer to the Step 7 request. If the session must hand off before the user answers, the items stay unapplied by default and are listed in the PR body as open questions. There is no timer. The run is not complete until Step 7 has been answered (or handed off this way) and this commit exists.
 
 ## Anti-Patterns to Avoid
 

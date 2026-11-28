@@ -189,7 +189,7 @@ At the end of every round of work, before the PR is created, the self-reflect wo
 
 ### Required Instruction Review
 
-Every `/self-reflect` run ends with a required instruction review; it is never skipped. It lists "Instruction changes proposed" for the project's CLAUDE.md, agent and skill prompts, and metaswarm itself (an issue or PR on `dsifry/metaswarm` is offered, never filed automatically). The list can say "none, because ...". You approve or reject it as one decision request (items 1, 2, 3, options A, B, C), and the approved edits are committed with the knowledge-base updates so they ship in the same pull request. Project instruction edits ship in that PR, while changes to metaswarm itself are offered as an issue or PR on `dsifry/metaswarm`.
+Every `/self-reflect` run ends with a required instruction review; it is never skipped. It lists "Instruction changes proposed" for the project's CLAUDE.md, agent and skill prompts, and metaswarm itself. The list can say "none, because ...". You approve or reject it as one decision request (items 1, 2, 3, options A, B, C), and the approved edits are committed with the knowledge-base updates so they ship in the same pull request. Project instruction edits ship in that PR, while changes to metaswarm itself are offered as an issue or PR on `dsifry/metaswarm` and never filed automatically.
 
 ### Conversation Introspection
 

@@ -215,8 +215,9 @@ Always validate in this order (fail fast):
 ## PR Creation Workflow
 
 1. **Verify branch**: `git branch --show-current`
-2. **Push branch**: `git push -u origin <branch-name>`
-3. **Create PR with comprehensive description**:
+2. **Run `/self-reflect` first** (required instruction review included); commit knowledge-base updates and approved instruction edits in the same commit, before the PR
+3. **Push branch**: `git push -u origin <branch-name>`
+4. **Create PR with comprehensive description**:
 
 ```bash
 gh pr create --title "feat: clear description" --body "$(cat <<'EOF'

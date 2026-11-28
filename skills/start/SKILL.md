@@ -347,6 +347,13 @@ GitHub Issue #123 (agent-ready label)
         │
         ▼
 ┌─────────────────────────────────────┐
+│   Pre-PR /self-reflect (required     │
+│   instruction review, one decision   │
+│   request, edits in the same commit) │
+└─────────────────────────────────────┘
+        │
+        ▼
+┌─────────────────────────────────────┐
 │   PR Creation                        │
 │   gh pr create                       │
 │   → then /pr-shepherd <pr-number>    │
@@ -373,7 +380,8 @@ GitHub Issue #123 (agent-ready label)
         │
         ▼
 ┌─────────────────────────────────────┐
-│       Close Epic & Extract Learnings │
+│   Close Epic (optional post-merge    │
+│   learnings follow-up)               │
 └─────────────────────────────────────┘
 ```
 
@@ -682,7 +690,7 @@ GITHUB_TOKEN=$(gh auth token) npx tsx scripts/beads-fetch-pr-comments.ts --days 
 /self-reflect
 ```
 
-Or spawn Knowledge Curator agent (it must still run the `/self-reflect` Step 7 instruction review, and approved edits ship in the same PR):
+Or spawn Knowledge Curator agent. It runs before the PR and only RETURNS the "Instruction changes proposed" list from the `/self-reflect` Step 7 instruction review. A Task subagent cannot ask the user, so the parent session asks the decision request, commits the approved edits with the knowledge-base updates, and does both before the PR:
 
 ```typescript
 Task({
@@ -699,7 +707,7 @@ Then analyze:
 
 Use the knowledge capture service to store learnings.
 
-Then run the /self-reflect Step 7 instruction review.`,
+Then run the /self-reflect Step 7 instruction review and RETURN the "Instruction changes proposed" list. Do not ask the user and do not apply any instruction change; the parent session does both.`,
 });
 ```
 

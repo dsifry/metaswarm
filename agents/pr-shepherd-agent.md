@@ -231,7 +231,7 @@ After PR Shepherd completes:
 2. Human reviews and approves merge
 3. PR is merged
 4. Epic is closed
-5. Knowledge Curator extracts learnings
+5. (Optional) Knowledge Curator post-merge follow-up; `/self-reflect` and its instruction review already ran before the PR
 
 ---
 

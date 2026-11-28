@@ -148,6 +148,7 @@ Coverage thresholds are enforced as a blocking gate. Do NOT push or create a PR 
 When working as a task agent in a worktree (spawned by an orchestrator), you own the **complete lifecycle** -- not just implementation. Do NOT return to the orchestrator after committing. You must:
 
 - [ ] **Coverage gate (BLOCKS PR creation)**: If `.coverage-thresholds.json` exists, read `enforcement.command` from it and run that command. Verify ALL thresholds are met. **Do NOT push or create a PR if coverage is below any threshold. Fix coverage first.**
+- [ ] **Run `/self-reflect` BEFORE the PR** (its instruction review is required; commit the approved edits with the knowledge-base updates in the same commit; unanswered items are listed in the PR body as open questions)
 - [ ] Push branch to remote: `git push -u origin HEAD`
 - [ ] Create PR: `gh pr create --title "..." --body "..."`
 - [ ] Shepherd PR through CI (monitor checks, fix failures)

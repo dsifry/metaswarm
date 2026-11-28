@@ -97,6 +97,49 @@ else
   pass "commands/self-reflect.md: no moot 'continue Steps 1-6'"
 fi
 
+# 6. Agent definitions, the start skill copies and USAGE.md never put reflection after the merge.
+for f in agents/*.md skills/start/agents/*.md USAGE.md; do
+  if grep -qiE 'after (the )?(PR )?merge[^|]*(learning|reflect|curator|knowledge)|(learning|reflect|curator|knowledge)[^|]*after (the )?(PR )?merge|post-merge (learning|reflect|extraction)|Learnings extracted \(Knowledge Curator spawned\)' "$REPO_ROOT/$f" \
+    && ! grep -qiE 'secondary|optional follow-up|post-merge use' "$REPO_ROOT/$f"; then
+    fail "$f: no post-merge-only reflection phrasing"
+  else
+    pass "$f: no post-merge-only reflection phrasing"
+  fi
+done
+
+# 7. Issue Orchestrator runs /self-reflect (with the instruction review) before gh pr create.
+for F in agents/issue-orchestrator.md skills/start/agents/issue-orchestrator.md; do
+  lr=$(grep -n '/self-reflect' "$REPO_ROOT/$F" | head -1 | cut -d: -f1) || true
+  lp=$(grep -n '^gh pr create' "$REPO_ROOT/$F" | head -1 | cut -d: -f1) || true
+  if [ -n "$lr" ] && [ -n "$lp" ] && [ "$lr" -lt "$lp" ]; then
+    pass "$F: /self-reflect step comes before gh pr create"
+  else
+    fail "$F: /self-reflect step comes before gh pr create"
+  fi
+  need $F "instruction review before the PR" 'instruction review'
+  need $F "approved edits committed with KB updates" 'same commit'
+  need $F "success criterion is pre-PR" 'Pre-PR /self-reflect'
+done
+
+# USAGE.md lifecycle: reflection row sits before PR Creation.
+lu=$(grep -n 'Pre-PR Reflection' "$REPO_ROOT/USAGE.md" | head -1 | cut -d: -f1) || true
+lc=$(grep -n 'PR Creation' "$REPO_ROOT/USAGE.md" | head -1 | cut -d: -f1) || true
+if [ -n "$lu" ] && [ -n "$lc" ] && [ "$lu" -lt "$lc" ]; then pass "USAGE.md: reflection before PR Creation"; else fail "USAGE.md: reflection before PR Creation"; fi
+
+# 8. The curator returns the proposed list; the parent session asks and commits.
+need skills/start/SKILL.md "curator block: parent asks" 'the parent session asks'
+for F in agents/knowledge-curator-agent.md skills/start/agents/knowledge-curator-agent.md; do
+  need $F "curator never applies instruction changes" 'never applies'
+  need $F "curator returns the list for the parent" 'parent'
+  need $F "curator works before the PR" 'before the PR'
+done
+
+# 9. Unanswered decision request reads the same everywhere; no commit to the default branch.
+for F in commands/self-reflect.md skills/orchestrated-execution/SKILL.md; do
+  need $F "PR waits; unanswered items listed as open questions" 'open questions'
+done
+need commands/self-reflect.md "never commit to the default branch" 'default branch'
+
 echo
 echo "Results: $PASS passed, $FAIL failed"
 DONE=1

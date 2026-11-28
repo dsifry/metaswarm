@@ -111,7 +111,7 @@ agents/issue-orchestrator.md|├── Spawn FRESH Code Review Agent|adversarial
 agents/issue-orchestrator.md|**Coder Agent spawn template|coder
 agents/issue-orchestrator.md|**Adversarial Reviewer spawn template|adversarial-reviewer
 agents/issue-orchestrator.md|Spawn a NEW adversarial reviewer (role type|adversarial-reviewer
-agents/issue-orchestrator.md|# 19. Spawn Knowledge Curator|knowledge-curator-agent
+agents/issue-orchestrator.md|# 19. Optional follow-up: spawn Knowledge Curator|knowledge-curator-agent
 skills/start/agents/issue-orchestrator.md|— persistent across research phase|researcher
 skills/start/agents/issue-orchestrator.md|— persistent across planning phase|planner
 skills/start/agents/issue-orchestrator.md|— **fresh instance per work unit and per review-fix round**|coder
@@ -126,7 +126,7 @@ skills/start/agents/issue-orchestrator.md|├── Spawn FRESH Code Review Agen
 skills/start/agents/issue-orchestrator.md|**Coder Agent spawn template|coder
 skills/start/agents/issue-orchestrator.md|**Adversarial Reviewer spawn template|adversarial-reviewer
 skills/start/agents/issue-orchestrator.md|Spawn a NEW adversarial reviewer (role type|adversarial-reviewer
-skills/start/agents/issue-orchestrator.md|# 19. Spawn Knowledge Curator|knowledge-curator-agent
+skills/start/agents/issue-orchestrator.md|# 19. Optional follow-up: spawn Knowledge Curator|knowledge-curator-agent
 skills/orchestrated-execution/SKILL.md|a fresh `Task()` per work unit|coder
 skills/orchestrated-execution/SKILL.md|**Phase 3 (ADVERSARIAL REVIEW)**: ALWAYS a fresh|adversarial-reviewer
 skills/plan-review-gate/SKILL.md|2. Spawn 3 adversarial reviewers in PARALLEL|plan-reviewer
