@@ -209,7 +209,7 @@ The list may be `Instruction changes proposed: none, because <reason>` (for exam
 
 ### When running as a subagent
 
-Only the main session (the one talking to the user) asks the decision request and applies instruction edits. An agent running `/self-reflect` as a subagent (a Task, an Issue Orchestrator, a worktree task agent, a Knowledge Curator) does 7a only: it produces the "Instruction changes proposed" list and neither asks nor applies. It RETURNS the list to its parent before `gh pr create`. The parent asks, or relays upward until the request reaches the main session, then commits the approved edits on the branch. The subagent may create the PR after the parent hands back. If the main session must hand off without an answer, the items stay unapplied by default and are listed in the PR body as open questions.
+Only the main session (the one talking to the user) asks the decision request and applies instruction edits. An agent running `/self-reflect` as a subagent (a Task, an Issue Orchestrator, a worktree task agent, a Knowledge Curator) does 7a only: it produces the "Instruction changes proposed" list and neither asks nor applies. It RETURNS the list to its parent before `gh pr create`. The parent asks, or relays upward until the request reaches the main session, then commits the approved edits on the branch. A subagent also skips Step 4's "Does this look right?" confirmation and the Misreading Capture issue offer, and returns those to the parent too. The subagent may create the PR after the parent hands back. If the main session must hand off without an answer, the items stay unapplied by default and are listed in the PR body as open questions.
 
 ### 7b. Ask the user
 

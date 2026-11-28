@@ -14,7 +14,7 @@ At the end of every round of work, BEFORE `gh pr create`. Learnings and approved
 ## What it must include
 
 - Steps 1-6: extract learnings into the knowledge base.
-- **Step 7: Instruction Review (REQUIRED, never skipped).** It lists "Instruction changes proposed" for the project's AGENTS.md, agent and skill prompts, and metaswarm itself, and asks them as one decision request (see `guides/delivery-scope.md`). Approved edits are committed in the same commit as the knowledge-base updates.
+- **Step 7: Instruction Review (REQUIRED, never skipped).** It lists "Instruction changes proposed" for the project's instruction file (CLAUDE.md, GEMINI.md or AGENTS.md), agent and skill prompts, and metaswarm itself, and asks them as one decision request (see Decision requests in `guides/delivery-scope.md`). Approved edits are committed in the same commit as the knowledge-base updates.
 
 ## Subagents
 

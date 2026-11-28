@@ -359,7 +359,7 @@ When multiple agents work in parallel (e.g., across worktrees), use a **pipeline
 
 ### Core Rule: Pipeline, Don't Batch
 
-As soon as an agent finishes, immediately push, create a PR, and launch a shepherd. Do not wait for other agents to complete.
+As soon as an agent finishes, immediately run `/self-reflect` (a subagent returns its "Instruction changes proposed" list to the parent, and the main session runs the instruction review), then push, create a PR, and launch a shepherd. Do not wait for other agents to complete.
 
 ```text
 Timeline (correct - pipeline):

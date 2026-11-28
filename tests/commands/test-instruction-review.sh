@@ -140,6 +140,10 @@ for F in commands/self-reflect.md skills/orchestrated-execution/SKILL.md; do
   need $F "PR waits; unanswered items listed as open questions" 'open questions'
 done
 need commands/self-reflect.md "never commit to the default branch" 'default branch'
+need commands/self-reflect.md "a subagent neither asks nor applies" 'neither asks nor applies'
+need commands/self-reflect.md "default leaves the instruction edit unapplied" 'leave it unapplied'
+need commands/self-reflect.md "subagent also skips Step 4 confirmation and issue offer" 'also skips Step 4'
+need skills/self-reflect/SKILL.md "wrapper names the project instruction file" 'CLAUDE.md, GEMINI.md or AGENTS.md'
 
 # 10. Subagent rule: only the main session asks and applies; a subagent RETURNS the list to its parent before the PR.
 F=commands/self-reflect.md
@@ -179,14 +183,55 @@ bad=""
 while IFS= read -r f; do
   [ -n "$f" ] || continue
   # Match with 40 characters of lead-in; a lead-in that negates (not/never/cannot/only/do not) is the rule text.
-  hits=$(grep -ioE '.{0,40}((ask|asks|asking|put|puts) (the user|the decision request)[^.]{0,20}(yourself|itself|directly)|apply(ies|ing)? (the |all )?(approved )?instruction (edits|changes)[^.]{0,20}(yourself|itself|directly)|(task agent|subagent|orchestrator) (asks|ask) the user)' "$f" \
-    | grep -viE '\bnot\b|never|cannot|only|don.t' || true)
+  hits=$(grep -ioE '.{0,40}((ask|asks|asking|put|puts|present|presents|presenting) (the user|the decision request)[^.]{0,20}(yourself|itself|directly)|(present|presents|presenting) the decision request to the user|apply(ies|ing)? (the |all )?(approved )?instruction (edits|changes)[^.]{0,20}(yourself|itself|directly)|(task agent|subagent|orchestrator) (asks|ask) the user)' "$f" \
+    | grep -viE '\bnot\b|never|cannot|\bonly\b|don.t' || true)
   [ -z "$hits" ] || bad="$bad ${f#$REPO_ROOT/}"
 done <<<"$SCAN_FILES"
 if [ -z "$bad" ]; then
   pass "negative scan: no file tells a subagent or orchestrator to ask the user or apply instruction edits itself"
 else
   fail "negative scan: files telling a subagent to ask or apply itself:$bad"
+fi
+
+# 10b4. Per-occurrence scan: every line that tells someone to create a PR must have self-reflect or the
+# instruction review mentioned in the 25 lines before it (or on it). The per-file scan above misses a file that
+# mentions /self-reflect once and still has other PR-creating routes.
+# Allowlist: "<file>|<fixed text on the line>|<reason>". Only lines that describe a PR and do not instruct creating one.
+PR_ALLOW=(
+  "agents/issue-orchestrator.md|Create PR|ASCII flow diagram node; the pre-PR /self-reflect step is in the workflow text"
+  "skills/start/agents/issue-orchestrator.md|Create PR|copy of agents/issue-orchestrator.md"
+  "agents/security-auditor-agent.md|Create PR|ASCII flow diagram node in the audit report, not an instruction"
+  "skills/start/agents/security-auditor-agent.md|Create PR|copy of agents/security-auditor-agent.md"
+  "agents/sre-agent.md|Create PR for exponential backoff|incident-report action-item example"
+  "skills/start/agents/sre-agent.md|Create PR for exponential backoff|copy of agents/sre-agent.md"
+  "skills/pr-shepherd/SKILL.md|Agent just created a PR|pr-shepherd trigger: the PR already exists"
+  "skills/pr-shepherd/SKILL.md|After \`gh pr create\`|pr-shepherd starts after the PR exists"
+  "templates/task-completion-checklist.md|Do NOT push or create a PR if coverage|prohibition on creating a PR"
+  "skills/setup/templates/task-completion-checklist.md|Do NOT push or create a PR if coverage|copy of templates/task-completion-checklist.md"
+)
+pr_allowed() { local e; for e in "${PR_ALLOW[@]}"; do
+  [ "${e%%|*}" = "$1" ] && { t="${e#*|}"; t="${t%%|*}"; case "$2" in *"$t"*) return 0;; esac; }; done; return 1; }
+pr_offenders=""
+pr_n=0
+while IFS= read -r f; do
+  [ -n "$f" ] || continue
+  rel="${f#$REPO_ROOT/}"
+  while IFS= read -r hit; do
+    [ -n "$hit" ] || continue
+    ln="${hit%%:*}"; txt="${hit#*:}"
+    pr_n=$((pr_n + 1))
+    pr_allowed "$rel" "$txt" && continue
+    start=$((ln > 25 ? ln - 25 : 1))
+    if sed -n "${start},${ln}p" "$f" | grep -qiE 'self-reflect|instruction review'; then :; else
+      pr_offenders="$pr_offenders
+    $rel:$ln"
+    fi
+  done < <(grep -nE 'gh pr create|[Cc]reate (a )?PR' "$f" || true)
+done <<<"$SCAN_FILES"
+if [ "$pr_n" -ge 1 ] && [ -z "$pr_offenders" ]; then
+  pass "per-occurrence scan: all $pr_n PR-creating lines have self-reflect or the instruction review within 25 lines before"
+else
+  fail "per-occurrence scan: PR-creating lines without a prior self-reflect step:$pr_offenders"
 fi
 
 # 10b3. Specific RETURN wording where subagents are spawned or briefed.
