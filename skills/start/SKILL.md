@@ -694,7 +694,7 @@ GITHUB_TOKEN=$(gh auth token) npx tsx scripts/beads-fetch-pr-comments.ts --days 
 /self-reflect
 ```
 
-Or spawn Knowledge Curator agent. It runs before the PR and only RETURNS the "Instruction changes proposed" list from the `/self-reflect` Step 7 instruction review. A Task subagent cannot ask the user, so the parent session asks the decision request, commits the approved edits with the knowledge-base updates, and does both before the PR:
+Or spawn Knowledge Curator agent. It runs before the PR, stores nothing, and RETURNS its candidate learnings with the "Instruction changes proposed" list from the `/self-reflect` Step 7 instruction review. A Task subagent cannot ask the user, so before the PR the parent session approves the candidates (`/self-reflect` Step 4), stores the approved ones (Step 5), asks the instruction decision request (none for a `none, because ...` list), and commits the stored learnings with the approved edits:
 
 ```typescript
 Task({
