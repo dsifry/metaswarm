@@ -198,6 +198,7 @@ fi
 # mentions /self-reflect once and still has other PR-creating routes.
 # Allowlist: "<file>|<fixed text on the line>|<reason>". Only lines that describe a PR and do not instruct creating one.
 PR_ALLOW=(
+  "commands/create-issue.md|Create comprehensive PR|Related Commands list entry describing /create-pr, not an instruction"
   "agents/issue-orchestrator.md|Create PR|ASCII flow diagram node; the pre-PR /self-reflect step is in the workflow text"
   "skills/start/agents/issue-orchestrator.md|Create PR|copy of agents/issue-orchestrator.md"
   "agents/security-auditor-agent.md|Create PR|ASCII flow diagram node in the audit report, not an instruction"
@@ -226,7 +227,7 @@ while IFS= read -r f; do
       pr_offenders="$pr_offenders
     $rel:$ln"
     fi
-  done < <(grep -nE 'gh pr create|[Cc]reate (a )?PR' "$f" || true)
+  done < <(grep -nE 'gh pr create|[Cc]reate( a| an| the)?( [A-Za-z]+)? PR' "$f" || true)
 done <<<"$SCAN_FILES"
 if [ "$pr_n" -ge 1 ] && [ -z "$pr_offenders" ]; then
   pass "per-occurrence scan: all $pr_n PR-creating lines have self-reflect or the instruction review within 25 lines before"

@@ -148,6 +148,7 @@ If user confirms it's a simple task:
 - [ ] Make the change following existing patterns
 - [ ] Write/update tests if logic changes
 - [ ] Run tests, lint, and build
+- [ ] Run `/self-reflect` before the PR: its instruction review (Step 7) is required and never skipped. Commit the knowledge-base updates and the approved instruction edits on this branch
 - [ ] Create simple PR with clear description
 
 ### 3. Complex Task Flow
