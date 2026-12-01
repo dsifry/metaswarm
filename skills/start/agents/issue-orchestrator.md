@@ -140,7 +140,9 @@ bd create "Research: <issue-title>" --type task --parent <epic-id> \
 #     result. The context check must cover the rows you resolved yourself too: put the recorded
 #     result in its brief and grant it the same directory, or do that row's context check yourself
 #     and record the verdict. Never use a claim that rests on an unchecked source.
-#     Apply both sets of corrections before step 7 uses the findings. A blind judge is
+#     Apply both sets of corrections before step 7 uses the findings. A point you sent back to
+#     the researcher (a WRONG that a conclusion rests on) goes through both checks again when it
+#     comes back revised. A blind judge is
 #     optional, only when two reports disagree.
 
 # 6. Create planning task (blocked by research)

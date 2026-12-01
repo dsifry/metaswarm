@@ -572,7 +572,10 @@ for f in architect-agent citation-checker codebase-researcher issue-orchestrator
 done
 
 echo "Test 30: CodeRabbit review of PR #119, second pass"
-has guides/delivery-scope.md 'A regression still blocks'
+has guides/delivery-scope.md 'A regression is not excused by the pass bar'
+lacks guides/delivery-scope.md 'A regression still blocks'
+has "$GUIDE" 'goes through both checks again'
+has agents/issue-orchestrator.md 'goes through both checks again'
 for f in "$GUIDE" agents/codebase-researcher.md agents/issue-orchestrator.md; do has "$f" 'corrected WRONG'; done
 lacks "$GUIDE" 'the report and the repo, nothing else'
 has "$GUIDE" 'the directories the report cites'
