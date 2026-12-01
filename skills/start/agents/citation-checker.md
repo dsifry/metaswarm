@@ -23,7 +23,7 @@ For **every** citation in the report you are given, open the cited source and co
 - `path:line` and `path:start-end` (file:line references and ranges);
 - doc references by section (§) or line;
 - bead ids (`bd show <id>`) and issue or PR numbers when the brief says they are reachable;
-- numeric counts ("12 call sites", "3 callers"): recount them with the Grep tool in count mode (or one plain `grep -c`) and show what you ran.
+- numeric counts ("12 call sites", "3 callers"): recount them in the unit the claim uses and show what you ran. Count mode (`grep -c`) counts matching lines, so it is right only for a claim about lines. For call sites, count occurrences (two calls on one line are two). For callers, count the distinct functions that contain a call.
 
 Give each citation exactly one verdict:
 

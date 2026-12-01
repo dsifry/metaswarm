@@ -68,7 +68,7 @@ When Team tools are available:
 1. **Create team**: `TeamCreate("issue-{issue-number}")` (e.g., `issue-123`)
 2. **Spawn specialists as named teammates**:
    - `researcher` (type `roleType("codebase-researcher")`) — persistent across research phase
-   - `deep-researcher` (type `roleType("deep-researcher")`) and `deep-researcher-second` (type `roleType("deep-researcher-second")`) — dual-arm deep research, only when the issue is a new user-facing feature or capability (see [research selection](../guides/research-selection.md))
+   - `deep-researcher` (type `roleType("deep-researcher")`) and `deep-researcher-second` (type `roleType("deep-researcher-second")`) — dual-arm deep research, when the issue is a user-facing feature, a new major capability, or another design that matters, such as a high-stakes redesign of something that already exists (a single `deep-researcher` arm for a small or low-stakes design; see [research selection](../guides/research-selection.md))
    - `architect` (type `roleType("planner")`) — persistent across planning phase
    - `coder` (type: the role of the tier the rubric picks, one of `roleType("mechanical-coder")`, `roleType("coder")`, `roleType("supercoder")` or `roleType("security-coder")`) — **fresh instance per work unit and per review-fix round**, chosen by tier (see [coder selection](../guides/coder-selection.md)); `roleType("debugger")` is spawned first, with one narrow question, when a debugger condition in that rubric holds, and its fix design goes to a fresh coder of the tier the rubric picks
    - `shepherd` (type `roleType("pr-shepherd-agent")`) — persistent through PR lifecycle, sends async status updates via `SendMessage`
@@ -121,7 +121,8 @@ bd create "Research: <issue-title>" --type task --parent <epic-id> \
   --description "Investigate codebase, prior art, and constraints"
 
 # 5. Spawn Codebase Researcher (Task tool, role type roleType("codebase-researcher"))
-#    When the issue is a new user-facing feature or capability, also spawn dual-arm deep research
+#    When the issue is a user-facing feature, a new major capability, or another design that matters
+#    (a high-stakes redesign of something that exists counts), also spawn dual-arm deep research
 #    in parallel: roleType("deep-researcher") (fable) and roleType("deep-researcher-second") (opus)
 #    on the same brief, then merge the two arms (single arm only for a small or low-stakes design).
 #    Lenses named in the brief:
@@ -135,8 +136,10 @@ bd create "Research: <issue-title>" --type task --parent <epic-id> \
 #     research report, then a codebase-researcher in context check mode on each report.
 #     Pipeline: researcher(s) → citation check → context check → apply corrections → design.
 #     Each brief names the directories the report cites outside the repo. For a row the checker
-#     marks UNREACHABLE, grant access and re-run it, or open the source yourself; never use a claim
-#     that rests on an unchecked source.
+#     marks UNREACHABLE, grant access and re-run it, or open the source yourself and record the
+#     result. The context check must cover the rows you resolved yourself too: put the recorded
+#     result in its brief and grant it the same directory, or do that row's context check yourself
+#     and record the verdict. Never use a claim that rests on an unchecked source.
 #     Apply both sets of corrections before step 7 uses the findings. A blind judge is
 #     optional, only when two reports disagree.
 
@@ -572,9 +575,10 @@ Task({
 Task({
   subagent_type: roleType("codebase-researcher"),
   description: "Context check for issue #123",
-  prompt: `Context check mode. For each MATCH or NEAR citation, read the cited lines and their
+  prompt: `Context check mode. For each MATCH, NEAR or COUNT citation, read the cited lines and their
   surrounding section; verdict SCOPE / ACTOR / TENSE / STRENGTH / OK, load-bearing claims first.
   Also check the rows the citation check marked UNREACHABLE if you can read them; nobody has yet.
+  Rows the orchestrator resolved itself: ${resolvedRows}. Check their context too, and say which you could not read.
   Directories you may read outside the repo: ${citedDirectories}.
   Report: ${report}  Citation check: ${citationCheck}`,
 });

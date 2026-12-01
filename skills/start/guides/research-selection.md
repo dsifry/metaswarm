@@ -20,7 +20,7 @@ The context check is a mode of `codebase-researcher`, not its own role: it needs
 
 - **Code facts only** (a refactor, "where is X", locating the code behind a bug, an issue that changes existing behaviour): `codebase-researcher`.
 - **The root cause of a failure** whose cause is not plain in the error output (it survived a fix, is flaky or a race, passes tests but fails live, or crosses components where nobody can yet name the faulty one) is not a research role: spawn `roleType("debugger")` by the rubric in `guides/coder-selection.md`. When its root-cause report feeds a decision (which fixes to make, whether a release or product change is needed), that report goes through the same citation check and context check as a research report.
-- **A user-facing feature, a new major capability, or another design that matters**: `codebase-researcher` and dual-arm deep research (`deep-researcher` + `deep-researcher-second`) **in parallel**, then merge the findings. The deep-research brief names the lenses:
+- **A user-facing feature, a new major capability, or another design that matters** (for example a high-stakes redesign of something that already exists): `codebase-researcher` and dual-arm deep research (`deep-researcher` + `deep-researcher-second`) **in parallel**, then merge the findings. The deep-research brief names the lenses:
   - Product lens for anything user-facing;
   - Design lens when there is more than one reasonable shape;
   - Capability lens for new major capabilities and platform changes.
@@ -54,14 +54,14 @@ After any `codebase-researcher` or `deep-researcher` report whose findings feed 
 
 - The checker opens every cited line, range, doc section, bead id and count and returns MATCH, NEAR (with the correct line), WRONG (with what the lines say), COUNT (a grep recount) or UNREACHABLE (it could not read the source).
 - **The brief names every directory the report cites outside the repo** (log folders, another session's scratch directory, a second checkout) and says whether `bd` and `gh` may be used. The session that runs the checker must be able to read them: in a headless run, pass each one with `--add-dir`. The same applies to the context check.
-- **UNREACHABLE is not WRONG.** For each UNREACHABLE row the orchestrator either grants access and re-runs the checker on those rows, or opens the source itself and records the result. A claim that rests on an unchecked source is not used.
+- **UNREACHABLE is not WRONG.** For each UNREACHABLE row the orchestrator either grants access and re-runs the checker on those rows, or opens the source itself and records the result. A row the orchestrator resolved itself still needs the context check: the orchestrator puts the recorded result in the context-check brief and grants the context check the same directory, or does that row's context check itself and records the verdict. A claim that rests on an unchecked source is not used.
 - NEAR and WRONG corrections are applied to the findings before they are used. A WRONG that a conclusion rests on sends that point back to the researcher.
 - It never judges reasoning or design.
 - **Known limit:** a mechanical check catches wrong lines and counts, but not a contextually wrong attribution (a correct line about a test fleet cited for a production rule). The `deep-researcher` rubric keeps an attribution self-check for that, and the context check below runs after it.
 
 ## Context check
 
-After the citation check, the orchestrator spawns a `codebase-researcher` (`roleType("codebase-researcher")`, sonnet) in its context check mode on the report. For each MATCH or NEAR citation it reads the cited lines plus their surrounding section and gives one verdict:
+After the citation check, the orchestrator spawns a `codebase-researcher` (`roleType("codebase-researcher")`, sonnet) in its context check mode on the report. For each MATCH, NEAR or COUNT citation, each UNREACHABLE row whose source it can read, and each row the orchestrator resolved itself, it reads the cited lines plus their surrounding section and gives one verdict (a correct count can still be applied to the wrong thing, such as a count that includes tests cited for production code):
 
 - **SCOPE**: the line is about a different thing than the claim applies it to (test fleet vs production, one company vs all, Mac vs fleet, a default vs a requirement).
 - **ACTOR**: the wrong actor (who writes, approves or supplies).
@@ -71,7 +71,7 @@ After the citation check, the orchestrator spawns a `codebase-researcher` (`role
 
 It prioritises load-bearing claims: suppliers, blockers, "reusable as-is", and the defaults behind founder questions. Its corrections are applied with the citation check's before the findings are used.
 
-Why it exists (2026-11-23): an Opus judge found context errors that the mechanical check missed: a test-fleet config line cited as a production rule (SCOPE); "the customer creates the app" when the operator does (ACTOR); and a stale plan line, "create without the import flag fails seat start", that the code contradicts (TENSE). 
+Why it exists (2026-11-23): an Opus judge found context errors that the mechanical check missed: a test-fleet config line cited as a production rule (SCOPE); "the customer creates the app" when the operator does (ACTOR); and "the customer approves" read into a line that says only "human step-up" (STRENGTH). A fourth kind turned up in the live test below: a stale plan line that the code contradicts (TENSE).
 
 **Live test (2026-11-23, one sample).** A Sonnet context check on the two design-research reports, after the Haiku citation check: 116k tokens, 138 s, 47 claims checked.
 - It caught all 3 context errors the Opus judge had found: a test-fleet config line cited as a production rule (SCOPE); "the customer creates the app" when the operator does (ACTOR); "the customer approves" read into a line that says only "human step-up" (STRENGTH).

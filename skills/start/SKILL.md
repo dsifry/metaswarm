@@ -625,25 +625,30 @@ Every `subagent_type` below is a role type resolved per [Role type resolution](.
 ### Sequential Spawning
 
 ```typescript
-// Spawn the Codebase Researcher first (add a deep-researcher in parallel for a new user-facing feature or capability)
-const researchResult = await Task({
-  subagent_type: roleType("codebase-researcher"),
-  description: "Research for issue #123",
-  prompt: researcherPrompt,
-});
+// A new user-facing feature: the Codebase Researcher and both deep-research arms, in parallel
+// (code-only work needs only the Codebase Researcher; a small design may use one deep arm)
+const reports = await Promise.all([
+  Task({ subagent_type: roleType("codebase-researcher"), description: "Research for issue #123", prompt: researcherPrompt }),
+  Task({ subagent_type: roleType("deep-researcher"), description: "Deep research for issue #123", prompt: deepBrief }),
+  Task({ subagent_type: roleType("deep-researcher-second"), description: "Deep research (second arm) for issue #123", prompt: deepBrief }),
+]);
 
-// The research feeds the plan, so check it first: citation check, then context check
-const citationCheck = await Task({
-  subagent_type: roleType("citation-checker"),
-  description: "Citation check for issue #123",
-  prompt: citationBrief + researchResult, // names the directories the report cites outside the repo
-});
-const contextCheck = await Task({
-  subagent_type: roleType("codebase-researcher"),
-  description: "Context check for issue #123",
-  prompt: contextCheckBrief + researchResult + citationCheck,
-});
-const correctedFindings = applyCorrections(researchResult, citationCheck, contextCheck); // the orchestrator does this
+// The research feeds the plan, so check every report first: citation check, then context check
+const corrected = [];
+for (const report of reports) {
+  const citationCheck = await Task({
+    subagent_type: roleType("citation-checker"),
+    description: "Citation check for issue #123",
+    prompt: citationBrief + report, // names the directories the report cites outside the repo
+  });
+  const contextCheck = await Task({
+    subagent_type: roleType("codebase-researcher"),
+    description: "Context check for issue #123",
+    prompt: contextCheckBrief + report + citationCheck,
+  });
+  corrected.push(applyCorrections(report, citationCheck, contextCheck)); // the orchestrator does this
+}
+const correctedFindings = merge(corrected); // the two deep arms are merged after their corrections
 
 // Then spawn the Architect with the corrected findings, never the raw report
 const planResult = await Task({

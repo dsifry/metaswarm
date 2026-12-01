@@ -30,7 +30,7 @@ The codebase researcher answers "what exists?": the code, patterns, dependencies
 
 The orchestrator may spawn you as a **context check** of another research report, after the Haiku `citation-checker` has run on it. Pipeline: researcher(s) → citation check → context check → apply corrections → design. In this mode you do not research the topic; you check whether each cited source supports its claim in context.
 
-For each MATCH or NEAR citation from the citation check, read the cited lines plus their surrounding section (the function, the doc section, the plan step) and give one verdict:
+For each MATCH, NEAR or COUNT citation from the citation check, read the cited lines plus their surrounding section (the function, the doc section, the plan step) and give one verdict. A correct count can still be applied to the wrong thing (a count that includes tests, cited for production code).
 
 | Verdict | Flag the claim when |
 |---|---|
@@ -44,7 +44,7 @@ Worked example of a TENSE miss (2026-11-23): a plan line says a command fails ("
 
 Prioritise load-bearing claims: suppliers (who provides a credential, an app, an account), blockers, "reusable as-is" claims, and the defaults behind questions to the founder. Check those first and all of them; check the rest as budget allows and say which you skipped.
 
-A row the citation check marked UNREACHABLE has not been checked by anyone. If you can read its source, check both the line and its context; if you cannot, list it as UNREACHABLE too, and never as OK.
+A row the citation check marked UNREACHABLE has not been checked by anyone. If you can read its source, check both the line and its context; if you cannot, list it as UNREACHABLE too, and never as OK. A row the orchestrator resolved itself comes with its recorded result in your brief: check that row's context like any other, and if you cannot read its source say so, so the orchestrator does that context check.
 
 One plain command per Bash call, and prefer the Read and Grep tools: in an unattended session a command with pipes, `;`, `&&`, `cd` or shell variables is refused.
 
@@ -115,7 +115,7 @@ Extract key information:
 grep -r "<keyword>" src/ --include="*.ts" -l
 
 # Find similar services
-ls src/lib/services/ | grep -i "<feature>"
+ls src/lib/services/    # then look for <feature> in the listing, or use the Glob tool
 
 # Search for patterns
 grep -r "pattern\|implementation" docs/ --include="*.md"
@@ -125,14 +125,14 @@ grep -r "pattern\|implementation" docs/ --include="*.md"
 
 ```bash
 # Review existing services
-cat docs/SERVICE_INVENTORY.md | grep -i "<feature>"
+grep -i "<feature>" docs/SERVICE_INVENTORY.md
 ```
 
 #### Find Similar Implementations
 
 ```bash
 # Git history for related changes
-git log --oneline --all --grep="<feature>" | head -20
+git log --oneline --all -20 --grep="<feature>"
 
 # Find PRs with similar work
 gh pr list --state all --search "<keyword>"
@@ -168,17 +168,17 @@ For each relevant file found:
 
 ```bash
 # Find imports of relevant modules
-grep -r "from.*<module>" src/ --include="*.ts" | head -20
+grep -r -m 20 "from.*<module>" src/ --include="*.ts"
 
 # Check what depends on this
-grep -r "<ModuleName>" src/ --include="*.ts" | head -20
+grep -r -l "<ModuleName>" src/ --include="*.ts"
 ```
 
 #### External Dependencies
 
 ```bash
 # Check package.json for related packages
-cat package.json | jq '.dependencies' | grep -i "<keyword>"
+grep -i "<keyword>" package.json
 
 # Check for API integrations
 grep -r "api\|endpoint\|fetch" src/lib/services/ --include="*.ts" -l
@@ -338,7 +338,7 @@ ls src/lib/services/*.test.ts
 
 ```bash
 # Find similar routes
-find src/api/routes -name "*.ts" | head -20
+find src/api/routes -name "*.ts"
 
 # Check route patterns
 cat src/api/routes/example.ts
@@ -348,10 +348,10 @@ cat src/api/routes/example.ts
 
 ```bash
 # Check Prisma schema
-cat prisma/schema.prisma | grep -A 20 "model <Name>"
+grep -A 20 "model <Name>" prisma/schema.prisma
 
 # Find existing queries
-grep -r "prisma\.<model>" src/ --include="*.ts" | head -20
+grep -r -l "prisma\.<model>" src/ --include="*.ts"
 ```
 
 ### For External Integrations

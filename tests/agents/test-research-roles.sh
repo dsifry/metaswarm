@@ -89,7 +89,7 @@ echo "Test 4c: context check mode of codebase-researcher"
 for dir in agents skills/start/agents; do
   f="$dir/codebase-researcher.md"
   has "$f" '## Context check mode'
-  for s in SCOPE ACTOR TENSE STRENGTH '**OK**' 'load-bearing' 'surrounding section' 'MATCH or NEAR' 'find and follow the actual code path' 'each fallback' 'create without the import flag fails seat start' 'fallback path makes it work'; do has "$f" "$s"; done
+  for s in SCOPE ACTOR TENSE STRENGTH '**OK**' 'load-bearing' 'surrounding section' 'MATCH, NEAR or COUNT' 'find and follow the actual code path' 'each fallback' 'create without the import flag fails seat start' 'fallback path makes it work'; do has "$f" "$s"; done
 done
 
 echo "Test 4b: citation-checker"
@@ -511,6 +511,65 @@ has guides/delivery-scope.md '### Open-ended requirements'
 has guides/delivery-scope.md 'pass bar'
 has guides/testing-patterns.md '### No Live-Shaped Credentials in Fixtures'
 grep -R -n -E '[sprk]k_(live|test)_[A-Za-z0-9]{10,}' tests >/dev/null && fail "a test file holds a literal in a live-key shape" || pass "no test file holds a literal in a live-key shape"
+
+echo "Test 29: CodeRabbit review of PR #119 (2026-11-30)"
+# Architect: corrected findings come from the prompt, not from the research task.
+has agents/architect-agent.md 'Corrected findings come only from the orchestrator'
+# Counts are recounted in the claimed unit, not as matching lines.
+has agents/citation-checker.md 'in the unit the claim uses'
+# Legacy roles.researcher is read for every host, not only claude.
+proj legacyhost <<'Y'
+roles:
+  researcher:
+    codex: legacy-codex-model
+    gemini: legacy-gemini-model
+Y
+[ "$(resolve codebase-researcher codex)" = legacy-codex-model ] && pass "legacy roles.researcher.codex maps to codebase-researcher" || fail "legacy codex mapping: $(resolve codebase-researcher codex)"
+[ "$(resolve codebase-researcher gemini)" = legacy-gemini-model ] && pass "legacy roles.researcher.gemini maps to codebase-researcher" || fail "legacy gemini mapping: $(resolve codebase-researcher gemini)"
+proj newhost <<'Y'
+roles:
+  codebase-researcher:
+    codex: new-codex-model
+Y
+[ "$(resolve researcher codex)" = new-codex-model ] && pass "alias reads roles.codebase-researcher.codex" || fail "alias codex mapping: $(resolve researcher codex)"
+[ -z "$(resolve deep-researcher codex)" ] && pass "other roles have no cross-key fallback" || fail "deep-researcher codex should be empty"
+cmp -s bin/metaswarm-agents.sh skills/setup/bin/metaswarm-agents.sh && pass "setup bin copy identical" || fail "setup bin copy differs"
+# Context check covers every row that was checked, including the ones the orchestrator resolved.
+for f in "$GUIDE" agents/codebase-researcher.md; do
+  has "$f" 'MATCH, NEAR or COUNT'
+  has "$f" 'resolved itself'
+done
+has agents/issue-orchestrator.md 'rows you resolved yourself'
+# The live-test paragraph agrees with itself about which errors the judge found.
+lacks "$GUIDE" 'that the code contradicts (TENSE). '
+has "$GUIDE" 'read into a line that says only "human step-up" (STRENGTH). A fourth'
+# "Alone" is about the number of researchers, not the checks.
+has skills/brainstorming-extension/SKILL.md 'with no deep-research arm'
+has skills/brainstorming-extension/SKILL.md 'feed a design, plan or decision'
+# Rosters use the guide's full selection rule and both arms.
+for f in guides/agent-coordination.md agents/issue-orchestrator.md; do
+  lacks "$f" 'only when the issue is a new user-facing feature or capability'
+  has "$f" 'another design that matters'
+done
+grep -F 'Spawn specialists' guides/agent-coordination.md | grep -qF 'roleType("deep-researcher-second")' && pass "Team Mode roster names the second arm" || fail "Team Mode roster lacks the second arm"
+has guides/workflow-enforcement.md 'a single `deep-researcher` arm'
+# plan-review-gate gets the guide its workflow guide names.
+[ -f skills/plan-review-gate/guides/research-selection.md ] && pass "plan-review-gate has research-selection.md" || fail "plan-review-gate lacks research-selection.md"
+# Every guide a bundled workflow-enforcement.md names exists beside it.
+for wf in skills/*/guides/workflow-enforcement.md; do
+  d="$(dirname "$wf")"
+  for g in $(grep -o -E 'guides/[a-z-]+\.md' "$wf" | sort -u); do
+    [ -f "$d/${g#guides/}" ] && pass "$wf: $g is bundled" || fail "$wf names $g, which is not bundled in $d"
+  done
+done
+# No piped command in the researcher's examples.
+awk '/^```bash/{on=1; next} /^```/{on=0} on' agents/codebase-researcher.md | grep -v '^#' | grep -q ' | ' && fail "agents/codebase-researcher.md has a piped example command" || pass "agents/codebase-researcher.md examples use no pipe"
+# The spawn example shows both arms and checks every report.
+has skills/start/SKILL.md 'roleType("deep-researcher-second")'
+has skills/start/SKILL.md 'for (const report of reports)'
+for f in architect-agent citation-checker codebase-researcher issue-orchestrator; do
+  cmp -s "agents/$f.md" "skills/start/agents/$f.md" && pass "start copy of $f identical" || fail "start copy of $f differs"
+done
 
 echo ""
 echo "Results: $PASS passed, $FAIL failed"

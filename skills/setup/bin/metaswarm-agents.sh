@@ -133,6 +133,9 @@ resolve_role_model() {
   init_env
   parse_models
   if [ "$2" = claude ]; then m="$(claude_model "$1")"; else m="$(cfg_get "roles.$1.$2")"; fi
+  # The deprecated researcher alias and codebase-researcher read each other's key on every host.
+  if [ -z "$m" ] && [ "$2" != claude ] && [ "$1" = codebase-researcher ]; then m="$(cfg_get "roles.researcher.$2")"; fi
+  if [ -z "$m" ] && [ "$2" != claude ] && [ "$1" = researcher ]; then m="$(cfg_get "roles.codebase-researcher.$2")"; fi
   if [ -z "$m" ] && [ "$2" = claude ]; then m="$(plugin_field "$1" model)"; fi
   [ -z "$m" ] || echo "$m"
 }

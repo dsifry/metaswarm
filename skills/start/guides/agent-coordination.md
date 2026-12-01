@@ -118,7 +118,7 @@ The Swarm Coordinator creates an initiative-level team and spawns Issue Orchestr
 The Issue Orchestrator creates an issue-level team and spawns specialist agents:
 
 1. `TeamCreate("issue-{number}")`
-2. Spawn specialists: `researcher` (`roleType("codebase-researcher")`, plus `roleType("deep-researcher")` for a new user-facing feature or capability; see [Research Selection](./research-selection.md)), `architect` (`roleType("planner")`), `coder` (`roleType("coder")`), `shepherd` (`roleType("pr-shepherd-agent")`)
+2. Spawn specialists: `researcher` (`roleType("codebase-researcher")`, plus `roleType("deep-researcher")` and `roleType("deep-researcher-second")` for a user-facing feature, a new major capability or another design that matters, or `roleType("deep-researcher")` alone for a small or low-stakes design; see [Research Selection](./research-selection.md)), `architect` (`roleType("planner")`), `coder` (`roleType("coder")`), `shepherd` (`roleType("pr-shepherd-agent")`)
 3. Research handoff: the researchers send their reports to the orchestrator, which runs the citation check and the context check, applies the corrections, and sends the corrected findings to `architect`
 4. Coders are never persistent: each work unit and each review-fix round spawns a FRESH coder of the tier the rubric picks, with a complete fix brief that carries what context used to carry (see [Coder Selection](./coder-selection.md)). The cold start is deliberate, not a cost to avoid: resumed coders accumulate context (one reached about 950k tokens over 7 rounds), and the agent that wrote a bug is the one most anchored on it
 5. Persistent shepherd: stays alive through the PR lifecycle, sends async status updates
