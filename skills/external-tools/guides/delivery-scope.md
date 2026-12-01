@@ -39,6 +39,16 @@ Hitting the safety cap of 10 rounds is also reported as a signal.
 3. Prefer the smallest change in an existing owner.
 4. Advance once the blocker criteria above are satisfied.
 
+### Open-ended requirements
+
+Some requirements have no finish line: "mask secrets", "handle every error", "support all formats". A fresh reviewer can always find one more case, so the review never converges. Before round 1, the orchestrator writes a pass bar for each such requirement into the reviewer brief:
+
+- what the artifact claims to cover, as a list;
+- that a case inside the claim that fails is a blocker;
+- that a case outside the claim is a follow-up, unless the text claims completeness.
+
+If the pass bar is a requirement choice (how much is enough), it is the user's: ask it as a decision request before the first review, not after three failed rounds.
+
 ## Finding contract
 
 Every review finding carries six core fields (the signal fields below are added to them):

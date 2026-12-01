@@ -506,6 +506,12 @@ done
 has "$RUBRIC" 'after a mysql or mariadb command'
 lacks agents/deep-researcher.md 'REDACTED'
 
+echo "Test 28: self-reflect - open-ended requirements get a pass bar before round 1; fixtures carry no live-shaped keys"
+has guides/delivery-scope.md '### Open-ended requirements'
+has guides/delivery-scope.md 'pass bar'
+has guides/testing-patterns.md '### No Live-Shaped Credentials in Fixtures'
+grep -R -n -E '[sprk]k_(live|test)_[A-Za-z0-9]{10,}' tests >/dev/null && fail "a test file holds a literal in a live-key shape" || pass "no test file holds a literal in a live-key shape"
+
 echo ""
 echo "Results: $PASS passed, $FAIL failed"
 DONE=1

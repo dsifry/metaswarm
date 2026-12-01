@@ -117,6 +117,10 @@ Unit and integration tests must **never** make real API calls. All external serv
 - **Free**: No API costs from test runs
 - **Independent**: No network, no credentials, no external state
 
+### No Live-Shaped Credentials in Fixtures
+
+A fixture that needs a credential-shaped string (to test masking, parsing or validation) must not hold a literal in a live key's shape. The host's secret scanner rejects the push even when the key is made up, and the literal then has to be removed from history. Build the string at run time from parts, for example `FAKE="sk_""live_""51Habc..."`, or use the provider's documented example value.
+
 ---
 
 ## Practical Patterns
