@@ -277,9 +277,9 @@ done
 grep -q -i 'deprecated `researcher` alias' README.md && pass "README mentions the deprecated alias" || fail "README missing deprecated alias note"
 
 echo "Test 13: CHANGELOG"
-UNREL="$(awk '/^## \[Unreleased\]/{on=1; next} on && /^## /{exit} on{print}' CHANGELOG.md)"
+REL="$(awk '/^## 0\.99\.0$/{on=1; next} on && /^## /{exit} on{print}' CHANGELOG.md)"
 for s in 'codebase-researcher' 'deep-researcher' 'deep-researcher-second' 'citation-checker' 'context check' 'Deprecated alias' 'deep-research-rubric.md' 'research-selection.md'; do
-  echo "$UNREL" | grep -q -F -- "$s" && pass "CHANGELOG Unreleased mentions $s" || fail "CHANGELOG Unreleased missing $s"
+  echo "$REL" | grep -q -F -- "$s" && pass "CHANGELOG 0.99.0 mentions $s" || fail "CHANGELOG 0.99.0 missing $s"
 done
 
 echo "Test 14: usage report classifies the research roles"
