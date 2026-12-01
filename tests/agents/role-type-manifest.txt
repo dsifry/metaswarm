@@ -26,6 +26,7 @@ guides/agent-coordination.md|planner|2
 guides/agent-coordination.md|pr-shepherd-agent|2
 guides/research-selection.md|citation-checker|1
 guides/research-selection.md|codebase-researcher|1
+guides/research-selection.md|debugger|1
 guides/worktree-development.md|coder|3
 skills/brainstorming-extension/SKILL.md|citation-checker|1
 skills/brainstorming-extension/SKILL.md|codebase-researcher|1
@@ -34,6 +35,7 @@ skills/brainstorming-extension/SKILL.md|deep-researcher|1
 skills/brainstorming-extension/SKILL.md|design-reviewer|1
 skills/brainstorming-extension/guides/research-selection.md|citation-checker|1
 skills/brainstorming-extension/guides/research-selection.md|codebase-researcher|1
+skills/brainstorming-extension/guides/research-selection.md|debugger|1
 skills/design-review-gate/SKILL.md|design-reviewer|9
 skills/design-review-gate/guides/agent-coordination.md|codebase-researcher|2
 skills/design-review-gate/guides/agent-coordination.md|coder|2
@@ -42,6 +44,9 @@ skills/design-review-gate/guides/agent-coordination.md|design-reviewer|1
 skills/design-review-gate/guides/agent-coordination.md|issue-orchestrator|1
 skills/design-review-gate/guides/agent-coordination.md|planner|2
 skills/design-review-gate/guides/agent-coordination.md|pr-shepherd-agent|2
+skills/design-review-gate/guides/research-selection.md|citation-checker|1
+skills/design-review-gate/guides/research-selection.md|codebase-researcher|1
+skills/design-review-gate/guides/research-selection.md|debugger|1
 skills/external-tools/SKILL.md|adversarial-reviewer|3
 skills/external-tools/SKILL.md|coder|2
 skills/orchestrated-execution/SKILL.md|adversarial-reviewer|9
@@ -58,6 +63,9 @@ skills/orchestrated-execution/guides/agent-coordination.md|design-reviewer|1
 skills/orchestrated-execution/guides/agent-coordination.md|issue-orchestrator|1
 skills/orchestrated-execution/guides/agent-coordination.md|planner|2
 skills/orchestrated-execution/guides/agent-coordination.md|pr-shepherd-agent|2
+skills/orchestrated-execution/guides/research-selection.md|citation-checker|1
+skills/orchestrated-execution/guides/research-selection.md|codebase-researcher|1
+skills/orchestrated-execution/guides/research-selection.md|debugger|1
 skills/plan-review-gate/SKILL.md|plan-reviewer|7
 skills/pr-shepherd/SKILL.md|coder|1
 skills/pr-shepherd/SKILL.md|pr-shepherd-agent|2
@@ -68,6 +76,9 @@ skills/pr-shepherd/guides/agent-coordination.md|design-reviewer|1
 skills/pr-shepherd/guides/agent-coordination.md|issue-orchestrator|1
 skills/pr-shepherd/guides/agent-coordination.md|planner|2
 skills/pr-shepherd/guides/agent-coordination.md|pr-shepherd-agent|2
+skills/pr-shepherd/guides/research-selection.md|citation-checker|1
+skills/pr-shepherd/guides/research-selection.md|codebase-researcher|1
+skills/pr-shepherd/guides/research-selection.md|debugger|1
 skills/setup/templates/CLAUDE.md|adversarial-reviewer|1
 skills/start/SKILL.md|adversarial-reviewer|4
 skills/start/SKILL.md|codebase-researcher|1
@@ -100,4 +111,5 @@ skills/start/guides/agent-coordination.md|planner|2
 skills/start/guides/agent-coordination.md|pr-shepherd-agent|2
 skills/start/guides/research-selection.md|citation-checker|1
 skills/start/guides/research-selection.md|codebase-researcher|1
+skills/start/guides/research-selection.md|debugger|1
 templates/CLAUDE.md|adversarial-reviewer|1

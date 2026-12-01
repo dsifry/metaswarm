@@ -87,7 +87,7 @@ Team Mode uses persistent teammates with context retention and direct inter-agen
 
 1. **Orchestrator creates a team** via `TeamCreate("{team-name}")`
 2. **Specialists join as named teammates** (e.g., `researcher` as `roleType("codebase-researcher")`, `architect` as `roleType("planner")`, `coder` as `roleType("coder")`, `shepherd` as `roleType("pr-shepherd-agent")`)
-3. **Teammates communicate directly** via `SendMessage` -- no orchestrator bottleneck for handoffs
+3. **Teammates communicate directly** via `SendMessage` -- no orchestrator bottleneck for handoffs. Research reports are the exception: they go to the orchestrator, which runs the citation check and the context check and passes on the corrected findings (see [Research Selection](./research-selection.md))
 4. **Orchestrators, shepherds and reviewers-in-a-team retain context** across multiple work items within the same team session. Coders do not: every work unit and every review-fix round gets a fresh coder with a fix brief
 5. **Orchestrator coordinates** phase gates, conflict resolution, and shutdown
 6. **Graceful teardown** via `shutdown_request` to all teammates, then `TeamDelete`
@@ -97,7 +97,7 @@ Team Mode uses persistent teammates with context retention and direct inter-agen
 | Benefit                     | Description                                                                 |
 | --------------------------- | --------------------------------------------------------------------------- |
 | **Fresh coders, full briefs** | Each work unit and review-fix round spawns a fresh coder; the brief carries the context (see below) |
-| **Direct handoffs**         | Researcher sends findings directly to architect via `SendMessage`           |
+| **Direct handoffs**         | Teammates hand work to each other via `SendMessage` (research reports go through the orchestrator's checks first)           |
 | **Persistent PR shepherd**  | Stays alive through entire PR lifecycle without `run_in_background`         |
 | **Efficient review cycles** | Design reviewers retain context across iterations (saves N cold starts)     |
 | **Async coordination**      | Teammates send status updates without blocking the orchestrator             |
@@ -119,7 +119,7 @@ The Issue Orchestrator creates an issue-level team and spawns specialist agents:
 
 1. `TeamCreate("issue-{number}")`
 2. Spawn specialists: `researcher` (`roleType("codebase-researcher")`, plus `roleType("deep-researcher")` for a new user-facing feature or capability; see [Research Selection](./research-selection.md)), `architect` (`roleType("planner")`), `coder` (`roleType("coder")`), `shepherd` (`roleType("pr-shepherd-agent")`)
-3. Direct handoff: researcher completes, sends findings to `architect` directly
+3. Research handoff: the researchers send their reports to the orchestrator, which runs the citation check and the context check, applies the corrections, and sends the corrected findings to `architect`
 4. Coders are never persistent: each work unit and each review-fix round spawns a FRESH coder of the tier the rubric picks, with a complete fix brief that carries what context used to carry (see [Coder Selection](./coder-selection.md)). The cold start is deliberate, not a cost to avoid: resumed coders accumulate context (one reached about 950k tokens over 7 rounds), and the agent that wrote a bug is the one most anchored on it
 5. Persistent shepherd: stays alive through the PR lifecycle, sends async status updates
 6. Graceful shutdown: `shutdown_request` to all teammates, then `TeamDelete`

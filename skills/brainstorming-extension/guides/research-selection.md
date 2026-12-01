@@ -18,7 +18,8 @@ The context check is a mode of `codebase-researcher`, not its own role: it needs
 
 ## Which researcher
 
-- **Code facts only** (a bug, a refactor, "where is X", an issue that changes existing behaviour): `codebase-researcher`.
+- **Code facts only** (a refactor, "where is X", locating the code behind a bug, an issue that changes existing behaviour): `codebase-researcher`.
+- **The root cause of a failure** (a flaky, racy, recurring or integrated-only failure, or a failed run to triage) is not a research role: spawn `roleType("debugger")` by the rubric in `guides/coder-selection.md`. When its root-cause report feeds a decision (which fixes to make, whether a release or product change is needed), that report goes through the same citation check and context check as a research report.
 - **A user-facing feature, a new major capability, or another design that matters**: `codebase-researcher` and dual-arm deep research (`deep-researcher` + `deep-researcher-second`) **in parallel**, then merge the findings. The deep-research brief names the lenses:
   - Product lens for anything user-facing;
   - Design lens when there is more than one reasonable shape;
@@ -45,13 +46,15 @@ researcher(s) → citation check → context check → apply corrections → des
 4. Apply the corrections from both checks to the findings.
 5. Only then use the findings in the design, plan or decision.
 
-All of these are orchestrator steps: a subagent cannot spawn subagents.
+All of these are orchestrator steps: a subagent cannot spawn subagents. In Team Mode the researchers send their reports to the orchestrator, not to the architect; the architect gets the corrected findings after step 4.
 
 ## Citation check (orchestrator step)
 
 After any `codebase-researcher` or `deep-researcher` report whose findings feed a design, plan or decision, the orchestrator spawns a `citation-checker` (`roleType("citation-checker")`) on that report. It is an orchestrator step because a subagent cannot spawn subagents; a researcher never calls it itself.
 
-- The checker opens every cited line, range, doc section, bead id and count and returns MATCH, NEAR (with the correct line), WRONG (with what the lines say) or COUNT (a grep recount).
+- The checker opens every cited line, range, doc section, bead id and count and returns MATCH, NEAR (with the correct line), WRONG (with what the lines say), COUNT (a grep recount) or UNREACHABLE (it could not read the source).
+- **The brief names every directory the report cites outside the repo** (log folders, another session's scratch directory, a second checkout) and says whether `bd` and `gh` may be used. The session that runs the checker must be able to read them: in a headless run, pass each one with `--add-dir`. The same applies to the context check.
+- **UNREACHABLE is not WRONG.** For each UNREACHABLE row the orchestrator either grants access and re-runs the checker on those rows, or opens the source itself and records the result. A claim that rests on an unchecked source is not used.
 - NEAR and WRONG corrections are applied to the findings before they are used. A WRONG that a conclusion rests on sends that point back to the researcher.
 - It never judges reasoning or design.
 - **Known limit:** a mechanical check catches wrong lines and counts, but not a contextually wrong attribution (a correct line about a test fleet cited for a production rule). The `deep-researcher` rubric keeps an attribution self-check for that, and the context check below runs after it.
@@ -74,6 +77,12 @@ Why it exists (2026-11-23): an Opus judge found context errors that the mechanic
 - It caught all 3 context errors the Opus judge had found: a test-fleet config line cited as a production rule (SCOPE); "the customer creates the app" when the operator does (ACTOR); "the customer approves" read into a line that says only "human step-up" (STRENGTH).
 - It found about 20 more that the judge and the citation check did not, for example: a test-fleet mailbox design presented as the production default; a service listed as "reusable" though it is gated on a production-only flag; install warnings counted as blockers though they are log-only.
 - It missed one, and the miss matters (the worked example for TENSE). A plan line says "create without the import flag fails seat start". The code contradicts it: the launcher falls back to the image's model registry. The checker endorsed the stale plan line: it said it checked code where plan lines describe code, but it did not follow that code path. Hence the TENSE rule: find and follow the actual code path, entry point then each fallback.
+
+**Live run (2026-11-24, one sample, a merged two-arm root-cause report on a second project).** The roles ran from this branch in a headless session.
+- Citation check (haiku, about 3 min): 35 citations: 27 MATCH, 2 NEAR, 2 COUNT, and 4 marked WRONG only because the logs they cite were outside the session's readable directories. The orchestrator read those four itself and all four held. That is why UNREACHABLE is now its own verdict and why the brief must name the directories.
+- Context check (sonnet, about 5 min, with the log directory granted): 12 load-bearing claims: 3 OK, 2 SCOPE, 2 TENSE, 4 STRENGTH, 1 weakly supported. The four overstated claims were corrected before the fix plan was written.
+- 13 of the citation checker's 44 tool calls and 5 of the context check's 73 were refused, nearly all compound shell commands. Hence the rule in both agents: one plain command per Bash call.
+- In the same week, a design whose research was briefed by hand, without these role types installed, ran a single deep-research arm and skipped both checks. A step that is only a remembered rule gets dropped; a role type in the pipeline is harder to skip.
 
 ## Evidence (2026-11-23)
 

@@ -288,6 +288,77 @@ for t in codebase-researcher deep-researcher deep-researcher-second citation-che
   [ "$got" = research ] && pass "classifyPhase($t)=research" || fail "classifyPhase($t)='$got'"
 done
 
+echo "Test 15: the session-history recipe masks secrets before it prints (PR #119 review)"
+# Run the recipe exactly as the rubric ships it, on a transcript whose matching user message carries secrets.
+RECIPE="$TMP/recipe.py"
+awk '/<<.PY.$/ { on=1; next } on && /^PY$/ { exit } on { print }' "$RUBRIC" > "$RECIPE"
+[ -s "$RECIPE" ] && pass "recipe extracted from $RUBRIC" || fail "no python recipe found in $RUBRIC"
+FIX="$TMP/session.jsonl"
+PADDING="$(printf 'x%.0s' $(seq 1 900))"
+{
+  printf '%s\n' '{"type":"user","timestamp":"2026-11-23T10:00:00Z","sessionId":"sess-1","message":{"content":"research roles: use password=hunter2secret and sk-ant-api03-ABCDEFGHIJKLMNOP1234567890 and ghp_abcdefghijklmnopqrstuvwxyz0123456789 and AKIAIOSFODNN7EXAMPLE"}}'
+  printf '%s\n' '{"type":"user","timestamp":"2026-11-24T10:00:00Z","sessionId":"sess-2","message":{"content":[{"type":"text","text":"Authorization: Bearer abcdef123456.ghijkl789012 then research roles; api_key: \"zzTopSecretValue99\" token = tok_live_0123456789abcdef"}]}}'
+  printf '{"type":"user","timestamp":"2026-11-25T10:00:00Z","sessionId":"sess-3","message":{"content":"%s research roles decision: keep one agent with lenses"}}\n' "$PADDING"
+  printf '%s\n' '{"type":"assistant","timestamp":"2026-11-25T10:00:00Z","sessionId":"sess-4","message":{"content":"research roles assistant text is not printed"}}'
+} > "$FIX"
+OUT="$(python3 -I "$RECIPE" "$FIX" 'research roles' 2>&1 || true)"
+for secret in hunter2secret sk-ant-api03-ABCDEFGHIJKLMNOP1234567890 ghp_abcdefghijklmnopqrstuvwxyz0123456789 AKIAIOSFODNN7EXAMPLE abcdef123456.ghijkl789012 zzTopSecretValue99 tok_live_0123456789abcdef; do
+  printf '%s' "$OUT" | grep -qF -- "$secret" && fail "recipe printed the secret $secret" || pass "recipe does not print $secret"
+done
+printf '%s' "$OUT" | grep -qF '[MASKED]' && pass "recipe marks what it masked" || fail "recipe output has no [MASKED] marker"
+for want in '2026-11-23 sess-1' '2026-11-24 sess-2' '2026-11-25 sess-3'; do
+  printf '%s' "$OUT" | grep -qF -- "$want" && pass "recipe still cites '$want'" || fail "recipe lost '$want'"
+done
+printf '%s' "$OUT" | grep -qF 'keep one agent with lenses' && pass "recipe prints the text around the match, not only the first characters" || fail "recipe missed a match beyond the first 600 characters"
+printf '%s' "$OUT" | grep -qF 'sess-4' && fail "recipe printed an assistant message" || pass "recipe prints user messages only"
+has "$RUBRIC" 'masks them before it prints'
+has "$RUBRIC" 'A pattern mask is not complete'
+
+echo "Test 16: every relative link in a guide resolves, in guides/ and in each bundled skill copy (PR #119 review)"
+BROKEN=""
+for f in guides/*.md skills/*/guides/*.md; do
+  d="$(dirname "$f")"
+  for l in $(grep -o -E '\]\(\.\.?/[^)#[:space:]]+\.md' "$f" | sed 's/^](//' | sort -u); do
+    [ -f "$d/$l" ] || BROKEN="$BROKEN $f->$l"
+  done
+done
+[ -z "$BROKEN" ] && pass "no broken relative guide links" || fail "broken relative guide links:$BROKEN"
+for skill in orchestrated-execution design-review-gate pr-shepherd start brainstorming-extension; do
+  cmp -s "$GUIDE" "skills/$skill/guides/research-selection.md" && pass "skills/$skill has the research-selection guide" || fail "skills/$skill/guides/research-selection.md missing or stale"
+done
+
+echo "Test 17: Team Mode research reports go through the orchestrator's checks before planning (PR #119 review)"
+for f in agents/issue-orchestrator.md skills/start/agents/issue-orchestrator.md; do
+  lacks "$f" 'Researcher sends findings directly to architect'
+  has "$f" 'Research reports go to the orchestrator first'
+  has "$f" 'only the corrected findings'
+done
+lacks "$COORD" 'Researcher sends findings directly to architect'
+lacks "$COORD" 'sends findings to `architect` directly'
+has "$COORD" 'Research reports are the exception'
+has "$GUIDE" 'In Team Mode the researchers send their reports to the orchestrator'
+
+echo "Test 18: an unreachable source is UNREACHABLE, not WRONG (live run 2026-11-24)"
+for f in agents/citation-checker.md skills/start/agents/citation-checker.md; do
+  lacks "$f" 'WRONG (unreachable)'
+  has "$f" '| **UNREACHABLE** |'
+  has "$f" 'UNREACHABLE: <n>'
+  has "$f" 'One plain command per Bash call'
+done
+[ "$(fm_value agents/citation-checker.md description | grep -c 'UNREACHABLE')" = 1 ] && pass "citation-checker description lists UNREACHABLE" || fail "citation-checker description must list UNREACHABLE"
+has "$GUIDE" 'UNREACHABLE'
+has "$GUIDE" 'Live run (2026-11-24'
+has "$GUIDE" 'names every directory the report cites outside the repo'
+has "$GUIDE" '--add-dir'
+for f in agents/codebase-researcher.md skills/start/agents/codebase-researcher.md; do
+  has "$f" 'One plain command per Bash call'
+  has "$f" 'UNREACHABLE'
+done
+
+echo "Test 19: root-cause work is routed to the debugger, and its report gets the same checks"
+has "$GUIDE" 'roleType("debugger")'
+has "$GUIDE" 'root-cause report'
+
 echo ""
 echo "Results: $PASS passed, $FAIL failed"
 DONE=1
