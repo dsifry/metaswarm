@@ -19,7 +19,8 @@ agents/swarm-coordinator-agent.md|issue-orchestrator|3
 commands/review-design.md|design-reviewer|1
 guides/agent-coordination.md|codebase-researcher|2
 guides/agent-coordination.md|coder|2
-guides/agent-coordination.md|deep-researcher|1
+guides/agent-coordination.md|deep-researcher-second|1
+guides/agent-coordination.md|deep-researcher|2
 guides/agent-coordination.md|design-reviewer|1
 guides/agent-coordination.md|issue-orchestrator|1
 guides/agent-coordination.md|planner|2
@@ -39,7 +40,8 @@ skills/brainstorming-extension/guides/research-selection.md|debugger|1
 skills/design-review-gate/SKILL.md|design-reviewer|9
 skills/design-review-gate/guides/agent-coordination.md|codebase-researcher|2
 skills/design-review-gate/guides/agent-coordination.md|coder|2
-skills/design-review-gate/guides/agent-coordination.md|deep-researcher|1
+skills/design-review-gate/guides/agent-coordination.md|deep-researcher-second|1
+skills/design-review-gate/guides/agent-coordination.md|deep-researcher|2
 skills/design-review-gate/guides/agent-coordination.md|design-reviewer|1
 skills/design-review-gate/guides/agent-coordination.md|issue-orchestrator|1
 skills/design-review-gate/guides/agent-coordination.md|planner|2
@@ -58,7 +60,8 @@ skills/orchestrated-execution/SKILL.md|security-coder|5
 skills/orchestrated-execution/SKILL.md|supercoder|5
 skills/orchestrated-execution/guides/agent-coordination.md|codebase-researcher|2
 skills/orchestrated-execution/guides/agent-coordination.md|coder|2
-skills/orchestrated-execution/guides/agent-coordination.md|deep-researcher|1
+skills/orchestrated-execution/guides/agent-coordination.md|deep-researcher-second|1
+skills/orchestrated-execution/guides/agent-coordination.md|deep-researcher|2
 skills/orchestrated-execution/guides/agent-coordination.md|design-reviewer|1
 skills/orchestrated-execution/guides/agent-coordination.md|issue-orchestrator|1
 skills/orchestrated-execution/guides/agent-coordination.md|planner|2
@@ -67,11 +70,15 @@ skills/orchestrated-execution/guides/research-selection.md|citation-checker|1
 skills/orchestrated-execution/guides/research-selection.md|codebase-researcher|1
 skills/orchestrated-execution/guides/research-selection.md|debugger|1
 skills/plan-review-gate/SKILL.md|plan-reviewer|7
+skills/plan-review-gate/guides/research-selection.md|citation-checker|1
+skills/plan-review-gate/guides/research-selection.md|codebase-researcher|1
+skills/plan-review-gate/guides/research-selection.md|debugger|1
 skills/pr-shepherd/SKILL.md|coder|1
 skills/pr-shepherd/SKILL.md|pr-shepherd-agent|2
 skills/pr-shepherd/guides/agent-coordination.md|codebase-researcher|2
 skills/pr-shepherd/guides/agent-coordination.md|coder|2
-skills/pr-shepherd/guides/agent-coordination.md|deep-researcher|1
+skills/pr-shepherd/guides/agent-coordination.md|deep-researcher-second|1
+skills/pr-shepherd/guides/agent-coordination.md|deep-researcher|2
 skills/pr-shepherd/guides/agent-coordination.md|design-reviewer|1
 skills/pr-shepherd/guides/agent-coordination.md|issue-orchestrator|1
 skills/pr-shepherd/guides/agent-coordination.md|planner|2
@@ -83,6 +90,8 @@ skills/setup/templates/CLAUDE.md|adversarial-reviewer|1
 skills/start/SKILL.md|adversarial-reviewer|4
 skills/start/SKILL.md|citation-checker|1
 skills/start/SKILL.md|codebase-researcher|2
+skills/start/SKILL.md|deep-researcher-second|1
+skills/start/SKILL.md|deep-researcher|1
 skills/start/SKILL.md|issue-orchestrator|1
 skills/start/SKILL.md|knowledge-curator-agent|1
 skills/start/SKILL.md|planner|1
@@ -105,7 +114,8 @@ skills/start/agents/swarm-coordinator-agent.md|adversarial-reviewer|1
 skills/start/agents/swarm-coordinator-agent.md|issue-orchestrator|3
 skills/start/guides/agent-coordination.md|codebase-researcher|2
 skills/start/guides/agent-coordination.md|coder|2
-skills/start/guides/agent-coordination.md|deep-researcher|1
+skills/start/guides/agent-coordination.md|deep-researcher-second|1
+skills/start/guides/agent-coordination.md|deep-researcher|2
 skills/start/guides/agent-coordination.md|design-reviewer|1
 skills/start/guides/agent-coordination.md|issue-orchestrator|1
 skills/start/guides/agent-coordination.md|planner|2

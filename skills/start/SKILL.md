@@ -628,9 +628,21 @@ Every `subagent_type` below is a role type resolved per [Role type resolution](.
 // A new user-facing feature: the Codebase Researcher and both deep-research arms, in parallel
 // (code-only work needs only the Codebase Researcher; a small design may use one deep arm)
 const reports = await Promise.all([
-  Task({ subagent_type: roleType("codebase-researcher"), description: "Research for issue #123", prompt: researcherPrompt }),
-  Task({ subagent_type: roleType("deep-researcher"), description: "Deep research for issue #123", prompt: deepBrief }),
-  Task({ subagent_type: roleType("deep-researcher-second"), description: "Deep research (second arm) for issue #123", prompt: deepBrief }),
+  Task({
+    subagent_type: roleType("codebase-researcher"),
+    description: "Research for issue #123",
+    prompt: researcherPrompt,
+  }),
+  Task({
+    subagent_type: roleType("deep-researcher"),
+    description: "Deep research for issue #123",
+    prompt: deepBrief,
+  }),
+  Task({
+    subagent_type: roleType("deep-researcher-second"),
+    description: "Deep research (second arm) for issue #123",
+    prompt: deepBrief,
+  }),
 ]);
 
 // The research feeds the plan, so check every report first: citation check, then context check
@@ -648,7 +660,7 @@ for (const report of reports) {
   });
   corrected.push(applyCorrections(report, citationCheck, contextCheck)); // the orchestrator does this
 }
-const correctedFindings = merge(corrected); // the two deep arms are merged after their corrections
+const correctedFindings = merge(corrected); // the corrected reports are merged into one set of findings
 
 // Then spawn the Architect with the corrected findings, never the raw report
 const planResult = await Task({

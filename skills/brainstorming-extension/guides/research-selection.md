@@ -10,7 +10,7 @@ metaswarm has two research roles (the deep one runs as two arms), a citation che
 | `citation-checker` | `haiku` | A mechanical check of every citation in a research report before its findings are used |
 | `researcher` | `sonnet` | Deprecated alias for `codebase-researcher`, kept for one release |
 
-Models come from `.metaswarm/models.yaml` (`roles.codebase-researcher`, `roles.deep-researcher`, `roles.deep-researcher-second`, `roles.citation-checker`). `roles.researcher` is still read for one release: when `roles.codebase-researcher.claude` is not set, it is the `codebase-researcher` model. Role types are resolved per "Role type resolution" in `guides/agent-coordination.md`.
+Models come from `.metaswarm/models.yaml` (`roles.codebase-researcher`, `roles.deep-researcher`, `roles.deep-researcher-second`, `roles.citation-checker`). `roles.researcher` is still read for one release: when `roles.codebase-researcher.<host>` is not set (`claude`, `codex` or `gemini`), it is the `codebase-researcher` model for that host. Role types are resolved per "Role type resolution" in `guides/agent-coordination.md`.
 
 The second deep-research arm is its own role type, `deep-researcher-second`, rather than a per-call model override, because in metaswarm each role's model lives in its agent frontmatter and `models.yaml` (the same reason `supercoder` is its own role). Set `roles.deep-researcher-second.claude` to change the second arm's model.
 
