@@ -288,6 +288,13 @@ for t in codebase-researcher deep-researcher deep-researcher-second citation-che
   [ "$got" = research ] && pass "classifyPhase($t)=research" || fail "classifyPhase($t)='$got'"
 done
 
+# Key-shaped fixtures are built at run time: a literal in a live key's shape trips the host's
+# secret scanner even when it is made up (guides/testing-patterns.md).
+FAKE_ANT="sk-""ant-""api03-ABCDEFGHIJKLMNOP1234567890"
+FAKE_GH="gh""p_""abcdefghijklmnopqrstuvwxyz0123456789"
+FAKE_AWS="AK""IA""IOSFODNN7EXAMPLE"
+FAKE_GOOGLE_HEAD="AI""za""SyA1234567890"
+FAKE_GOOGLE="${FAKE_GOOGLE_HEAD}abcdefghijklmnopqrstuv"
 echo "Test 15: the session-history recipe masks secrets before it prints (PR #119 review)"
 # Run the recipe exactly as the rubric ships it, on a transcript whose matching user message carries secrets.
 RECIPE="$TMP/recipe.py"
@@ -296,13 +303,13 @@ awk '/<<.PY.$/ { on=1; next } on && /^PY$/ { exit } on { print }' "$RUBRIC" > "$
 FIX="$TMP/session.jsonl"
 PADDING="$(printf 'x%.0s' $(seq 1 900))"
 {
-  printf '%s\n' '{"type":"user","timestamp":"2026-11-23T10:00:00Z","sessionId":"sess-1","message":{"content":"research roles: use password=hunter2secret and sk-ant-api03-ABCDEFGHIJKLMNOP1234567890 and ghp_abcdefghijklmnopqrstuvwxyz0123456789 and AKIAIOSFODNN7EXAMPLE"}}'
+  printf '%s\n' '{"type":"user","timestamp":"2026-11-23T10:00:00Z","sessionId":"sess-1","message":{"content":"research roles: use password=hunter2secret and '"$FAKE_ANT"' and '"$FAKE_GH"' and '"$FAKE_AWS"'"}}'
   printf '%s\n' '{"type":"user","timestamp":"2026-11-24T10:00:00Z","sessionId":"sess-2","message":{"content":[{"type":"text","text":"Authorization: Bearer abcdef123456.ghijkl789012 then research roles; api_key: \"zzTopSecretValue99\" token = tok_live_0123456789abcdef"}]}}'
   printf '{"type":"user","timestamp":"2026-11-25T10:00:00Z","sessionId":"sess-3","message":{"content":"%s research roles decision: keep one agent with lenses"}}\n' "$PADDING"
   printf '%s\n' '{"type":"assistant","timestamp":"2026-11-25T10:00:00Z","sessionId":"sess-4","message":{"content":"research roles assistant text is not printed"}}'
 } > "$FIX"
 OUT="$(python3 -I "$RECIPE" "$FIX" 'research roles' 2>&1 || true)"
-for secret in hunter2secret sk-ant-api03-ABCDEFGHIJKLMNOP1234567890 ghp_abcdefghijklmnopqrstuvwxyz0123456789 AKIAIOSFODNN7EXAMPLE abcdef123456.ghijkl789012 zzTopSecretValue99 tok_live_0123456789abcdef; do
+for secret in hunter2secret "$FAKE_ANT" "$FAKE_GH" "$FAKE_AWS" abcdef123456.ghijkl789012 zzTopSecretValue99 tok_live_0123456789abcdef; do
   printf '%s' "$OUT" | grep -qF -- "$secret" && fail "recipe printed the secret $secret" || pass "recipe does not print $secret"
 done
 printf '%s' "$OUT" | grep -qF '[MASKED]' && pass "recipe marks what it masked" || fail "recipe output has no [MASKED] marker"
@@ -374,13 +381,13 @@ FAKE_STRIPE="sk_""live_""51HabcdEFGHijklMNOPqrstUVWX0123456789"
 FIX2="$TMP/session2.jsonl"
 {
   printf '%s\n' '{"type":"user","timestamp":"2026-11-26T10:00:00Z","sessionId":"env-1","message":{"content":"billing notes STRIPE_SECRET_KEY='"$FAKE_STRIPE"' and SECRET_KEY=django-insecure-9x8y7z6w5v4u3t2s1r and SECRET_KEY_BASE=a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6 and ENCRYPTION_KEY=0123456789abcdef0123456789abcdef"}}'
-  printf '%s\n' '{"type":"user","timestamp":"2026-11-26T11:00:00Z","sessionId":"env-2","message":{"content":"billing AWS_SECRET_ACCESS_KEY wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY then DATABASE_URL=postgres://admin:S3cretPassw0rd@db.example.com:5432/app then mongodb+srv://user:Hunter2Hunter2@cluster0.example.net/ then Authorization: Basic dXNlcjpTM2NyZXRQYXNz and password: \"correct horse battery staple\" and AIzaSyA1234567890abcdefghijklmnopqrstuv"}}'
+  printf '%s\n' '{"type":"user","timestamp":"2026-11-26T11:00:00Z","sessionId":"env-2","message":{"content":"billing AWS_SECRET_ACCESS_KEY wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY then DATABASE_URL=postgres://admin:S3cretPassw0rd@db.example.com:5432/app then mongodb+srv://user:Hunter2Hunter2@cluster0.example.net/ then Authorization: Basic dXNlcjpTM2NyZXRQYXNz and password: \"correct horse battery staple\" and '"$FAKE_GOOGLE"'"}}'
   printf '%s\n' '{"type":"user","timestamp":"2026-11-26T12:00:00Z","sessionId":"shell-1","message":{"content":"<bash-stdout>billing SIGNING_KEY=zzzSigningSecret123</bash-stdout>"}}'
   printf '%s\n' '{"type":"user","timestamp":"2026-11-26T12:30:00Z","sessionId":"shell-2","message":{"content":"<local-command-stdout>billing output</local-command-stdout>"}}'
   printf '%s\n' '{"type":"user","timestamp":"2026-11-26T13:00:00Z","sessionId":"note-1","message":{"content":"billing design: token: rotation should happen daily, and the keyword: billing stays"}}'
 } > "$FIX2"
 OUT2="$(python3 -I "$RECIPE" "$FIX2" 'billing|token' 2>&1 || true)"
-for secret in "$FAKE_STRIPE" django-insecure-9x8y7z6w5v4u3t2s1r a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6 0123456789abcdef0123456789abcdef wJalrXUtnFEMI S3cretPassw0rd Hunter2Hunter2 dXNlcjpTM2NyZXRQYXNz 'horse battery' AIzaSyA1234567890 zzzSigningSecret123; do
+for secret in "$FAKE_STRIPE" django-insecure-9x8y7z6w5v4u3t2s1r a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6 0123456789abcdef0123456789abcdef wJalrXUtnFEMI S3cretPassw0rd Hunter2Hunter2 dXNlcjpTM2NyZXRQYXNz 'horse battery' "$FAKE_GOOGLE_HEAD" zzzSigningSecret123; do
   printf '%s' "$OUT2" | grep -qF -- "$secret" && fail "recipe printed '$secret'" || pass "recipe does not print '$secret'"
 done
 for gone in shell-1 shell-2; do
@@ -510,7 +517,7 @@ echo "Test 28: self-reflect - open-ended requirements get a pass bar before roun
 has guides/delivery-scope.md '### Open-ended requirements'
 has guides/delivery-scope.md 'pass bar'
 has guides/testing-patterns.md '### No Live-Shaped Credentials in Fixtures'
-grep -R -n -E '[sprk]k_(live|test)_[A-Za-z0-9]{10,}' tests >/dev/null && fail "a test file holds a literal in a live-key shape" || pass "no test file holds a literal in a live-key shape"
+grep -R -n -E '[sprk]k_(live|test)_[A-Za-z0-9]{10,}|AIza[A-Za-z0-9_-]{10,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-ant-[A-Za-z0-9_-]{10,}|AKIA[A-Z0-9]{16}|xox[abprs]-[A-Za-z0-9-]{10,}' tests >/dev/null && fail "a test file holds a literal in a live-key shape" || pass "no test file holds a literal in a live-key shape"
 
 echo "Test 29: CodeRabbit review of PR #119 (2026-11-30)"
 # Architect: corrected findings come from the prompt, not from the research task.

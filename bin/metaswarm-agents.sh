@@ -37,7 +37,23 @@ init_env() {
   MS_PROJECT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
   MS_CONFIG="$MS_PROJECT/.metaswarm/models.yaml"
   MS_AGENTS="$MS_PROJECT/.claude/agents"
-  MS_VERSION="$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$MS_PLUGIN/.claude-plugin/plugin.json" | head -1)"
+  # The plugin manifest carries the version. The npm package does not ship .claude-plugin/, so
+  # fall back to its package.json.
+  local vf
+  MS_VERSION=""
+  for vf in "$MS_PLUGIN/.claude-plugin/plugin.json" "$MS_PLUGIN/package.json"; do
+    [ -f "$vf" ] || continue
+    MS_VERSION="$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$vf" | head -1)"
+    if [ -n "$MS_VERSION" ]; then break; fi
+  done
+  return 0
+}
+
+# generate and check write or compare the version in each header; resolve and clean do not need it.
+need_version() {
+  [ -n "$MS_VERSION" ] && return 0
+  echo "cannot read the metaswarm version from $MS_PLUGIN/.claude-plugin/plugin.json or $MS_PLUGIN/package.json" >&2
+  exit 3
 }
 
 sha() { if command -v shasum >/dev/null 2>&1; then shasum -a 256; else sha256sum; fi | cut -d' ' -f1; }
@@ -170,6 +186,7 @@ role_of() { local b; b="$(basename "$1" .md)"; echo "${b#metaswarm-}"; }
 # --- Subcommands ---
 
 cmd_generate() {
+  need_version
   local force=0 role f tmp problems=0
   [ "${1:-}" = "--force" ] && force=1
   if [ ! -f "$MS_CONFIG" ]; then
@@ -204,6 +221,7 @@ cmd_generate() {
 }
 
 cmd_check() {
+  need_version
   local role f drift=0 tmp
   if [ ! -f "$MS_CONFIG" ]; then
     for f in "$MS_AGENTS"/metaswarm-*.md; do
