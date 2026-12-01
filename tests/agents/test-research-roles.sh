@@ -224,7 +224,7 @@ echo "Test 11: wiring"
 for f in agents/issue-orchestrator.md skills/start/agents/issue-orchestrator.md; do
   has "$f" 'roleType("codebase-researcher")'
   has "$f" 'roleType("deep-researcher")'
-  hasi "$f" 'new user-facing feature or capability'
+  hasi "$f" 'another design that matters'
 done
 for f in agents/issue-orchestrator.md skills/start/agents/issue-orchestrator.md skills/brainstorming-extension/SKILL.md; do
   has "$f" 'roleType("citation-checker")'
@@ -570,6 +570,16 @@ has skills/start/SKILL.md 'for (const report of reports)'
 for f in architect-agent citation-checker codebase-researcher issue-orchestrator; do
   cmp -s "agents/$f.md" "skills/start/agents/$f.md" && pass "start copy of $f identical" || fail "start copy of $f differs"
 done
+
+echo "Test 30: CodeRabbit review of PR #119, second pass"
+has guides/delivery-scope.md 'A regression still blocks'
+for f in "$GUIDE" agents/codebase-researcher.md agents/issue-orchestrator.md; do has "$f" 'corrected WRONG'; done
+lacks "$GUIDE" 'the report and the repo, nothing else'
+has "$GUIDE" 'the directories the report cites'
+lacks agents/issue-orchestrator.md 'New user-facing feature or capability only'
+has "$GUIDE" 'do not make Codex or Gemini run that role on a different model'
+cmp -s agents/issue-orchestrator.md skills/start/agents/issue-orchestrator.md && pass "start copy of issue-orchestrator identical" || fail "start copy of issue-orchestrator differs"
+cmp -s agents/codebase-researcher.md skills/start/agents/codebase-researcher.md && pass "start copy of codebase-researcher identical" || fail "start copy of codebase-researcher differs"
 
 echo ""
 echo "Results: $PASS passed, $FAIL failed"

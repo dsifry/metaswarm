@@ -10,7 +10,7 @@ metaswarm has two research roles (the deep one runs as two arms), a citation che
 | `citation-checker` | `haiku` | A mechanical check of every citation in a research report before its findings are used |
 | `researcher` | `sonnet` | Deprecated alias for `codebase-researcher`, kept for one release |
 
-Models come from `.metaswarm/models.yaml` (`roles.codebase-researcher`, `roles.deep-researcher`, `roles.deep-researcher-second`, `roles.citation-checker`). `roles.researcher` is still read for one release: when `roles.codebase-researcher.<host>` is not set (`claude`, `codex` or `gemini`), it is the `codebase-researcher` model for that host. Role types are resolved per "Role type resolution" in `guides/agent-coordination.md`.
+Models come from `.metaswarm/models.yaml` (`roles.codebase-researcher`, `roles.deep-researcher`, `roles.deep-researcher-second`, `roles.citation-checker`). `roles.researcher` is still read for one release: when `roles.codebase-researcher.<host>` is not set (`claude`, `codex` or `gemini`), the `roles.researcher.<host>` value is used in its place. This is a compatibility fallback for existing config. The `codex` and `gemini` values only pick the model for the external-tools adapters; they do not make Codex or Gemini run that role on a different model as a host (see Other hosts). Role types are resolved per "Role type resolution" in `guides/agent-coordination.md`.
 
 The second deep-research arm is its own role type, `deep-researcher-second`, rather than a per-call model override, because in metaswarm each role's model lives in its agent frontmatter and `models.yaml` (the same reason `supercoder` is its own role). Set `roles.deep-researcher-second.claude` to change the second arm's model.
 
@@ -61,7 +61,7 @@ After any `codebase-researcher` or `deep-researcher` report whose findings feed 
 
 ## Context check
 
-After the citation check, the orchestrator spawns a `codebase-researcher` (`roleType("codebase-researcher")`, sonnet) in its context check mode on the report. For each MATCH, NEAR or COUNT citation, each UNREACHABLE row whose source it can read, and each row the orchestrator resolved itself, it reads the cited lines plus their surrounding section and gives one verdict (a correct count can still be applied to the wrong thing, such as a count that includes tests cited for production code):
+After the citation check, the orchestrator spawns a `codebase-researcher` (`roleType("codebase-researcher")`, sonnet) in its context check mode on the report. For each MATCH, NEAR or COUNT citation, each corrected WRONG citation (the claim as restated from what the lines say), each UNREACHABLE row whose source it can read, and each row the orchestrator resolved itself, it reads the cited lines plus their surrounding section and gives one verdict (a correct count can still be applied to the wrong thing, such as a count that includes tests cited for production code):
 
 - **SCOPE**: the line is about a different thing than the claim applies it to (test fleet vs production, one company vs all, Mac vs fleet, a default vs a requirement).
 - **ACTOR**: the wrong actor (who writes, approves or supplies).
@@ -109,7 +109,7 @@ The two reports were complementary: each found a decisive fact the other missed.
 ## Cost notes
 
 - Fable costs 2x Opus per token, and the dual-arm default adds an Opus run on top. Run deep research for designs that matter, not for code lookups; use a single arm for small or low-stakes designs.
-- `citation-checker` on Haiku is cheap per token but reads every cited line; give it the report and the repo, nothing else.
+- `citation-checker` on Haiku is cheap per token but reads every cited line; give it the report, the repo and the directories the report cites outside the repo (see the citation check above), and no other context.
 
 ## Other hosts
 

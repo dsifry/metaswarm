@@ -545,7 +545,8 @@ Task({
   `,
 });
 
-// New user-facing feature or capability only: Deep Researcher in parallel with the above
+// A user-facing feature, a new major capability or another design that matters (a high-stakes
+// redesign of something that exists counts): Deep Researcher in parallel with the above
 Task({
   subagent_type: roleType("deep-researcher"),
   description: "Deep research for issue #123",
@@ -575,7 +576,7 @@ Task({
 Task({
   subagent_type: roleType("codebase-researcher"),
   description: "Context check for issue #123",
-  prompt: `Context check mode. For each MATCH, NEAR or COUNT citation, read the cited lines and their
+  prompt: `Context check mode. For each MATCH, NEAR or COUNT citation and each corrected WRONG citation, read the cited lines and their
   surrounding section; verdict SCOPE / ACTOR / TENSE / STRENGTH / OK, load-bearing claims first.
   Also check the rows the citation check marked UNREACHABLE if you can read them; nobody has yet.
   Rows the orchestrator resolved itself: ${resolvedRows}. Check their context too, and say which you could not read.

@@ -47,6 +47,8 @@ Some requirements have no finish line: "mask secrets", "handle every error", "su
 - that a case inside the claim that fails is a blocker when it is critical or major (it names what it protects: the claimed requirement);
 - that a case outside the claim is a follow-up, unless the text claims completeness.
 
+The pass bar narrows only the open-ended requirement itself. A regression still blocks: a case that worked before the change and fails after it, a failure of any other requirement, or a credible user scenario the change breaks is judged by the Policy above, whether or not it is inside the claim.
+
 If the pass bar is a requirement choice (how much is enough), it is the user's: ask it as a decision request before the first review, not after three failed rounds.
 
 ## Finding contract

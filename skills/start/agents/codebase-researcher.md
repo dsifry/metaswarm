@@ -30,7 +30,7 @@ The codebase researcher answers "what exists?": the code, patterns, dependencies
 
 The orchestrator may spawn you as a **context check** of another research report, after the Haiku `citation-checker` has run on it. Pipeline: researcher(s) → citation check → context check → apply corrections → design. In this mode you do not research the topic; you check whether each cited source supports its claim in context.
 
-For each MATCH, NEAR or COUNT citation from the citation check, read the cited lines plus their surrounding section (the function, the doc section, the plan step) and give one verdict. A correct count can still be applied to the wrong thing (a count that includes tests, cited for production code).
+For each MATCH, NEAR or COUNT citation from the citation check, and each corrected WRONG citation (check the claim as restated from what the lines say), read the cited lines plus their surrounding section (the function, the doc section, the plan step) and give one verdict. A correct count can still be applied to the wrong thing (a count that includes tests, cited for production code).
 
 | Verdict | Flag the claim when |
 |---|---|
