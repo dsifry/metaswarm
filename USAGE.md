@@ -17,7 +17,7 @@ metaswarm provides 31 agents, each with a defined role in the software developme
 |---|---|---|
 | **Codebase Researcher** | `agents/codebase-researcher.md` | Codebase and prior-art-in-repo exploration with file:line citations; also the context check (SCOPE / ACTOR / TENSE / STRENGTH) of a research report after the citation check. Read-only; Sonnet by default (a brief may ask for Haiku for a narrow lookup). |
 | **Deep Researcher** | `agents/deep-researcher.md` | Design research for user-facing features and new major capabilities: Product, Design and Capability lenses, session-history search, web research, open questions with defaults (`rubrics/deep-research-rubric.md`). Read-only; Fable by default. |
-| **Citation Checker** | `agents/citation-checker.md` | Mechanical check of every citation in a research report (MATCH / NEAR / WRONG / COUNT); an orchestrator step before findings are used. Read-only; Haiku by default. |
+| **Citation Checker** | `agents/citation-checker.md` | Mechanical check of every citation in a research report (MATCH / NEAR / WRONG / COUNT / UNREACHABLE); an orchestrator step before findings are used. Read-only; Haiku by default. |
 | **Deep Researcher (second arm)** | `agents/deep-researcher-second.md` | Second arm of dual-arm deep research (the default for designs that matter): same brief and rubric as Deep Researcher, on Opus by default. Read-only. |
 | **Researcher (deprecated alias)** | `agents/researcher.md` | Deprecated alias for Codebase Researcher, kept for one release. |
 | **Planner** | `agents/planner.md` | Plan and decompose into work units. Opus by default; can write plan files. |
@@ -421,7 +421,7 @@ The full orchestration lifecycle:
 
 | Phase | Agent(s) | Output |
 |---|---|---|
-| 1. Research | Codebase Researcher (+ Deep Researcher for a new user-facing feature or capability, then Citation Checker) | Codebase analysis, pattern inventory, design research |
+| 1. Research | Codebase Researcher (+ both Deep Researcher arms for a new user-facing feature or capability), then Citation Checker and the context check on each report | Codebase analysis, pattern inventory, design research; findings corrected before planning |
 | 2. Planning | Architect | Implementation plan with tasks |
 | 2a. External Dependency Detection | Issue Orchestrator | Identifies API keys/credentials, prompts user |
 | 2b. Plan Validation | Issue Orchestrator | Pre-flight checklist (architecture, deps, API contracts, security, UI/UX) |

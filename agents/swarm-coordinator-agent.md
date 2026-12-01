@@ -307,8 +307,8 @@ The Swarm Coordinator can coordinate swarms of swarms for large initiatives:
 ```text
 Swarm Coordinator (top-level)
 ├── Research Swarm → use cases, competitor analysis, user interviews
-│   ├── Researcher Agent (domain A)
-│   └── Researcher Agent (domain B)
+│   ├── Deep Researcher, both arms (domain A)
+│   └── Deep Researcher, both arms (domain B)
 ├── Spec Swarm → one spec per epic
 │   ├── Architect Agent (epic 1)
 │   └── Architect Agent (epic 2)

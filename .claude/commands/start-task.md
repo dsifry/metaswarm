@@ -183,7 +183,7 @@ See the `orchestrated-execution` skill for the full pattern. Key principles:
 
 For complex tasks requiring multiple phases, consider spawning sub-agents:
 
-**Model selection:** don't pass `model:` per spawn. Spawn the phase's role type (see the Role type resolution rule and roster in the metaswarm plugin's `guides/agent-coordination.md`): reviewers default to Opus, coders and researchers to Sonnet. Per-project overrides live in `.metaswarm/models.yaml`.
+**Model selection:** don't pass `model:` per spawn. Spawn the phase's role type (see the Role type resolution rule and roster in the metaswarm plugin's `guides/agent-coordination.md`): reviewers default to Opus, coders and the codebase researcher to Sonnet, deep research to Fable with a second arm on Opus, the citation checker to Haiku (see `guides/research-selection.md`). Per-project overrides live in `.metaswarm/models.yaml`.
 
 **Pattern**: Spawn parallel sub-agents for independent work (e.g., code review + security audit), sequential agents for dependent phases (research -> planning -> implementation).
 

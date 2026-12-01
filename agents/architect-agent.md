@@ -66,7 +66,7 @@ Review the output and note:
 # Get the task details
 bd show <task-id> --json
 
-# Get research findings from Researcher Agent
+# Get the research findings (already corrected by the citation check and the context check)
 bd show <research-task-id> --json
 
 # Get the GitHub Issue requirements

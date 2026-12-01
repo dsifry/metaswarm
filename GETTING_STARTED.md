@@ -112,7 +112,7 @@ integration. When all work units pass, create a PR.
 
 That's it. The orchestrator takes over (full orchestration: the Design Review Gate reviews the plan):
 
-1. **Research** — Scans your project, notes the tech stack from your prompt
+1. **Research** — A codebase researcher scans your project and notes the tech stack from your prompt. A new user-facing feature or capability also gets design research on two models. Every research report gets a citation check and a context check, and the corrections are applied before planning
 2. **Plan** — Architect agent creates an implementation plan with work units
 3. **Plan Review Gate** — 3 adversarial reviewers (Feasibility, Completeness, Scope & Alignment) validate the plan before it reaches the Design Review Gate
 4. **Plan Validation** — Pre-flight checklist catches structural issues (missing service layer, wrong dependencies, oversized WUs) before spending agent cycles

@@ -43,7 +43,9 @@ bd doctor         # Check system health
 | Agent                     | Role                           | Spawned When                       |
 | ------------------------- | ------------------------------ | ---------------------------------- |
 | **Issue Orchestrator**    | Main coordinator per Issue     | Issue receives `agent-ready` label |
-| **Researcher Agent**      | Codebase exploration           | Orchestrator creates research task |
+| **Codebase Researcher**   | Code facts with file:line citations; context check of research reports | Orchestrator creates research task |
+| **Deep Researcher** (two arms) | Design research on two models, merged | New user-facing feature or capability |
+| **Citation Checker**      | Checks every citation in a research report | After each research report, before planning |
 | **Architect Agent**       | Implementation planning        | Research complete                  |
 | **Product Manager Agent** | Use case & user benefit review | Design review gate (parallel)      |
 | **Designer Agent**        | UX/API design review           | Design review gate (parallel)      |
@@ -275,7 +277,8 @@ GitHub Issue #123 (agent-ready label)
         ▼
 ┌─────────────────────────────────────┐
 │       Research Phase                 │
-│  Researcher Agent explores codebase  │
+│  Codebase Researcher explores code;  │
+│  citation + context checks follow    │
 └─────────────────────────────────────┘
         │
         ▼

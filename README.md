@@ -40,7 +40,7 @@ Your prompt (spec with DoD items) or GitHub Issue
 └─────────────────────────────────┘
         │
         ▼
-  Research → Plan → Plan Review Gate (3 reviewers) → Design Review Gate (6 reviewers, on the plan)
+  Research (citation check + context check) → Plan → Plan Review Gate (3 reviewers) → Design Review Gate (6 reviewers, on the plan)
         │
         ▼
   Work Unit Decomposition (DoD items, file scopes, dependency graph)
