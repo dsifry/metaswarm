@@ -1,6 +1,8 @@
 # Changelog
 
-## [Unreleased]
+## 0.99.0
+
+The version jumps from 0.16 to 0.99 because this is the last release planned before 1.0. 1.0 waits for host-native per-role models on Codex, Gemini, OpenCode and Cursor (#56) and per-role reasoning effort (#121).
 
 ### Added
 
@@ -37,6 +39,16 @@
 - **Coder escalation re-spawns `supercoder`** instead of `coder` with a per-call `model` override, so there is one definition of the Opus coder. `escalation.coder.after_failures` is unchanged. `escalation.coder.claude` still works: it is the `supercoder` Claude model when `roles.supercoder.claude` is not set (`roles.supercoder.claude` wins when both are set).
 - **Each review-fix round spawns a fresh coder** of the chosen tier with a complete fix brief (work-unit contract as file pointers, start SHA, blocker findings verbatim with the fix design, minors, validation commands). A coder is never resumed for a new round, except to message an old agent to resend a lost report. This replaces the Team Mode note that a coder may be a persistent teammate.
 - **Fix handoffs always go to a fresh coder.** Team Mode no longer treats the coder as persistent, and `pr-shepherd` and `handling-pr-comments` spawn a fresh coder of the right tier with a fix brief (comment verbatim with file:line, PR head SHA, contract pointers, validation commands) instead of asking the PR's original coder. A new test rejects any doc that says a coder retains context.
+
+### Upgrading
+
+- **Regenerate the phase agents.** Projects that generated them (`.claude/agents/metaswarm-*.md`, from `/setup` or `metaswarm-agents.sh generate`) must run `/update`, or `metaswarm-agents.sh generate`, to get the new roles: `codebase-researcher`, `deep-researcher`, `deep-researcher-second`, `citation-checker` and the coder tiers. Role type resolution uses the local copies first; a role with no local copy falls back to the plugin default.
+- **Rename `roles.researcher` to `roles.codebase-researcher`** in `.metaswarm/models.yaml`, and rename any spawn of `researcher` in your own prompts. The old name works in this release and is removed in the next one (#124).
+- **Update the instruction file by hand.** `/setup` skips instruction files (CLAUDE.md, AGENTS.md, GEMINI.md) that already have a metaswarm section, and `/update` does not rewrite them. Copy these from the new templates (`templates/CLAUDE.md`, `templates/AGENTS.md` and `templates/GEMINI.md` in the metaswarm plugin):
+  1. CLAUDE.md only: "Execution Method Choice", where the menu is now a decision request with lettered options.
+  2. "Delivery Scope & Review Iteration": the new "Asking the user" bullet.
+  3. "Before Finishing a Development Branch" and "Pre-PR Knowledge Capture": the instruction review in `/self-reflect` is required. AGENTS.md gains both sections.
+  4. The workflow paragraph that describes research before a design (deep researcher, codebase researcher, citation check).
 
 ## 0.16.0
 
