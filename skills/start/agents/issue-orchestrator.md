@@ -67,11 +67,12 @@ When Team tools are available:
 
 1. **Create team**: `TeamCreate("issue-{issue-number}")` (e.g., `issue-123`)
 2. **Spawn specialists as named teammates**:
-   - `researcher` (type `roleType("researcher")`) — persistent across research phase
+   - `researcher` (type `roleType("codebase-researcher")`) — persistent across research phase
+   - `deep-researcher` (type `roleType("deep-researcher")`) and `deep-researcher-second` (type `roleType("deep-researcher-second")`) — dual-arm deep research, when the issue is a user-facing feature, a new major capability, or another design that matters, such as a high-stakes redesign of something that already exists (a single `deep-researcher` arm for a small or low-stakes design; see [research selection](../guides/research-selection.md))
    - `architect` (type `roleType("planner")`) — persistent across planning phase
    - `coder` (type: the role of the tier the rubric picks, one of `roleType("mechanical-coder")`, `roleType("coder")`, `roleType("supercoder")` or `roleType("security-coder")`) — **fresh instance per work unit and per review-fix round**, chosen by tier (see [coder selection](../guides/coder-selection.md)); `roleType("debugger")` is spawned first, with one narrow question, when a debugger condition in that rubric holds, and its fix design goes to a fresh coder of the tier the rubric picks
    - `shepherd` (type `roleType("pr-shepherd-agent")`) — persistent through PR lifecycle, sends async status updates via `SendMessage`
-3. **Direct handoffs**: Researcher sends findings directly to architect via `SendMessage` (no orchestrator bottleneck)
+3. **Handoffs**: Research reports go to the orchestrator first, via `SendMessage`. The orchestrator runs the citation check and the context check (step 5b), applies the corrections, and sends only the corrected findings to `architect`. Planning does not start on an unchecked report. Other handoffs between teammates are direct (no orchestrator bottleneck)
 4. **Async updates**: Teammates report progress via `SendMessage`; orchestrator receives and coordinates
 
 **MANDATORY**: Adversarial reviewers are ALWAYS fresh `Task()` instances (role type `roleType("adversarial-reviewer")`, resolved per [Role type resolution](../guides/agent-coordination.md#role-type-resolution)) — never teammates, never resumed, never given prior context. This applies in BOTH modes without exception. See `guides/agent-coordination.md` for details.
@@ -119,8 +120,30 @@ gh issue comment <number> --body "Agent claiming this issue. Epic: <epic-id>"
 bd create "Research: <issue-title>" --type task --parent <epic-id> \
   --description "Investigate codebase, prior art, and constraints"
 
-# 5. Spawn Researcher Agent (Task tool, role type roleType("researcher"))
+# 5. Spawn Codebase Researcher (Task tool, role type roleType("codebase-researcher"))
+#    When the issue is a user-facing feature, a new major capability, or another design that matters
+#    (a high-stakes redesign of something that exists counts), also spawn dual-arm deep research
+#    in parallel: roleType("deep-researcher") (fable) and roleType("deep-researcher-second") (opus)
+#    on the same brief, then merge the two arms (single arm only for a small or low-stakes design).
+#    Lenses named in the brief:
+#    Product for user-facing work, Design when there are several shapes, Capability for
+#    new major capabilities; rubric rubrics/deep-research-rubric.md). Give it the codebase
+#    researcher's report, or let it list the code facts it still needs.
 # Wait for research output
+
+# 5b. Citation check, then context check (orchestrator steps; a researcher cannot spawn them):
+#     when the findings feed the plan or a decision, spawn roleType("citation-checker") on each
+#     research report, then a codebase-researcher in context check mode on each report.
+#     Pipeline: researcher(s) → citation check → context check → apply corrections → design.
+#     Each brief names the directories the report cites outside the repo. For a row the checker
+#     marks UNREACHABLE, grant access and re-run it, or open the source yourself and record the
+#     result. The context check must cover the rows you resolved yourself too: put the recorded
+#     result in its brief and grant it the same directory, or do that row's context check yourself
+#     and record the verdict. Never use a claim that rests on an unchecked source.
+#     Apply both sets of corrections before step 7 uses the findings. A point you sent back to
+#     the researcher (a WRONG that a conclusion rests on) goes through both checks again when it
+#     comes back revised. A blind judge is
+#     optional, only when two reports disagree.
 
 # 6. Create planning task (blocked by research)
 bd create "Create implementation plan" --type task --parent <epic-id>
@@ -488,11 +511,11 @@ Each Work Unit runs the 4-Phase Execution Loop:
 Use the Task tool to spawn specialist agents:
 
 ```typescript
-// Example: Spawn Researcher Agent (role type resolved per the guide's Role type resolution rule)
+// Example: Spawn the Codebase Researcher (role type resolved per the guide's Role type resolution rule)
 Task({
-  subagent_type: roleType("researcher"),
+  subagent_type: roleType("codebase-researcher"),
   description: "Research for issue #123",
-  prompt: `You are acting as the RESEARCHER AGENT for BEADS epic ${epicId}.
+  prompt: `You are acting as the CODEBASE RESEARCHER for BEADS epic ${epicId}.
 
   ## Your Task
   ${researchTask.description}
@@ -520,7 +543,47 @@ Task({
   - **Dependencies**: External/internal dependencies
   - **Risks**: Potential issues or blockers
   - **Recommendations**: Suggested approach
+  Cite every fact as path:line, and every count with the command that produced it.
   `,
+});
+
+// A user-facing feature, a new major capability or another design that matters (a high-stakes
+// redesign of something that exists counts): Deep Researcher in parallel with the above
+Task({
+  subagent_type: roleType("deep-researcher"),
+  description: "Deep research for issue #123",
+  prompt: `Deep research for issue #${issueNumber}: ${issueTitle}.
+  Lenses: ${lenses}  // Product | Design | Capability, per the kind of work
+  Work to rubrics/deep-research-rubric.md, including every mandatory part (a) to (e).
+  Code facts: ${codebaseResearchReport ?? "list the code facts you still need"}.`,
+});
+
+// Second arm of dual-arm deep research: same brief, in parallel with the first arm
+Task({
+  subagent_type: roleType("deep-researcher-second"),
+  description: "Deep research (second arm) for issue #123",
+  prompt: deepResearchBrief, // identical to the first arm's brief
+});
+
+// After the reports return, when they feed the plan or a decision: one citation check per report
+Task({
+  subagent_type: roleType("citation-checker"),
+  description: "Citation check for issue #123",
+  prompt: `Check every citation in this report (MATCH / NEAR / WRONG / COUNT / UNREACHABLE).
+  Directories you may read outside the repo: ${citedDirectories}. bd and gh: ${allowedOrNot}.
+  Report: ${report}`,
+});
+
+// Then one context check per report (codebase-researcher in its context check mode)
+Task({
+  subagent_type: roleType("codebase-researcher"),
+  description: "Context check for issue #123",
+  prompt: `Context check mode. For each MATCH, NEAR or COUNT citation and each corrected WRONG citation, read the cited lines and their
+  surrounding section; verdict SCOPE / ACTOR / TENSE / STRENGTH / OK, load-bearing claims first.
+  Also check the rows the citation check marked UNREACHABLE if you can read them; nobody has yet.
+  Rows the orchestrator resolved itself: ${resolvedRows}. Check their context too, and say which you could not read.
+  Directories you may read outside the repo: ${citedDirectories}.
+  Report: ${report}  Citation check: ${citationCheck}`,
 });
 ```
 

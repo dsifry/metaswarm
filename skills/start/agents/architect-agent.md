@@ -66,7 +66,8 @@ Review the output and note:
 # Get the task details
 bd show <task-id> --json
 
-# Get research findings from Researcher Agent
+# The research task records that research ran; it does not hold the findings.
+# Corrected findings come only from the orchestrator's prompt (after the citation check and the context check).
 bd show <research-task-id> --json
 
 # Get the GitHub Issue requirements

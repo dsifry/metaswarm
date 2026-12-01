@@ -331,7 +331,7 @@ Before adding a fact:
 - **Coder Agent**: Apply patterns, avoid anti-patterns
 - **Code Review Agent**: Verify known gotchas addressed
 - **Security Auditor**: Check security-related knowledge
-- **Researcher Agent**: Include relevant facts in research
+- **Codebase Researcher and Deep Researcher**: Include relevant facts in research
 
 ---
 

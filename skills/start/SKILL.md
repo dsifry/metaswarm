@@ -43,7 +43,9 @@ bd doctor         # Check system health
 | Agent                     | Role                           | Spawned When                       |
 | ------------------------- | ------------------------------ | ---------------------------------- |
 | **Issue Orchestrator**    | Main coordinator per Issue     | Issue receives `agent-ready` label |
-| **Researcher Agent**      | Codebase exploration           | Orchestrator creates research task |
+| **Codebase Researcher**   | Code facts with file:line citations; context check of research reports | Orchestrator creates research task |
+| **Deep Researcher** (two arms) | Design research on two models, merged | New user-facing feature or capability |
+| **Citation Checker**      | Checks every citation in a research report | After each research report, before planning |
 | **Architect Agent**       | Implementation planning        | Research complete                  |
 | **Product Manager Agent** | Use case & user benefit review | Design review gate (parallel)      |
 | **Designer Agent**        | UX/API design review           | Design review gate (parallel)      |
@@ -93,6 +95,8 @@ Project-Sized Design Doc Committed
 ### Triggering the Design Review Gate
 
 Load the `brainstorming-extension` skill at the start of brainstorming, not only after the commit: its assumption ledger, confirmation rule and Common misreadings checklist apply to every brainstorming session regardless of size, before any design is presented or committed.
+
+For a user-facing feature or a new major capability, the extension's "Research before options" step spawns dual-arm deep research (`deep-researcher` and `deep-researcher-second`, lenses chosen per the kind of work) alongside a `codebase-researcher` before options are presented, then a `citation-checker` and a context check on each report that feeds the design (see [`./guides/research-selection.md`](./guides/research-selection.md)).
 
 The gate is automatically triggered when brainstorming writes and commits a project-sized design doc (see [`./guides/workflow-enforcement.md`](./guides/workflow-enforcement.md)):
 
@@ -273,7 +277,8 @@ GitHub Issue #123 (agent-ready label)
         ▼
 ┌─────────────────────────────────────┐
 │       Research Phase                 │
-│  Researcher Agent explores codebase  │
+│  Codebase Researcher explores code;  │
+│  citation + context checks follow    │
 └─────────────────────────────────────┘
         │
         ▼
@@ -620,18 +625,48 @@ Every `subagent_type` below is a role type resolved per [Role type resolution](.
 ### Sequential Spawning
 
 ```typescript
-// Spawn Researcher first
-const researchResult = await Task({
-  subagent_type: roleType("researcher"),
-  description: "Research for issue #123",
-  prompt: researcherPrompt,
-});
+// A new user-facing feature: the Codebase Researcher and both deep-research arms, in parallel
+// (code-only work needs only the Codebase Researcher; a small design may use one deep arm)
+const reports = await Promise.all([
+  Task({
+    subagent_type: roleType("codebase-researcher"),
+    description: "Research for issue #123",
+    prompt: researcherPrompt,
+  }),
+  Task({
+    subagent_type: roleType("deep-researcher"),
+    description: "Deep research for issue #123",
+    prompt: deepBrief,
+  }),
+  Task({
+    subagent_type: roleType("deep-researcher-second"),
+    description: "Deep research (second arm) for issue #123",
+    prompt: deepBrief,
+  }),
+]);
 
-// Then spawn Architect with research output
+// The research feeds the plan, so check every report first: citation check, then context check
+const corrected = [];
+for (const report of reports) {
+  const citationCheck = await Task({
+    subagent_type: roleType("citation-checker"),
+    description: "Citation check for issue #123",
+    prompt: citationBrief + report, // names the directories the report cites outside the repo
+  });
+  const contextCheck = await Task({
+    subagent_type: roleType("codebase-researcher"),
+    description: "Context check for issue #123",
+    prompt: contextCheckBrief + report + citationCheck,
+  });
+  corrected.push(applyCorrections(report, citationCheck, contextCheck)); // the orchestrator does this
+}
+const correctedFindings = merge(corrected); // the corrected reports are merged into one set of findings
+
+// Then spawn the Architect with the corrected findings, never the raw report
 const planResult = await Task({
   subagent_type: roleType("planner"),
   description: "Planning for issue #123",
-  prompt: architectPrompt + researchResult,
+  prompt: architectPrompt + correctedFindings,
 });
 ```
 
@@ -820,7 +855,10 @@ skills/start/                   # This skill (main orchestration)
 ├── SKILL.md                    # This file
 ├── agents/                     # Agent definitions
 │   ├── issue-orchestrator.md   # Main coordinator (runs 4-phase loop)
-│   ├── researcher.md     # Codebase exploration
+│   ├── codebase-researcher.md # Codebase exploration (file:line facts)
+│   ├── deep-researcher.md  # Design research (lenses, history, web)
+│   ├── citation-checker.md # Mechanical citation check of research reports
+│   ├── researcher.md       # Deprecated alias for codebase-researcher
 │   ├── architect-agent.md      # Implementation planning
 │   ├── product-manager-agent.md # Use case & user benefit review
 │   ├── designer-agent.md       # UX/API design review

@@ -112,7 +112,7 @@ integration. When all work units pass, create a PR.
 
 That's it. The orchestrator takes over (full orchestration: the Design Review Gate reviews the plan):
 
-1. **Research** — Scans your project, notes the tech stack from your prompt
+1. **Research** — A codebase researcher scans your project and notes the tech stack from your prompt. A new user-facing feature or capability also gets design research on two models. Every research report that feeds the plan gets a citation check and a context check, and the corrections are applied before planning
 2. **Plan** — Architect agent creates an implementation plan with work units
 3. **Plan Review Gate** — 3 adversarial reviewers (Feasibility, Completeness, Scope & Alignment) validate the plan before it reaches the Design Review Gate
 4. **Plan Validation** — Pre-flight checklist catches structural issues (missing service layer, wrong dependencies, oversized WUs) before spending agent cycles
@@ -354,7 +354,7 @@ Description of expected deliverables.
 
 ### Choosing Models Per Phase
 
-Each phase (researcher, planner, coder, design/plan/adversarial reviewers, and so on) runs as its own agent type with a default model. To change one, edit `.metaswarm/models.yaml` and run `/update` to regenerate `.claude/agents/metaswarm-<role>.md`; restart Claude Code the first time `.claude/agents/` is created. Run `metaswarm-usage` (it ships in the plugin's `bin/`, which Claude Code puts on PATH; from the prompt type `! metaswarm-usage`) to see which subagents ran on which model and what they cost. See [README.md § Per-phase models](README.md#per-phase-models) for the defaults.
+Each phase (codebase-researcher, deep-researcher, planner, coder, design/plan/adversarial reviewers, and so on) runs as its own agent type with a default model. To change one, edit `.metaswarm/models.yaml` and run `/update` to regenerate `.claude/agents/metaswarm-<role>.md`; restart Claude Code the first time `.claude/agents/` is created. Run `metaswarm-usage` (it ships in the plugin's `bin/`, which Claude Code puts on PATH; from the prompt type `! metaswarm-usage`) to see which subagents ran on which model and what they cost. See [README.md § Per-phase models](README.md#per-phase-models) for the defaults.
 
 ### Adding Rubrics
 

@@ -39,6 +39,18 @@ Hitting the safety cap of 10 rounds is also reported as a signal.
 3. Prefer the smallest change in an existing owner.
 4. Advance once the blocker criteria above are satisfied.
 
+### Open-ended requirements
+
+Some requirements have no finish line: "mask secrets", "handle every error", "support all formats". A fresh reviewer can always find one more case, so the review never converges. Before round 1, the orchestrator writes a pass bar for each such requirement into the reviewer brief:
+
+- what the artifact claims to cover, as a list;
+- that a case inside the claim that fails is a blocker when it is critical or major (it names what it protects: the claimed requirement);
+- that a case outside the claim is a follow-up, unless the text claims completeness.
+
+The pass bar narrows only the open-ended requirement itself. A regression is not excused by the pass bar: a case that worked before the change and fails after it, a failure of any other requirement, or a credible user scenario the change breaks is judged by the Policy above and the finding contract below as usual (so it blocks when it is critical or major and names what it protects), whether or not it is inside the claim.
+
+If the pass bar is a requirement choice (how much is enough), it is the user's: ask it as a decision request before the first review, not after three failed rounds.
+
 ## Finding contract
 
 Every review finding carries six core fields (the signal fields below are added to them):
