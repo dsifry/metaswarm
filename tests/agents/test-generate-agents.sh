@@ -239,6 +239,39 @@ run resolve coder codex
 run resolve coder gemini
 [ "$OUT" = "flash" ] && pass "aligned + quoted gemini value" || fail "aligned quoted gemini: '$OUT'"
 
+echo "Test 18: npm package layout (no .claude-plugin/) takes the version from package.json"
+# The npm package ships bin/ and agents/ but not .claude-plugin/ (see "files" in package.json).
+PKG="$TMP_BASE/pkg"
+mkdir -p "$PKG/bin"
+cp "$TOOL" "$PKG/bin/"
+cp -R "$REPO_ROOT/agents" "$PKG/agents"
+printf '{\n  "name": "metaswarm",\n  "version": "7.8.9",\n  "dependencies": { "x": "1.0.0" }\n}\n' > "$PKG/package.json"
+# run_pkg <args...> in $P against the package layout; sets OUT and RC
+run_pkg() {
+  RC=0
+  OUT="$(cd "$P" && CLAUDE_PLUGIN_ROOT="$PKG" bash "$PKG/bin/metaswarm-agents.sh" "$@" 2>&1)" || RC=$?
+}
+new_proj
+run_pkg generate
+check "generate from a package layout exits 0" "$RC"
+case "$OUT" in *"No such file"*) fail "generate printed a missing-file error: $OUT" ;; *) pass "no missing-file error" ;; esac
+grep -q 'generated-by: metaswarm v7\.8\.9 ' "$(agent_file coder)" && pass "header carries the package.json version" || fail "header does not carry the package.json version"
+run_pkg check
+check "check from a package layout reports no drift" "$RC"
+# plugin.json wins when both exist
+mkdir -p "$PKG/.claude-plugin"
+printf '{ "name": "metaswarm", "version": "4.5.6" }\n' > "$PKG/.claude-plugin/plugin.json"
+new_proj
+run_pkg generate
+grep -q 'generated-by: metaswarm v4\.5\.6 ' "$(agent_file coder)" && pass "plugin.json version wins over package.json" || fail "plugin.json should win"
+# neither file: fail clearly instead of writing an empty version
+rm -f "$PKG/.claude-plugin/plugin.json" "$PKG/package.json"
+new_proj
+run_pkg generate
+[ "$RC" = "3" ] && pass "no version file exits 3" || fail "no version file rc=$RC"
+case "$OUT" in *"cannot read the metaswarm version"*) pass "no version file names the problem" ;; *) fail "no version message: $OUT" ;; esac
+[ ! -e "$(agent_file coder)" ] && pass "no version file writes nothing" || fail "wrote an agent with no version"
+
 echo ""
 echo "Results: $PASS passed, $FAIL failed"
 DONE=1
