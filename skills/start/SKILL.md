@@ -632,11 +632,24 @@ const researchResult = await Task({
   prompt: researcherPrompt,
 });
 
-// Then spawn Architect with research output
+// The research feeds the plan, so check it first: citation check, then context check
+const citationCheck = await Task({
+  subagent_type: roleType("citation-checker"),
+  description: "Citation check for issue #123",
+  prompt: citationBrief + researchResult, // names the directories the report cites outside the repo
+});
+const contextCheck = await Task({
+  subagent_type: roleType("codebase-researcher"),
+  description: "Context check for issue #123",
+  prompt: contextCheckBrief + researchResult + citationCheck,
+});
+const correctedFindings = applyCorrections(researchResult, citationCheck, contextCheck); // the orchestrator does this
+
+// Then spawn the Architect with the corrected findings, never the raw report
 const planResult = await Task({
   subagent_type: roleType("planner"),
   description: "Planning for issue #123",
-  prompt: architectPrompt + researchResult,
+  prompt: architectPrompt + correctedFindings,
 });
 ```
 

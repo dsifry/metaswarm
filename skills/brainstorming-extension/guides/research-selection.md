@@ -19,7 +19,7 @@ The context check is a mode of `codebase-researcher`, not its own role: it needs
 ## Which researcher
 
 - **Code facts only** (a refactor, "where is X", locating the code behind a bug, an issue that changes existing behaviour): `codebase-researcher`.
-- **The root cause of a failure** (a flaky, racy, recurring or integrated-only failure, or a failed run to triage) is not a research role: spawn `roleType("debugger")` by the rubric in `guides/coder-selection.md`. When its root-cause report feeds a decision (which fixes to make, whether a release or product change is needed), that report goes through the same citation check and context check as a research report.
+- **The root cause of a failure** whose cause is not plain in the error output (it survived a fix, is flaky or a race, passes tests but fails live, or crosses components where nobody can yet name the faulty one) is not a research role: spawn `roleType("debugger")` by the rubric in `guides/coder-selection.md`. When its root-cause report feeds a decision (which fixes to make, whether a release or product change is needed), that report goes through the same citation check and context check as a research report.
 - **A user-facing feature, a new major capability, or another design that matters**: `codebase-researcher` and dual-arm deep research (`deep-researcher` + `deep-researcher-second`) **in parallel**, then merge the findings. The deep-research brief names the lenses:
   - Product lens for anything user-facing;
   - Design lens when there is more than one reasonable shape;
@@ -111,9 +111,19 @@ The two reports were complementary: each found a decisive fact the other missed.
 - Fable costs 2x Opus per token, and the dual-arm default adds an Opus run on top. Run deep research for designs that matter, not for code lookups; use a single arm for small or low-stakes designs.
 - `citation-checker` on Haiku is cheap per token but reads every cited line; give it the report and the repo, nothing else.
 
+## Other hosts
+
+The models and the spawn mechanics above are Claude Code's. What holds elsewhere today:
+
+- **Models.** On Codex, Gemini and OpenCode every role runs on the host's default model: metaswarm does not write per-role models for them. Cursor also reads `.claude/agents/`, so it may pick up the Claude files; that is untested (see `skills/start/references/platform-adaptation.md` and issue #56). The `codex` and `gemini` values in `templates/models.yaml` do not configure Codex or Gemini as a host. They pick the model when Claude is the host and hands implementation or review to those tools through the external-tools skill.
+- **Dual-arm research needs two different models.** The evidence for it is two models finding different facts. Two arms on the same model are untested and are not what the default means. On a host that offers one model, run a single arm and say so in the brief. The external-tools skill is not a way round this: it has no research command, only implement and review.
+- **A model router in front of the host** (one that maps the names `fable`, `opus`, `sonnet` and `haiku` to other models) changes what each role is without metaswarm knowing. The roles assume: the strongest reasoning model for `deep-researcher`, a different strong model for the second arm, a mid model for `codebase-researcher`, and the cheapest model that reads carefully for `citation-checker`. None of the evidence in this guide was gathered on routed or non-Claude models.
+- **Session history.** The transcript recipe reads Claude Code's files under `~/.claude/projects/`. Another host keeps its sessions elsewhere, in another format; there the researcher searches memory, BEADS, the knowledge base and specs, and says the transcripts were not searched.
+- **Hosts with no subagents** run the steps in sequence in one session. The citation check and the context check still run, as separate passes, before the findings are used.
+
 ## Deprecated alias
 
-`researcher` is a Deprecated alias for `codebase-researcher` for one release: the agent file is a thin pointer, role type resolution maps it, and `roles.researcher` in `.metaswarm/models.yaml` is still read. New spawns use `codebase-researcher`.
+`researcher` is a Deprecated alias for `codebase-researcher` for one release: the agent file is a thin pointer, role type resolution maps it, and `roles.researcher` in `.metaswarm/models.yaml` is still read. New spawns use `codebase-researcher`. An agent spawned under the old name starts its report with a DEPRECATED line that says what to rename, so remaining uses show up before the alias is removed.
 
 ## Spawn log
 

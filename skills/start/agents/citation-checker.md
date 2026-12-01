@@ -23,7 +23,7 @@ For **every** citation in the report you are given, open the cited source and co
 - `path:line` and `path:start-end` (file:line references and ranges);
 - doc references by section (§) or line;
 - bead ids (`bd show <id>`) and issue or PR numbers when the brief says they are reachable;
-- numeric counts ("12 call sites", "3 callers"): recount them with `grep` and show the command.
+- numeric counts ("12 call sites", "3 callers"): recount them with the Grep tool in count mode (or one plain `grep -c`) and show what you ran.
 
 Give each citation exactly one verdict:
 
@@ -57,7 +57,7 @@ Checked: <n>  MATCH: <n>  NEAR: <n>  WRONG: <n>  COUNT: <n> (<n> mismatched)  UN
 |---|---|---|---|---|
 | 1 | src/a.ts:42 | "validates the token" | MATCH | |
 | 2 | src/b.ts:10-20 | "retries 3 times" | NEAR | src/b.ts:31-38 |
-| 3 | 12 call sites of foo() | | COUNT | 14: grep -rn "foo(" src | wc -l |
+| 3 | 12 call sites of foo() | | COUNT | 14: Grep tool, pattern `foo\(` in src, count mode |
 | 4 | /var/log/run1.log:88 | "the probe timed out" | UNREACHABLE | outside the readable directories; `ls` was refused |
 
 Not checked: contextual attribution (whether a correct line is the right evidence for the claim).

@@ -134,6 +134,9 @@ bd create "Research: <issue-title>" --type task --parent <epic-id> \
 #     when the findings feed the plan or a decision, spawn roleType("citation-checker") on each
 #     research report, then a codebase-researcher in context check mode on each report.
 #     Pipeline: researcher(s) → citation check → context check → apply corrections → design.
+#     Each brief names the directories the report cites outside the repo. For a row the checker
+#     marks UNREACHABLE, grant access and re-run it, or open the source yourself; never use a claim
+#     that rests on an unchecked source.
 #     Apply both sets of corrections before step 7 uses the findings. A blind judge is
 #     optional, only when two reports disagree.
 
@@ -560,7 +563,9 @@ Task({
 Task({
   subagent_type: roleType("citation-checker"),
   description: "Citation check for issue #123",
-  prompt: `Check every citation in this report (MATCH / NEAR / WRONG / COUNT): ${report}`,
+  prompt: `Check every citation in this report (MATCH / NEAR / WRONG / COUNT / UNREACHABLE).
+  Directories you may read outside the repo: ${citedDirectories}. bd and gh: ${allowedOrNot}.
+  Report: ${report}`,
 });
 
 // Then one context check per report (codebase-researcher in its context check mode)
@@ -569,6 +574,8 @@ Task({
   description: "Context check for issue #123",
   prompt: `Context check mode. For each MATCH or NEAR citation, read the cited lines and their
   surrounding section; verdict SCOPE / ACTOR / TENSE / STRENGTH / OK, load-bearing claims first.
+  Also check the rows the citation check marked UNREACHABLE if you can read them; nobody has yet.
+  Directories you may read outside the repo: ${citedDirectories}.
   Report: ${report}  Citation check: ${citationCheck}`,
 });
 ```

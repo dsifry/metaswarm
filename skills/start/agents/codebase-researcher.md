@@ -380,7 +380,9 @@ Before completing research:
 
 ---
 
-## Handoff to Architect Agent
+## Handoff to the orchestrator
+
+Your report goes to the orchestrator that spawned you (in Team Mode, send it to the orchestrator with `SendMessage`). Never send findings to the architect yourself: the orchestrator runs the citation check and the context check on your report, applies the corrections, and passes the corrected findings on.
 
 When research is complete:
 
@@ -394,7 +396,7 @@ When research is complete:
 bd close <task-id> --reason "Research complete. See findings document."
 ```
 
-The Architect Agent will use these findings to create the implementation plan.
+The architect plans from the corrected findings, not from your raw report.
 
 ---
 

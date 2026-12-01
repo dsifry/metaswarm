@@ -359,6 +359,153 @@ echo "Test 19: root-cause work is routed to the debugger, and its report gets th
 has "$GUIDE" 'roleType("debugger")'
 has "$GUIDE" 'root-cause report'
 
+echo "Test 20: the deprecated alias announces itself, so remaining uses are seen before it is removed"
+for f in agents/researcher.md skills/start/agents/researcher.md; do
+  has "$f" 'Start your report with this line'
+  has "$f" 'DEPRECATED: spawned as `researcher`'
+  has "$f" 'roles.researcher'
+done
+has "$GUIDE" 'starts its report with a DEPRECATED line'
+has guides/agent-coordination.md 'starts its report with a DEPRECATED line'
+
+echo "Test 21: review round 2 - common .env shapes, shell output, briefs, examples, handoff section"
+# Built at run time: a literal in this shape is rejected by the host's secret scanner on push.
+FAKE_STRIPE="sk_""live_""51HabcdEFGHijklMNOPqrstUVWX0123456789"
+FIX2="$TMP/session2.jsonl"
+{
+  printf '%s\n' '{"type":"user","timestamp":"2026-11-26T10:00:00Z","sessionId":"env-1","message":{"content":"billing notes STRIPE_SECRET_KEY='"$FAKE_STRIPE"' and SECRET_KEY=django-insecure-9x8y7z6w5v4u3t2s1r and SECRET_KEY_BASE=a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6 and ENCRYPTION_KEY=0123456789abcdef0123456789abcdef"}}'
+  printf '%s\n' '{"type":"user","timestamp":"2026-11-26T11:00:00Z","sessionId":"env-2","message":{"content":"billing AWS_SECRET_ACCESS_KEY wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY then DATABASE_URL=postgres://admin:S3cretPassw0rd@db.example.com:5432/app then mongodb+srv://user:Hunter2Hunter2@cluster0.example.net/ then Authorization: Basic dXNlcjpTM2NyZXRQYXNz and password: \"correct horse battery staple\" and AIzaSyA1234567890abcdefghijklmnopqrstuv"}}'
+  printf '%s\n' '{"type":"user","timestamp":"2026-11-26T12:00:00Z","sessionId":"shell-1","message":{"content":"<bash-stdout>billing SIGNING_KEY=zzzSigningSecret123</bash-stdout>"}}'
+  printf '%s\n' '{"type":"user","timestamp":"2026-11-26T12:30:00Z","sessionId":"shell-2","message":{"content":"<local-command-stdout>billing output</local-command-stdout>"}}'
+  printf '%s\n' '{"type":"user","timestamp":"2026-11-26T13:00:00Z","sessionId":"note-1","message":{"content":"billing design: token: rotation should happen daily, and the keyword: billing stays"}}'
+} > "$FIX2"
+OUT2="$(python3 -I "$RECIPE" "$FIX2" 'billing|token' 2>&1 || true)"
+for secret in "$FAKE_STRIPE" django-insecure-9x8y7z6w5v4u3t2s1r a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6 0123456789abcdef0123456789abcdef wJalrXUtnFEMI S3cretPassw0rd Hunter2Hunter2 dXNlcjpTM2NyZXRQYXNz 'horse battery' AIzaSyA1234567890 zzzSigningSecret123; do
+  printf '%s' "$OUT2" | grep -qF -- "$secret" && fail "recipe printed '$secret'" || pass "recipe does not print '$secret'"
+done
+for gone in shell-1 shell-2; do
+  printf '%s' "$OUT2" | grep -qF "$gone" && fail "recipe printed shell output ($gone) as user text" || pass "recipe skips shell output ($gone)"
+done
+for kept in 'env-1' 'env-2' 'STRIPE_SECRET_KEY=[MASKED]' 'db.example.com' 'note-1' 'token: [MASKED] should happen daily' 'keyword: [MASKED] stays'; do
+  printf '%s' "$OUT2" | grep -qF -- "$kept" && pass "recipe keeps '$kept'" || fail "recipe lost '$kept'"
+done
+grep -qF '| head' "$RUBRIC" && fail "$RUBRIC transcript recipe still pipes a command" || pass "$RUBRIC transcript recipe has no piped command"
+grep -qF '"$D"' "$RUBRIC" && fail "$RUBRIC transcript recipe still uses a shell variable" || pass "$RUBRIC transcript recipe uses no shell variable"
+for f in agents/issue-orchestrator.md skills/start/agents/issue-orchestrator.md; do
+  lacks "$f" '(MATCH / NEAR / WRONG / COUNT)'
+  has "$f" 'MATCH / NEAR / WRONG / COUNT / UNREACHABLE'
+  has "$f" 'Directories you may read outside the repo'
+  has "$f" 'rows the citation check marked UNREACHABLE'
+done
+has skills/brainstorming-extension/SKILL.md 'UNREACHABLE'
+for f in agents/citation-checker.md skills/start/agents/citation-checker.md; do
+  lacks "$f" '| wc -l'
+done
+for f in agents/codebase-researcher.md skills/start/agents/codebase-researcher.md; do
+  lacks "$f" 'Handoff to Architect Agent'
+  has "$f" '## Handoff to the orchestrator'
+  has "$f" 'Never send findings to the architect yourself'
+done
+has "$GUIDE" 'nobody can yet name the faulty one'
+lacks "$GUIDE" 'or a failed run to triage'
+
+echo "Test 22: the guide says what holds on hosts other than Claude Code"
+has "$GUIDE" '## Other hosts'
+hasi "$GUIDE" 'two arms on the same model'
+has "$GUIDE" 'transcript recipe reads Claude Code'
+
+echo "Test 23: review round 3 - a secret word anywhere in a name, a catch-all for key-like strings, bounded time"
+FIX3="$TMP/session3.jsonl"
+{
+  printf '%s\n' '{"type":"user","timestamp":"2026-11-27T10:00:00Z","sessionId":"camel-1","message":{"content":"zebra {\"accessToken\": \"AtOkEn5555666677\"} {\"clientSecret\": \"CcClientSecret99\"} {\"refreshToken\": \"CcRefreshTok99\"} dbPassword: \"CcDbPassword1\" \"SecretAccessKey\": \"wJalrXUtnFEMIK7MDENGbPxRfiCYzzz\" \"SessionToken\": \"CcSessTok9876\""}}'
+  printf '%s\n' '{"type":"user","timestamp":"2026-11-27T11:00:00Z","sessionId":"camel-2","message":{"content":"zebra PGPASSWORD=PgPw999 psql -h x and //registry.npmjs.org/:_authToken=NpmAuthTok12345 and AccountKey=AzAcctKey0123456789abcdef==; and redis://:RedisOnlyPw99@cache:6379 and curl -u admin:CurlUPass99 and --password CliPwSpace44 and my password is Hunter2Again and {\"auth\":\"dXNlcjpwYXNzd29yZA==\"} and Cookie: session=SessCookieVal1234567890 and loose Zx9Qw3Er7Ty1Ui5Op2As8Df4Gh6 end"}}'
+  printf '%s\n' '{"type":"user","timestamp":"2026-11-27T12:00:00Z","sessionId":"plain-1","message":{"content":"zebra design note: the keyword list and the monkey patch stay; commit 3f2a9c1d4e5b6a7f8091a2b3c4d5e6f708192a3b and id 123e4567-e89b-12d3-a456-426614174000 are fine to show"}}'
+} > "$FIX3"
+OUT3="$(python3 -I "$RECIPE" "$FIX3" 'zebra' 2>&1 || true)"
+for secret in AtOkEn5555666677 CcClientSecret99 CcRefreshTok99 CcDbPassword1 wJalrXUtnFEMIK7MDENGbPxRfiCYzzz CcSessTok9876 PgPw999 NpmAuthTok12345 AzAcctKey0123456789abcdef RedisOnlyPw99 CurlUPass99 CliPwSpace44 Hunter2Again dXNlcjpwYXNzd29yZA SessCookieVal1234567890 Zx9Qw3Er7Ty1Ui5Op2As8Df4Gh6; do
+  printf '%s' "$OUT3" | grep -qF -- "$secret" && fail "recipe printed '$secret'" || pass "recipe does not print '$secret'"
+done
+for kept in camel-1 camel-2 'accessToken' 'PGPASSWORD=[MASKED]' 'cache:6379' 'the keyword list and the monkey patch stay' '3f2a9c1d4e5b6a7f8091a2b3c4d5e6f708192a3b' '123e4567-e89b-12d3-a456-426614174000'; do
+  printf '%s' "$OUT3" | grep -qF -- "$kept" && pass "recipe keeps '$kept'" || fail "recipe lost '$kept'"
+done
+# A long run with no spaces must not stall the search (quadratic backtracking in round 2: 60 KB took 46 s).
+python3 -I -c "
+import json
+run = 'com.example.pkg.' * 6000
+print(json.dumps({'type':'user','timestamp':'2026-11-27T13:00:00Z','sessionId':'long-1','message':{'content':'zebra ' + run + ' ' + 'a-' * 30000 + ' end'}}))" > "$TMP/long.jsonl"
+START=$(date +%s)
+OUTL="$(python3 -I "$RECIPE" "$TMP/long.jsonl" 'zebra' 2>&1 || true)"
+TOOK=$(( $(date +%s) - START ))
+[ "$TOOK" -le 10 ] && pass "recipe handles a 150 KB unbroken run in ${TOOK}s" || fail "recipe took ${TOOK}s on a 150 KB unbroken run"
+printf '%s' "$OUTL" | grep -qF 'long-1' && pass "recipe still reports the long message" || fail "recipe lost the long message"
+has "$RUBRIC" 'any name that contains'
+
+echo "Test 24: review round 3 - spawn examples pass corrected findings; Other hosts claims match the repo"
+for f in skills/start/SKILL.md; do
+  lacks "$f" 'prompt: architectPrompt + researchResult'
+  has "$f" 'prompt: architectPrompt + correctedFindings'
+  has "$f" 'roleType("citation-checker")'
+done
+lacks "$COORD" 'codebase-researcher result fed into architect prompt'
+OTHER="$(awk '/^## Other hosts/{on=1; next} on && /^## /{exit} on{print}' "$GUIDE")"
+printf '%s' "$OTHER" | grep -qi 'external-tools skill' && { printf '%s' "$OTHER" | grep -q 'has no research command' && pass "Other hosts says external-tools cannot run a research arm" || fail "Other hosts must not offer the external-tools skill as a research arm"; } || pass "Other hosts does not offer the external-tools skill as a research arm"
+printf '%s' "$OTHER" | grep -q 'do not configure Codex or Gemini as a host' && pass "Other hosts says what the codex and gemini values are for" || fail "Other hosts must say the codex/gemini values do not configure those hosts"
+! grep -q -E '^[[:space:]]*research\)' skills/external-tools/adapters/codex.sh skills/external-tools/adapters/gemini.sh && pass "external-tools skill is still implement/review (claim source)" || fail "external-tools skill changed; re-check the Other hosts claim"
+
+echo "Test 25: best-effort mask (user decision 2026-11-30) - round-3 shapes are masked and the rubric says the mask is no guarantee"
+FIX4="$TMP/session4.jsonl"
+{
+  printf '%s\n' '{"type":"user","timestamp":"2026-11-28T10:00:00Z","sessionId":"shape-1","message":{"content":"quokka SMTP_PASS=SmtpPw1 and pass: \"YamlPw22\" and mysql -uroot -pR00tPass42 db and machine api.example.com login bob password NetrcOnlyLetters and curl -H \"Authorization: Token AuthTok4455\" https://x.example and pw: ShortPw5 and https://0123456789abcdef0123456789abcdef@o1.ingest.example.io/5 and ?sv=2020&sig=AzSig66abc%2Bdef and password plainlowerpw7 end"}}'
+  printf '%s\n' '{"type":"user","timestamp":"2026-11-28T11:00:00Z","sessionId":"prose-1","message":{"content":"quokka note: all tests passed: 501 and bypass = true and find . -print0 and the password reset flow stays and compass: north"}}'
+} > "$FIX4"
+OUT4="$(python3 -I "$RECIPE" "$FIX4" 'quokka' 2>&1 || true)"
+for secret in SmtpPw1 YamlPw22 R00tPass42 NetrcOnlyLetters AuthTok4455 ShortPw5 0123456789abcdef0123456789abcdef AzSig66abc plainlowerpw7; do
+  printf '%s' "$OUT4" | grep -qF -- "$secret" && fail "recipe printed '$secret'" || pass "recipe does not print '$secret'"
+done
+for kept in shape-1 prose-1 'SMTP_PASS=[MASKED]' 'o1.ingest.example.io/5' 'all tests passed: 501' 'bypass = true' 'find . -print0' 'the password reset flow stays' 'compass: north'; do
+  printf '%s' "$OUT4" | grep -qF -- "$kept" && pass "recipe keeps '$kept'" || fail "recipe lost '$kept'"
+done
+has "$RUBRIC" 'best effort'
+has "$RUBRIC" 'not a guarantee'
+has "$RUBRIC" 'Known gaps'
+
+echo "Test 26: review round 4 - a compaction summary is model-written and is not printed as the user's words"
+FIX5="$TMP/session5.jsonl"
+{
+  printf '%s\n' '{"type":"user","isCompactSummary":true,"timestamp":"2026-11-29T10:00:00Z","sessionId":"compact-1","message":{"content":"This session is being continued from a previous conversation. Summary: the assistant decided wombat should use Redis."}}'
+  printf '%s\n' '{"type":"user","timestamp":"2026-11-29T10:30:00Z","sessionId":"compact-2","message":{"content":"This session is being continued from a previous conversation that ran out of context. wombat summary without the flag."}}'
+  printf '%s\n' '{"type":"user","isVisibleInTranscriptOnly":true,"timestamp":"2026-11-29T10:45:00Z","sessionId":"compact-3","message":{"content":"wombat transcript-only record"}}'
+  printf '%s\n' '{"type":"user","timestamp":"2026-11-29T11:00:00Z","sessionId":"typed-1","message":{"content":"wombat: I want Postgres here"}}'
+} > "$FIX5"
+OUT5="$(python3 -I "$RECIPE" "$FIX5" 'wombat' 2>&1 || true)"
+for gone in compact-1 compact-2 compact-3; do
+  printf '%s' "$OUT5" | grep -qF -- "$gone" && fail "recipe printed the non-typed record $gone" || pass "recipe skips $gone"
+done
+printf '%s' "$OUT5" | grep -qF 'typed-1 | wombat: I want Postgres here' && pass "recipe still prints what the user typed" || fail "recipe lost the typed message"
+has "$RUBRIC" 'compaction summar'
+
+echo "Test 27: review round 5 - lowercase mysql -p values, and harness-written records are not printed as typed"
+FIX6="$TMP/session6.jsonl"
+{
+  printf '%s\n' '{"type":"user","timestamp":"2026-11-29T12:00:00Z","sessionId":"dashp-1","message":{"content":"numbat mysql -uroot -pletmein mydb and mysqldump -uadmin -pchangeme app and mariadb -u root -ppassword shopdb and mysql -uroot -p'"'"'quotedpw'"'"' db2 end"}}'
+  printf '%s\n' '{"type":"user","timestamp":"2026-11-29T12:10:00Z","sessionId":"multi-1","message":{"content":[{"type":"text","text":"numbat real typed text"},{"type":"text","text":"<system-reminder>numbat injected reminder</system-reminder>"}]}}'
+  printf '%s\n' '{"type":"user","timestamp":"2026-11-29T12:20:00Z","sessionId":"auto-1","origin":{"kind":"auto-continuation"},"message":{"content":"numbat continue from where you left off"}}'
+  printf '%s\n' '{"type":"user","timestamp":"2026-11-29T12:30:00Z","sessionId":"notif-1","message":{"content":"<task-notification>numbat task done</task-notification>"}}'
+  printf '%s\n' '{"type":"user","timestamp":"2026-11-29T12:40:00Z","sessionId":"remind-1","message":{"content":"<system-reminder>numbat reminder only</system-reminder>"}}'
+  printf '%s\n' '{"type":"user","timestamp":"2026-11-29T12:50:00Z","sessionId":"cmd-1","message":{"content":"<command-name>numbat</command-name>"}}'
+  printf '%s\n' '{"type":"user","isMeta":true,"timestamp":"2026-11-29T13:00:00Z","sessionId":"meta-1","message":{"content":"numbat meta record"}}'
+  printf '%s\n' '{"type":"user","timestamp":"2026-11-29T13:10:00Z","sessionId":"human-1","origin":{"kind":"human"},"message":{"content":"numbat typed by a human"}}'
+} > "$FIX6"
+OUT6="$(python3 -I "$RECIPE" "$FIX6" 'numbat' 2>&1 || true)"
+for secret in letmein changeme ppassword quotedpw 'injected reminder' auto-1 notif-1 remind-1 cmd-1 meta-1; do
+  printf '%s' "$OUT6" | grep -qF -- "$secret" && fail "recipe printed '$secret'" || pass "recipe does not print '$secret'"
+done
+for kept in dashp-1 'mydb' 'shopdb' 'multi-1 | numbat real typed text' 'human-1 | numbat typed by a human'; do
+  printf '%s' "$OUT6" | grep -qF -- "$kept" && pass "recipe keeps '$kept'" || fail "recipe lost '$kept'"
+done
+has "$RUBRIC" 'after a mysql or mariadb command'
+lacks agents/deep-researcher.md 'REDACTED'
+
 echo ""
 echo "Results: $PASS passed, $FAIL failed"
 DONE=1
