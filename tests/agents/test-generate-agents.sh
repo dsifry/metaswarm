@@ -271,6 +271,13 @@ run_pkg generate
 [ "$RC" = "3" ] && pass "no version file exits 3" || fail "no version file rc=$RC"
 case "$OUT" in *"cannot read the metaswarm version"*) pass "no version file names the problem" ;; *) fail "no version message: $OUT" ;; esac
 [ ! -e "$(agent_file coder)" ] && pass "no version file writes nothing" || fail "wrote an agent with no version"
+# a package.json with no version must not make init_env fail for a caller that sources the script under set -e
+printf '{ "name": "metaswarm" }\n' > "$PKG/package.json"
+RC=0
+OUT="$(cd "$P" && CLAUDE_PLUGIN_ROOT="$PKG" bash -c "set -euo pipefail; . '$PKG/bin/metaswarm-agents.sh'; resolve_role_model coder claude; echo sourced-ok" 2>&1)" || RC=$?
+case "$RC:$OUT" in "0:"*sourced-ok) pass "sourced resolve works when no version can be read" ;; *) fail "sourced resolve rc=$RC out=$OUT" ;; esac
+run_pkg resolve coder claude
+check "resolve subcommand works when no version can be read" "$RC"
 
 echo ""
 echo "Results: $PASS passed, $FAIL failed"

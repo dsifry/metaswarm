@@ -44,8 +44,9 @@ init_env() {
   for vf in "$MS_PLUGIN/.claude-plugin/plugin.json" "$MS_PLUGIN/package.json"; do
     [ -f "$vf" ] || continue
     MS_VERSION="$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$vf" | head -1)"
-    [ -n "$MS_VERSION" ] && break
+    if [ -n "$MS_VERSION" ]; then break; fi
   done
+  return 0
 }
 
 # generate and check write or compare the version in each header; resolve and clean do not need it.
