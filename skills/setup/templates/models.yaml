@@ -1,4 +1,5 @@
 # metaswarm models v1 — one place to set each phase's model
+# Hosts per role: claude, codex, gemini and agy (Antigravity CLI; names from `agy models`). A host left out uses its default.
 roles:
   design-reviewer:
     claude: opus

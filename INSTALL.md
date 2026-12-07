@@ -124,12 +124,14 @@ claude plugin install superpowers@claude-plugins-official
 
 ## Optional: External AI Tools
 
-metaswarm can delegate implementation and review tasks to **Codex CLI** (OpenAI) and **Gemini CLI** (Google) for cost savings and cross-model adversarial review. This is entirely optional — metaswarm works fine without any external tools.
+metaswarm can delegate implementation and review tasks to **Codex CLI** (OpenAI) and **Gemini CLI** or **Antigravity CLI** (`agy`, Google) for cost savings and cross-model adversarial review. This is entirely optional — metaswarm works fine without any external tools.
 
 **Quick setup:**
 
 ```bash
 npm i -g @openai/codex @google/gemini-cli
+# or, instead of the Gemini CLI:
+brew install --cask antigravity-cli
 ```
 
 After installing, see [`templates/external-tools-setup.md`](templates/external-tools-setup.md) for the full configuration guide (authentication, model selection, budget controls, and routing options).

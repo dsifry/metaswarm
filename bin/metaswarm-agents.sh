@@ -111,7 +111,7 @@ parse_models() {
             case "$val" in sonnet|opus|haiku|fable|inherit) ;; *)
               printf '%s' "$val" | grep -Eq '^claude-[a-z0-9.-]+$' || parse_error "$n" "invalid claude model '$val'" ;;
             esac ;;
-          codex|gemini)
+          codex|gemini|agy)
             [ "$section" = roles ] || parse_error "$n" "unknown key '$key' under escalation" ;;
           after_failures)
             [ "$section" = escalation ] || parse_error "$n" "unknown host key '$key'"
@@ -143,7 +143,7 @@ claude_model() {
 }
 
 # resolve_role_model <role> <host>: configured model, else the plugin default
-# (agents/<role>.md frontmatter for claude; empty for codex/gemini = adapter built-in).
+# (agents/<role>.md frontmatter for claude; empty for codex/gemini/agy = adapter built-in).
 resolve_role_model() {
   local m
   init_env
@@ -276,7 +276,7 @@ main() {
     resolve)
       is_role "${2:-}" || { echo "unknown role: ${2:-}" >&2; exit 2; }
       resolve_role_model "$2" "${3:-claude}" ;;
-    *) echo "usage: metaswarm-agents.sh generate [--force] | check | clean | resolve <role> [claude|codex|gemini]" >&2; exit 64 ;;
+    *) echo "usage: metaswarm-agents.sh generate [--force] | check | clean | resolve <role> [claude|codex|gemini|agy]" >&2; exit 64 ;;
   esac
 }
 

@@ -361,17 +361,20 @@ verify_scope() {
 # ---------------------------------------------------------------------------
 # get_diff_stats()
 #   Returns JSON {"additions": N, "deletions": N} from git diff.
-#   Usage: get_diff_stats <worktree_path>
+#   Usage: get_diff_stats <worktree_path> [base_ref]
+#   base_ref (default HEAD): the commit to compare the working tree against. Pass the
+#   commit the run started from to count changes the adapter has already committed.
 # ---------------------------------------------------------------------------
 get_diff_stats() {
   local worktree_path="${1:?get_diff_stats: worktree_path required}"
+  local base_ref="${2:-HEAD}"
 
   local additions=0
   local deletions=0
 
   if [[ -d "$worktree_path" ]]; then
     local stat_line
-    stat_line="$(git -C "$worktree_path" diff --stat HEAD 2>/dev/null | tail -1 || true)"
+    stat_line="$(git -C "$worktree_path" diff --stat "$base_ref" 2>/dev/null | tail -1 || true)"
 
     if [[ -n "$stat_line" ]]; then
       # Extract insertions and deletions from summary line like:
@@ -387,10 +390,12 @@ get_diff_stats() {
 # ---------------------------------------------------------------------------
 # get_changed_files()
 #   Returns a JSON array of changed file paths.
-#   Usage: get_changed_files <worktree_path>
+#   Usage: get_changed_files <worktree_path> [base_ref]
+#   base_ref (default HEAD): as for get_diff_stats.
 # ---------------------------------------------------------------------------
 get_changed_files() {
   local worktree_path="${1:?get_changed_files: worktree_path required}"
+  local base_ref="${2:-HEAD}"
 
   if [[ ! -d "$worktree_path" ]]; then
     printf '[]'
@@ -398,7 +403,7 @@ get_changed_files() {
   fi
 
   local files
-  files="$(git -C "$worktree_path" diff --name-only HEAD 2>/dev/null || true)"
+  files="$(git -C "$worktree_path" diff --name-only "$base_ref" 2>/dev/null || true)"
 
   if [[ -z "$files" ]]; then
     printf '[]'

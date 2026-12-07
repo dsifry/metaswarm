@@ -198,7 +198,7 @@ All 3 reviewers must APPROVE before the plan proceeds to implementation. In the 
 
 **Path**: `skills/external-tools/SKILL.md`
 
-Delegates implementation and review tasks to external AI CLI tools (OpenAI Codex CLI, Google Gemini CLI) for cost savings and cross-model adversarial review:
+Delegates implementation and review tasks to external AI CLI tools (OpenAI Codex CLI, Google Gemini CLI or Antigravity CLI) for cost savings and cross-model adversarial review:
 
 - **Adapter protocol**: Uniform shell adapter interface (health, implement, review) with structured JSON output
 - **Cross-model review**: Writer is always reviewed by a different AI model, eliminating single-model blind spots

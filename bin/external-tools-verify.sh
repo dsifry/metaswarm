@@ -18,6 +18,7 @@ ADAPTERS_DIR="${REPO_ROOT}/skills/external-tools/adapters"
 COMMON_SH="${ADAPTERS_DIR}/_common.sh"
 CODEX_SH="${ADAPTERS_DIR}/codex.sh"
 GEMINI_SH="${ADAPTERS_DIR}/gemini.sh"
+AGY_SH="${ADAPTERS_DIR}/agy.sh"
 
 PASS_COUNT=0
 FAIL_COUNT=0
@@ -143,6 +144,29 @@ if printf '%s' "$HEALTH_JSON" | jq -e '.tool and .status and .model' >/dev/null 
   pass "gemini.sh health JSON has required keys (tool, status, model)"
 else
   fail "gemini.sh health JSON missing required keys"
+fi
+
+# ---------------------------------------------------------------------------
+# 3b. agy.sh tests
+# ---------------------------------------------------------------------------
+printf '\n=== agy.sh ===\n'
+
+# Syntax check
+check "agy.sh syntax" bash -n "$AGY_SH"
+
+# Health produces valid JSON
+HEALTH_JSON="$(bash "$AGY_SH" health 2>/dev/null || true)"
+if printf '%s' "$HEALTH_JSON" | jq . >/dev/null 2>&1; then
+  pass "agy.sh health produces valid JSON"
+else
+  fail "agy.sh health does not produce valid JSON"
+fi
+
+# Health JSON contains required keys
+if printf '%s' "$HEALTH_JSON" | jq -e '.tool and .status and .model' >/dev/null 2>&1; then
+  pass "agy.sh health JSON has required keys (tool, status, model)"
+else
+  fail "agy.sh health JSON missing required keys"
 fi
 
 # ---------------------------------------------------------------------------

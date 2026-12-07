@@ -16,12 +16,15 @@ adapters:
     timeout_seconds: 300
     sandbox: none
     auth_env_var: "GEMINI_API_KEY"   # Or use Google login (no key needed)
+  agy:                               # Google Antigravity CLI: an alternative to gemini.
+    enabled: false                   # Enable one of gemini/agy; both run Google models.
+    timeout_seconds: 300             # Signs in with a Google account (run `agy` once); no API key.
 
 routing:
   # How to pick the implementer for a task:
   #   cheapest-available: prefer the cheapest tool that passes health check
   #   round-robin: alternate between tools
-  #   <tool-name>: always use a specific tool
+  #   <tool-name>: always use a specific tool (codex, gemini or agy)
   default_implementer: "cheapest-available"
 
   # Order for escalation when a tool fails after max retries

@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Antigravity CLI (`agy`) adapter for external tools.** `skills/external-tools/adapters/agy.sh` gives `health`, `implement` and `review` for Google's Antigravity CLI, which has replaced the Gemini CLI on some Google plans. `implement` runs `agy -p` inside the worktree with `--dangerously-skip-permissions` (the equivalent of `gemini --yolo`). `review` runs it read-only: `--mode plan` in an empty temporary directory with the diff in the prompt, because agy's `--sandbox` restricts only its terminal and still lets it write files. Both pass `--disable-slash-commands`, and a reply whose `status` is not `SUCCESS` counts as a failure even when agy exits 0. Health reports the CLI as signed in when `~/.gemini/oauth_creds.json` exists. Models are set per role as `roles.<role>.agy` in `.metaswarm/models.yaml` (`metaswarm-agents.sh` now accepts the `agy` key); with none set, no `--model` is passed and agy's own default applies. The skill, setup guide, config templates, `/external-tools-health`, README, INSTALL and USAGE document it; `agy` and `gemini` both run Google models, so enable one of the two. `tests/agents/test-agy-adapter.sh` covers the adapter against a fake `agy`.
+
+### Changed
+
+- **`get_diff_stats` and `get_changed_files` take an optional base commit** (default `HEAD`, so existing callers are unchanged). The `agy` adapter passes the commit its run started from, so `files_changed` and `diff_stats` report what it committed. The `codex` and `gemini` adapters still compare against `HEAD` after committing, so they report no changes; passing the start commit there too would fix that.
+
 ## 0.99.1
 
 ### Fixed

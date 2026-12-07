@@ -1,11 +1,13 @@
 ---
 name: external-tools
-description: Delegate implementation and review tasks to external AI CLI tools (Codex, Gemini) with cross-model adversarial review
+description: Delegate implementation and review tasks to external AI CLI tools (Codex, Gemini, Antigravity) with cross-model adversarial review
 auto_activate: false
 triggers:
   - "use external tools"
   - "delegate to codex"
   - "delegate to gemini"
+  - "delegate to agy"
+  - "delegate to antigravity"
   - "cross-model review"
 ---
 
@@ -13,7 +15,7 @@ triggers:
 
 ## Purpose
 
-This skill delegates implementation and review tasks to external AI CLI tools (OpenAI Codex CLI, Google Gemini CLI), enabling cost savings through cheaper models and cross-model adversarial review that eliminates single-model blind spots. Three core principles govern every interaction: **one job per invocation** (an external tool implements OR reviews, never self-validates), **minimal permissions** (sandboxed execution scoped to the task's working directory with only the tool's own API key), and **the orchestrator verifies independently** (external tools report facts only, the orchestrator judges pass/fail).
+This skill delegates implementation and review tasks to external AI CLI tools (OpenAI Codex CLI, Google Gemini CLI or Google Antigravity CLI), enabling cost savings through cheaper models and cross-model adversarial review that eliminates single-model blind spots. Three core principles govern every interaction: **one job per invocation** (an external tool implements OR reviews, never self-validates), **minimal permissions** (sandboxed execution scoped to the task's working directory with only the tool's own API key), and **the orchestrator verifies independently** (external tools report facts only, the orchestrator judges pass/fail).
 
 ---
 
@@ -25,8 +27,11 @@ This skill delegates implementation and review tasks to external AI CLI tools (O
 |------|---------|------|
 | OpenAI Codex CLI | `npm i -g @openai/codex` | API key or ChatGPT subscription |
 | Google Gemini CLI | `npm i -g @google/gemini-cli` | Google login (free 1K req/day) or API key |
+| Google Antigravity CLI (`agy`) | `brew install --cask antigravity-cli` | Google login (run `agy` once) |
 
 Neither tool is strictly required. The skill adapts based on what is available (see Escalation Model below).
+
+`agy` and `gemini` both run Google models, so treat them as one tool: enable one of the two. The routing below counts at most two external tools; if both are enabled and ready, use the one listed first in `escalation_order`.
 
 ### Configuration
 
@@ -42,6 +47,9 @@ adapters:
     enabled: true
     timeout_seconds: 300
     sandbox: docker
+  agy:                       # Antigravity CLI: an alternative to gemini, enable one of the two
+    enabled: false
+    timeout_seconds: 300
 
 routing:
   default_implementer: "cheapest-available"
@@ -52,7 +60,7 @@ budget:
   per_session_usd: 20.00    # circuit breaker per session
 ```
 
-Models are not set here. Set them per role in `.metaswarm/models.yaml` under `roles.<role>.codex` or `roles.<role>.gemini`, and pass `--role <role>` to the adapter. The model resolves in this order: `.metaswarm/models.yaml`, then the adapter's built-in default (`gpt-5.3-codex` for Codex, `pro` for Gemini). A legacy `adapters.<tool>.model` in this file is no longer read (removed in 0.14.0); the adapter warns on stderr if one is still present.
+Models are not set here. Set them per role in `.metaswarm/models.yaml` under `roles.<role>.codex`, `roles.<role>.gemini` or `roles.<role>.agy`, and pass `--role <role>` to the adapter. The model resolves in this order: `.metaswarm/models.yaml`, then the adapter's built-in default (`gpt-5.3-codex` for Codex, `pro` for Gemini). The `agy` adapter has no built-in model: with no `roles.<role>.agy` it passes no `--model`, so agy's own default applies. `agy models` lists the names it accepts (for example `gemini-4-neon-high`). A legacy `adapters.<tool>.model` in this file is no longer read (removed in 0.14.0); the adapter warns on stderr if one is still present.
 
 ### Fallback Behavior
 
@@ -72,9 +80,12 @@ adapters/codex.sh health
 
 # Check Gemini, reporting the model for the coder role
 adapters/gemini.sh health --role coder
+
+# Check the Antigravity CLI
+adapters/agy.sh health
 ```
 
-Returns JSON with `status: "ready|degraded|unavailable"`. `--role <role>` (also accepted by `implement` and `review`) selects the model from `.metaswarm/models.yaml` `roles.<role>.<tool>`; an unknown role exits non-zero. Without `--role`, the output keys are unchanged and `model` is the built-in default. A legacy `adapters.<tool>.model` is no longer read (removed in 0.14.0), only warned about. The resolved model is passed to the CLI (`codex exec -m`, `gemini --model`). If `metaswarm-agents.sh` cannot be found, `--role` is ignored with a warning.
+Returns JSON with `status: "ready|degraded|unavailable"`. `--role <role>` (also accepted by `implement` and `review`) selects the model from `.metaswarm/models.yaml` `roles.<role>.<tool>`; an unknown role exits non-zero. Without `--role`, the output keys are unchanged and `model` is the built-in default. A legacy `adapters.<tool>.model` is no longer read (removed in 0.14.0), only warned about. The resolved model is passed to the CLI (`codex exec -m`, `gemini --model`, `agy --model`). If `metaswarm-agents.sh` cannot be found, `--role` is ignored with a warning.
 
 ### Implement
 
@@ -161,6 +172,10 @@ The key advantage of external tools: the writer is always reviewed by a **differ
 | Claude | Codex (via adapter) | Gemini (via adapter) |
 
 Claude (via Task) reviewers are spawned as fresh `roleType("adversarial-reviewer")` instances.
+
+Where the table says Gemini, the `agy` adapter can take its place. agy can also run Claude models: to keep review cross-model when Claude wrote the code, set `roles.adversarial-reviewer.agy` to a Gemini model.
+
+**How the `agy` adapter runs the CLI.** `implement` runs `agy -p` inside the worktree with `--dangerously-skip-permissions` (the equivalent of `gemini --yolo`). `review` runs it read-only: `--mode plan` in an empty temporary directory, never the worktree, with the diff in the prompt. agy's `--sandbox` restricts only its terminal, not file writes, so the adapter does not rely on it. Both pass `--disable-slash-commands`, and a reply whose `status` is not `SUCCESS` counts as a failure even when agy exits 0.
 
 Review is invoked via the adapter's `review` command. The orchestrator reads the reviewer's raw log and evaluates it independently -- the adapter never returns a pass/fail verdict.
 

@@ -144,6 +144,33 @@ gemini "print hello world in python" --output-format json | jq .response
 
 ---
 
+## 2b. Google Antigravity CLI (alternative to Gemini CLI)
+
+The Antigravity CLI (`agy`) can stand in for the Gemini CLI: on some Google plans it has replaced it. Use one of the two: both run Google models.
+
+### Install
+
+```bash
+brew install --cask antigravity-cli
+agy --version
+```
+
+### Authentication
+
+Run `agy` once and sign in with your Google account. The adapter's health check looks for `~/.gemini/oauth_creds.json`; `agy usage` shows your remaining quota and confirms you are still signed in.
+
+### Models
+
+`agy models` lists the model names agy accepts (for example `gemini-4-neon-high`). Set them per role as `roles.<role>.agy` in `.metaswarm/models.yaml`. With none set, the adapter passes no `--model` and agy's own default applies. agy can also run Claude models; keep reviewers on a Gemini model so review stays cross-model.
+
+### Smoke test
+
+```bash
+agy -p "print hello world in python" --output-format json | jq .response
+```
+
+---
+
 ## 3. Configure metaswarm
 
 ### Copy the config template
@@ -161,8 +188,8 @@ cp /path/to/metaswarm/templates/external-tools.yaml .metaswarm/external-tools.ya
 
 ### Key settings
 
-Models are set per role in `.metaswarm/models.yaml` (`roles.<role>.codex` or
-`roles.<role>.gemini`), not in this file. A `model:` under `adapters.<tool>` is
+Models are set per role in `.metaswarm/models.yaml` (`roles.<role>.codex`,
+`roles.<role>.gemini` or `roles.<role>.agy`), not in this file. A `model:` under `adapters.<tool>` is
 no longer read (removed in 0.14.0); the adapters print a warning if one is still present.
 Pass `--role <role>` to an adapter to use that role's model.
 
@@ -180,12 +207,15 @@ adapters:
     timeout_seconds: 300
     sandbox: none
     auth_env_var: "GEMINI_API_KEY"
+  agy:                           # Antigravity CLI: enable instead of gemini, not with it
+    enabled: false
+    timeout_seconds: 300
 
 routing:
   # How to pick the implementer for a task:
   #   cheapest-available  — prefer the cheapest tool that passes health check
   #   round-robin         — alternate between tools
-  #   codex / gemini      — always use a specific tool
+  #   codex / gemini / agy — always use a specific tool
   default_implementer: "cheapest-available"
 
   # Order for escalation when a tool fails after max retries
