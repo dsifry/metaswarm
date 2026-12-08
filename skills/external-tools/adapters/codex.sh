@@ -3,7 +3,7 @@
 #
 # Commands:
 #   health     Preflight check: binary exists, version, auth status
-#   implement  Write code on a worktree branch via Codex full-auto mode
+#   implement  Write code on a worktree branch (Codex workspace-write sandbox)
 #   review     Review code changes (read-only sandbox) against a rubric/spec
 #
 # Usage:
@@ -126,7 +126,7 @@ cmd_implement() {
       PATH="$PATH" \
       OPENAI_API_KEY="${OPENAI_API_KEY:-}" \
       CODEX_API_KEY="${CODEX_API_KEY:-}" \
-    "$TOOL_CMD" exec --full-auto --json ${model_args[@]+"${model_args[@]}"} -C "$XT_WORKTREE" "$prompt_content" \
+    "$TOOL_CMD" exec --sandbox workspace-write --json ${model_args[@]+"${model_args[@]}"} -C "$XT_WORKTREE" "$prompt_content" \
     || exit_code=$?
 
   # Calculate duration
@@ -430,7 +430,7 @@ Usage: $(basename "$0") <command> [options]
 
 Commands:
   health      Check if Codex CLI is installed, authenticated, and ready
-  implement   Run Codex in full-auto mode on a worktree to implement changes
+  implement   Run Codex (workspace-write sandbox) on a worktree to implement changes
   review      Run Codex in read-only sandbox to review code changes
 
 Options (implement):
