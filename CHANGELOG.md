@@ -4,7 +4,7 @@
 
 ### Changed
 
-- **The `WAITING-ON:` line is shown only when it says something new** (`guides/waiting-on.md`). Agents used to end every turn with it, so the same unchanged list repeated turn after turn. Now it appears when an item is new or changed (a new `YOU:` item always shows at once), or as a reminder when it has not been shown in the last hour. `E` still explains the latest line shown.
+- **The `WAITING-ON:` line is shown only when it says something new** (`guides/waiting-on.md`). Agents used to end every turn with it, so the same unchanged list repeated turn after turn. Now it appears when an item is added, changed or removed (a new `YOU:` item always shows at once; an item the human resolved counts as removed, so `E` never explains a finished item), or as a reminder when it has not been shown in the last hour. `E` still explains the latest line shown.
 
 ## 0.99.1
 
