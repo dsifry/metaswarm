@@ -4,12 +4,19 @@ How agents tell the human what is blocked on whom, and how the human asks for an
 
 ## End-of-turn status line
 
-While work is in progress, end every turn with a `WAITING-ON:` line listing everything the work is waiting on.
+While work is in progress, end a turn with a `WAITING-ON:` line listing everything the work is waiting on, **but only when it tells the human something new**. Repeating an unchanged list every turn trains the human to skip it.
+
+Show the line when:
+
+- an item is **added, changed or removed** since the line was last shown (a new `YOU:` item always shows at once, never held back; an item the human has resolved counts as removed, so the next `E` never explains a finished item); or
+- items are still open and the line has **not been shown in the last hour**, as a reminder of what is still open. An empty list gets no reminder.
+
+Otherwise leave it off. A routine status turn ends without it. Silence means nothing changed, not that nothing is waiting.
 
 - Put items the **human** must act on first, each prefixed `YOU:`. These are decisions, approvals, commands to run, logins and answers.
 - Then list the agent's own background work (running tests, subagents, CI, deploys) without a prefix.
 - Keep each item to one short line. Detail comes later, on request.
-- If nothing is waiting, say `WAITING-ON: nothing`.
+- If nothing is waiting any more, say `WAITING-ON: nothing` once.
 
 Example:
 
@@ -24,7 +31,7 @@ CI on PR #42; reviewer subagent for unit 2
 
 When the user's whole prompt is `E` (or `e`), explain the items waiting on them, one at a time. The `hooks/explain-waiting.sh` UserPromptSubmit hook injects these instructions on that prompt; any agent should follow them even without the hook.
 
-1. Take the latest `WAITING-ON:` line. On the first `E`, explain its first `YOU:` item. Each further `E` in a row moves to the next item.
+1. Take the latest `WAITING-ON:` line, even if it was shown several turns ago. On the first `E`, explain its first `YOU:` item. Each further `E` in a row moves to the next item.
 2. Explain the item in plain language:
    - what it is and why it is needed;
    - for a decision: the options, lettered A, B, C under numbered questions, recommended first (see Decision requests in `delivery-scope.md`), each with pros and cons;

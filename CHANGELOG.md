@@ -8,6 +8,8 @@
 
 ### Changed
 
+- **The `WAITING-ON:` line is shown only when it says something new** (`guides/waiting-on.md`). Agents used to end every turn with it, so the same unchanged list repeated turn after turn. Now it appears when an item is added, changed or removed (a new `YOU:` item always shows at once; an item the human resolved counts as removed, so `E` never explains a finished item), or as a reminder when it has not been shown in the last hour. `E` still explains the latest line shown.
+
 - **`get_diff_stats` and `get_changed_files` take an optional base commit** (default `HEAD`, so existing callers are unchanged). The `agy` adapter passes the commit its run started from, so `files_changed` and `diff_stats` report what it committed. The `codex` and `gemini` adapters still compare against `HEAD` after committing, so they report no changes; passing the start commit there too would fix that.
 
 ## 0.99.1
