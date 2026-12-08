@@ -9,7 +9,7 @@ While work is in progress, end a turn with a `WAITING-ON:` line listing everythi
 Show the line when:
 
 - an item is **added, changed or removed** since the line was last shown (a new `YOU:` item always shows at once, never held back; an item the human has resolved counts as removed, so the next `E` never explains a finished item); or
-- the line has **not been shown in the last hour**, as a reminder of what is still open.
+- items are still open and the line has **not been shown in the last hour**, as a reminder of what is still open. An empty list gets no reminder.
 
 Otherwise leave it off. A routine status turn ends without it. Silence means nothing changed, not that nothing is waiting.
 

@@ -137,6 +137,8 @@ assert_not_contains "No setup nudge" "$output" '/setup'
 assert_contains "Loads the WAITING-ON convention for the E shortcut" "$output" "WAITING-ON:"
 assert_contains "WAITING-ON line is shown only when new, changed or an hour old" "$output" "not been shown in the last hour"
 assert_contains "A resolved WAITING-ON item counts as a change, so the line is republished" "$output" "added, changed or removed"
+assert_contains "Hourly reminder only while items are still open" "$output" "items are still open and it has not been shown in the last hour"
+assert_contains "WAITING-ON: nothing is said once, never as an hourly reminder" "$output" "say WAITING-ON: nothing once"
 
 # --- Test 2b: Codex self-heal writes Codex files only ---
 echo "Test 2b: Codex self-heal is platform-aware"
