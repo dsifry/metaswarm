@@ -135,6 +135,7 @@ output=$(cd "$TEST_CWD" && bash "$HOOK_SCRIPT" 2>/dev/null || true)
 assert_json_valid "Output is valid JSON" "$output"
 assert_not_contains "No setup nudge" "$output" '/setup'
 assert_contains "Loads the WAITING-ON convention for the E shortcut" "$output" "WAITING-ON:"
+assert_contains "WAITING-ON line is shown only when new, changed or an hour old" "$output" "not been shown in the last hour"
 
 # --- Test 2b: Codex self-heal writes Codex files only ---
 echo "Test 2b: Codex self-heal is platform-aware"
