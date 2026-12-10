@@ -29,7 +29,14 @@ while [[ "$#" -gt 0 ]]; do
 done
 
 # --- Validate Arguments ---
-if [[ -z "$model" || "$input_tokens" -eq 0 || "$output_tokens" -eq 0 ]]; then
+if [[ -z "$model" || ! "$input_tokens" =~ ^[0-9]+$ || ! "$output_tokens" =~ ^[0-9]+$ ]]; then
+    echo "Error: --input-tokens, --output-tokens, and --model are required." >&2
+    exit 1
+fi
+# Normalize (010 -> 10) so every output branch emits canonical JSON integers.
+input_tokens=$((10#$input_tokens))
+output_tokens=$((10#$output_tokens))
+if [[ "$input_tokens" -eq 0 || "$output_tokens" -eq 0 ]]; then
     echo "Error: --input-tokens, --output-tokens, and --model are required." >&2
     exit 1
 fi

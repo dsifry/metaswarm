@@ -364,7 +364,7 @@ new_proj codex-models-oldtemplate.yaml codex-models-cache.json
 run_ma stale-codex
 { [ "$RC" = 1 ] && [ "$(printf '%s\n' "$OUT" | grep -c 'retired metaswarm template default')" = 9 ] && ! contains "$OUT" "not in Codex"; }; check "old template + cache: retired wins over 'not in list'" "$?"
 
-new_proj codex-models-oldtemplate.yaml codex-models-cache-oddshape.json
+new_proj codex-models-oldtemplate.yaml codex-models-cache-noslugs.json
 run_ma stale-codex
 { [ "$RC" = 1 ] && contains "$ERR" "checked only for the retired default" && contains "$ERR" "no listed Codex models"; }; check "unusable cache file: stderr note with the reason" "$?"
 
@@ -384,10 +384,31 @@ write_models coder=some-pin
 run_ma stale-codex
 { [ "$RC" = 0 ] && [ "$OUT" = "Codex pins checked only for the retired default (no Codex model cache at $CH/models_cache.json)" ] && [ -z "$ERR" ]; }; check "some-pin, no cache: says only the retired default was checked, exit 0, empty stderr" "$?"
 
-new_proj none codex-models-cache-oddshape.json
+new_proj none codex-models-cache-noslugs.json
 write_models coder=some-pin
 run_ma stale-codex
 { [ "$RC" = 0 ] && [ "$OUT" = "Codex pins checked only for the retired default (no listed Codex models)" ] && ! contains "$ERR" "jq:"; }; check "some-pin, odd-shape cache: says only the retired default was checked, exit 0" "$?"
+
+new_proj none codex-models-cache-oddshape.json
+write_models coder=some-pin
+run_ma stale-codex
+{ [ "$RC" = 1 ] && [ "$OUT" = "roles.coder.codex: some-pin — not in Codex's model list" ] && [ -z "$ERR" ]; }; check "odd-shape cache with slugged entries is usable for the stale check (no tier needed)" "$?"
+
+new_proj none codex-models-cache-legacy-only.json
+write_models coder=only-legacy
+run_ma stale-codex
+{ [ "$RC" = 1 ] && contains "$OUT" "roles.coder.codex: only-legacy — marked legacy in Codex's model list" && [ -z "$ERR" ]; }; check "legacy-only cache: stale-codex still flags the legacy pin (exit 1)" "$?"
+
+new_proj none codex-models-cache.json
+write_models coder=new-sol
+chmod 000 "$P/.metaswarm/models.yaml"
+if [ "$(id -u)" = 0 ]; then
+  echo "  SKIP: unreadable models.yaml (running as root)"
+else
+  run_ma stale-codex
+  { [ "$RC" = 2 ] && contains "$ERR" "cannot read .metaswarm/models.yaml" && ! contains "$OUT" "Codex pins are current"; }; check "stale-codex: unreadable models.yaml -> stderr message, exit 2" "$?"
+fi
+chmod 644 "$P/.metaswarm/models.yaml"
 
 new_proj none codex-models-cache.json
 run_ma stale-codex
@@ -415,6 +436,14 @@ if command -v jq >/dev/null 2>&1; then
   RC=0; OUT="$(bash "$EC" --model 'a"b\c' --input-tokens 10 --output-tokens 10 2>/dev/null)" || RC=$?
   { [ "$RC" = 0 ] && printf '%s' "$OUT" | jq -e . >/dev/null 2>&1 && [ "$(printf '%s' "$OUT" | jq -r '.model')" = 'a"b\c' ] && [ "$(printf '%s' "$OUT" | jq -r '.estimated_usd')" = null ]; }; check "estimate-cost unknown model with quote and backslash: valid JSON, model preserved" "$?"
 fi
+RC=0; OUT="$(bash "$EC" --model some-unknown --input-tokens 010 --output-tokens 007 2>/dev/null)" || RC=$?
+# jq 1.7 tolerates leading zeros, so assert the raw text too (strict parsers reject 010).
+{ [ "$RC" = 0 ] && contains "$OUT" '"input_tokens": 10,' && contains "$OUT" '"output_tokens": 7,'; }; check "estimate-cost: leading-zero token counts emit canonical integers" "$?"
+if command -v jq >/dev/null 2>&1; then
+  printf '%s' "$OUT" | jq -e '.input_tokens == 10 and .output_tokens == 7' >/dev/null 2>&1; check "estimate-cost: leading-zero output accepted by jq with canonical values" "$?"
+fi
+RC=0; bash "$EC" --model some-unknown --input-tokens abc --output-tokens 5 >/dev/null 2>&1 || RC=$?
+[ "$RC" != 0 ]; check "estimate-cost: non-numeric --input-tokens exits non-zero" "$?"
 RC=0; OUT="$(bash "$EC" --model gemini-pro --input-tokens 1000000 --output-tokens 1000000 2>/dev/null)" || RC=$?
 { [ "$RC" = 0 ] && contains "$OUT" '"estimated_usd": 6.25'; }; check "estimate-cost gemini-pro still priced" "$?"
 

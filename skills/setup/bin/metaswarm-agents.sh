@@ -436,11 +436,26 @@ codex_pin_state() {
       else "present" end' "${CODEX_HOME:-$HOME/.codex}/models_cache.json" 2>/dev/null || echo present
 }
 
+# codex_list_usable: 0 when the cache lists at least one object entry with a string slug (tier
+# eligibility is irrelevant here). Sets CM_CACHE (1 when the file exists) and CM_REASON.
+codex_list_usable() {
+  local cache="${CODEX_HOME:-$HOME/.codex}/models_cache.json" res
+  CM_REASON=""; CM_CACHE=0
+  if [ ! -f "$cache" ]; then CM_REASON="no Codex model cache at $cache"; return 1; fi
+  CM_CACHE=1
+  if ! command -v jq >/dev/null 2>&1; then CM_REASON="jq not found"; return 1; fi
+  res="$(jq -r '(.models? // null) | if type == "array" then any(.[]; type == "object" and ((.slug | type) == "string")) else false end' "$cache" 2>/dev/null)" \
+    || { CM_REASON="cannot read Codex model cache"; return 1; }
+  if [ "$res" != true ]; then CM_REASON="no listed Codex models"; return 1; fi
+  return 0
+}
+
 cmd_stale_codex() {
   local line key model role usable=0 state reason stale=0
   if [ ! -f "$MS_CONFIG" ]; then echo "no models.yaml"; return 0; fi
+  if [ ! -r "$MS_CONFIG" ]; then echo "cannot read .metaswarm/models.yaml (permission denied)" >&2; return 2; fi
   parse_models
-  if codex_select; then usable=1
+  if codex_list_usable; then usable=1
   elif [ "$CM_CACHE" -eq 1 ]; then
     echo "Codex model list unavailable ($CM_REASON); checked only for the retired default" >&2
   fi
