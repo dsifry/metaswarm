@@ -505,13 +505,14 @@ CTX_U="$(printf '%s\n' "$UPDATE_MD" | grep -F 'Some `codex:` pins')"; CTX_S="$(p
 { contains "$CTX_U" 'legacy' && contains "$CTX_S" 'legacy'; }; check "update and status decision context line mentions pins marked legacy" "$?"
 { contains "$STATUS_MD" '| Codex pins |' && grep -q 'Codex pin' "$REPO_ROOT/commands/status.md"; }; check "status report has a Codex pins row; commands/status.md lists the check" "$?"
 
-UNREL="$(awk '/^## Unreleased/{on=1;next} /^## /{on=0} on' "$REPO_ROOT/CHANGELOG.md")"
+# The #136 entry lives in the 0.99.2 release section (it was under Unreleased until the release bump).
+UNREL="$(awk '/^## 0\.99\.2$/{on=1;next} /^## /{on=0} on' "$REPO_ROOT/CHANGELOG.md")"
 FIXED="$(printf '%s\n' "$UNREL" | awk '/^### Fixed/{on=1;next} /^### /{on=0} on')"
-{ contains "$FIXED" 'gpt-5.3-codex' && contains "$FIXED" '#136' && contains "$FIXED" 'estimated_usd: null' && contains "$FIXED" 'config.toml'; }; check "CHANGELOG: Unreleased Fixed entry names gpt-5.3-codex, #136, adapter and estimate-cost" "$?"
+{ contains "$FIXED" 'gpt-5.3-codex' && contains "$FIXED" '#136' && contains "$FIXED" 'estimated_usd: null' && contains "$FIXED" 'config.toml'; }; check "CHANGELOG: 0.99.2 Fixed entry names gpt-5.3-codex, #136, adapter and estimate-cost" "$?"
 { contains "$FIXED" 'model list is unavailable' && contains "$FIXED" 'template names'; }; check "CHANGELOG Fixed: says it falls back to the template names when Codex's model list is unavailable" "$?"
 { contains "$UNREL" 'Upgrading' && contains "$UNREL" '/update' && contains "$UNREL" '/metaswarm:status' && contains "$UNREL" 'refresh-codex' \
   && contains "$UNREL" 'bin/estimate-cost.sh' && contains "$UNREL" 're-run `/setup`'; }; check "CHANGELOG: Upgrading note covers refresh offer, null pricing, stale estimate-cost copy" "$?"
-{ ! printf '%s\n' "$UNREL" | grep -qE '^## [0-9]'; } && ! grep -qE '^## 0\.99\.2' "$REPO_ROOT/CHANGELOG.md"; check "CHANGELOG: no version heading added" "$?"
+[ "$(grep -m1 '^## ' "$REPO_ROOT/CHANGELOG.md")" = '## 0.99.2' ]; check "CHANGELOG: 0.99.2 is the top section" "$?"
 
 LEFT="$(cd "$REPO_ROOT" && git grep --untracked -l 'gpt-5\.3-codex' -- . \
   ':!CHANGELOG.md' ':!docs/plans/' ':!.beads/' ':!bin/metaswarm-agents.sh' ':!skills/setup/bin/metaswarm-agents.sh' \

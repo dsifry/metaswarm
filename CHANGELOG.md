@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.99.2
 
 ### Fixed
 
