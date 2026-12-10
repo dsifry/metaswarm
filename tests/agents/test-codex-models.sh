@@ -586,7 +586,7 @@ FIXED="$(printf '%s\n' "$UNREL" | awk '/^### Fixed/{on=1;next} /^### /{on=0} on'
 { contains "$FIXED" 'model list is unavailable' && contains "$FIXED" 'template names'; }; check "CHANGELOG Fixed: says it falls back to the template names when Codex's model list is unavailable" "$?"
 { contains "$UNREL" 'Upgrading' && contains "$UNREL" '/update' && contains "$UNREL" '/metaswarm:status' && contains "$UNREL" 'refresh-codex' \
   && contains "$UNREL" 'bin/estimate-cost.sh' && contains "$UNREL" 're-run `/setup`'; }; check "CHANGELOG: Upgrading note covers refresh offer, null pricing, stale estimate-cost copy" "$?"
-[ "$(grep -m1 '^## ' "$REPO_ROOT/CHANGELOG.md")" = '## 0.99.2' ]; check "CHANGELOG: 0.99.2 is the top section" "$?"
+grep -qx '## 0.99.2' "$REPO_ROOT/CHANGELOG.md"; check "CHANGELOG: has a 0.99.2 release section" "$?"
 
 LEFT="$(cd "$REPO_ROOT" && git grep --untracked -l 'gpt-5\.3-codex' -- . \
   ':!CHANGELOG.md' ':!docs/plans/' ':!.beads/' ':!bin/metaswarm-agents.sh' ':!skills/setup/bin/metaswarm-agents.sh' \

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.99.3
+
+### Fixed
+
+- **`bin/pr-comments-check.sh` works again with current `gh`, and now checks that review threads are resolved.** `gh` 2.106 prints a `hint:` about `gh event listen` on stderr for `gh api` calls. The script captured stderr together with the JSON, so `jq` failed with a parse error, and the check that the PR-comment and PR-shepherd skills require before a PR is called ready could never pass. It now keeps stderr apart and shows it only when a `gh` call fails. Replies on a later page of comments were also missed, because each page was counted on its own; pages are now merged first. The script also exits 1 for any unresolved review thread (listed with file, line and author), not only for an inline comment with no reply, and lists reviews whose body carries "Outside diff range" comments as a reminder. Exit 2 now means the check could not run: no PR found (this was exit 1), a missing `jq`, or a failed inline-comments or review-threads fetch, including output that is empty, malformed or of an unexpected shape, which never reads as "no comments" and passes. A failed reviews or discussion-comments fetch only prints a warning. The threads query now sends the owner and repo names as strings, so a repo named like a number (for example `2048`) no longer makes it fail. Tested with a fake `gh` in `tests/cli/test-pr-comments-check.sh`.
+
+**Upgrading.** `/setup` copies `bin/pr-comments-check.sh` into your project and never overwrites it, and `/update` does not refresh it, so a project set up before 0.99.3 keeps the broken copy. If your project holds a copied `bin/pr-comments-check.sh`, delete it and re-run `/setup` to get the new one.
+
 ## 0.99.2
 
 ### Fixed

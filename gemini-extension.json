@@ -1,6 +1,6 @@
 {
   "name": "metaswarm",
-  "version": "0.99.2",
+  "version": "0.99.3",
   "description": "Multi-agent orchestration framework — 31 agents, 15 skills, quality gates, TDD enforcement",
   "contextFileName": "GEMINI.md"
 }

@@ -505,11 +505,12 @@ bin/pr-comments-check.sh <PR_NUMBER>
 
 This script:
 
-- Returns exit code 0 if all comments addressed
-- Returns exit code 1 if ANY unaddressed comments exist
-- Shows status for each comment
+- Returns exit code 0 if every inline comment has a reply and every review thread is resolved
+- Returns exit code 1 if ANY inline comment has no reply or ANY review thread is unresolved
+- Returns exit code 2 if the check could not run (no PR found, `jq` missing, or the inline-comments or review-threads fetch failed or returned empty, malformed or wrong-shape output); never treat it as passing. A failed reviews or discussion-comments fetch only prints a warning
+- Shows status for each comment and each unresolved thread, and lists reviews with "Outside diff range" comments
 
-**If the script shows ANY unaddressed comments, you are NOT done.** Address each unaddressed comment:
+**If the script shows ANY unaddressed comments or unresolved threads, you are NOT done.** Address each unaddressed comment:
 
 For EACH top-level comment (where `in_reply_to_id` is null) without a reply:
 
@@ -518,7 +519,7 @@ For EACH top-level comment (where `in_reply_to_id` is null) without a reply:
 3. If disagree → Reply with reasoning
 4. **NEVER ignore silently**
 
-A PR is NOT ready until every top-level comment has been addressed with a reply.
+A PR is NOT ready until every top-level comment has been addressed with a reply and every review thread is resolved.
 
 ## Verification Checklist
 
