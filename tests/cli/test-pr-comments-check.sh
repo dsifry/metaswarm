@@ -205,8 +205,9 @@ OUT="$(cd "$TMP_BASE" && PATH="$TMP_BASE/bin:$PATH" FAKE_GH_DIR="$D" FAKE_GH_NO_
 expect_rc "no PR found exits 2" 2
 
 # 16. Empty or null output from a successful gh call fails closed (exit 2).
-new_case; : >"$D/comments.json"; run_check 7
+new_case; : >"$D/comments.json"; FAKE_GH_HINT=1 run_check 7
 expect_rc "empty comments output exits 2" 2
+expect_no_out "error after a successful gh call omits gh's hint" "hint: if you need to wait"
 new_case; echo null >"$D/comments.json"; run_check 7
 expect_rc "null comments output exits 2" 2
 new_case; : >"$D/threads.json"; run_check 7
@@ -253,13 +254,14 @@ expect_rc "comment without an id exits 2" 2
 new_case
 echo '[{"id":221,"user":{"login":"coderabbitai"},"body":5}]' >"$D/reviews.json"
 echo '[{"user":{"login":"coderabbitai"},"body":5}]' >"$D/issues.json"
-run_check 7
+FAKE_GH_HINT=1 run_check 7
 expect_rc "unrenderable reviews and discussion do not block" 0
 expect_out "unrenderable reviews warn" "WARNING: Could not list reviews"
 expect_no_out "unrenderable reviews are not shown as none" "=== Outside Diff Range Comments (review bodies) ===
 None"
 expect_out "unrenderable discussion warns" "WARNING: Could not list discussion comments"
 expect_no_out "unrenderable discussion is not shown as empty" "No discussion comments"
+expect_no_out "listing warnings do not repeat gh's success hint" "hint: if you need to wait"
 
 # 23. CHANGELOG: the fix is in the top release section.
 # Select the section by its exact heading, so later releases above it do not matter.

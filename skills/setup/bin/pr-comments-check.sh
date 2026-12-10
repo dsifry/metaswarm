@@ -37,10 +37,10 @@ gh_json() {
   shift 2
   gh api "$@" >"$TMP_DIR/$name.raw" 2>"$TMP_DIR/$name.err" || return 1
   if [ ! -s "$TMP_DIR/$name.raw" ]; then
-    echo "empty response from gh api" >>"$TMP_DIR/$name.err"
+    echo "empty response from gh api" >"$TMP_DIR/$name.err"
     return 1
   fi
-  jq -s "if length == 0 then error(\"empty response from gh api\") else . end | $filter" "$TMP_DIR/$name.raw" >"$TMP_DIR/$name.json" 2>>"$TMP_DIR/$name.err" || return 1
+  jq -s "if length == 0 then error(\"empty response from gh api\") else . end | $filter" "$TMP_DIR/$name.raw" >"$TMP_DIR/$name.json" 2>"$TMP_DIR/$name.err" || return 1
 }
 
 # Every REST page must be an array of objects; anything else is an error, not "no comments".
@@ -144,7 +144,7 @@ echo "=== Outside Diff Range Comments (review bodies) ==="
 if gh_json reviews "$REST_PAGES" --paginate "repos/$OWNER/$REPO_NAME/pulls/$PR_NUMBER/reviews"; then
   if ! jq -r '.[] | select((.body // "") | test("Outside diff range"; "i"))
     | "INFO: Review \(.id) by \(.user.login // "unknown") has outside-diff-range comments; address them and acknowledge in a PR comment"' \
-    "$TMP_DIR/reviews.json" >"$TMP_DIR/reviews.txt" 2>>"$TMP_DIR/reviews.err"; then
+    "$TMP_DIR/reviews.json" >"$TMP_DIR/reviews.txt" 2>"$TMP_DIR/reviews.err"; then
     # A listing that fails part-way must not look like "None".
     echo "WARNING: Could not list reviews"
     show_err reviews
@@ -159,7 +159,7 @@ echo "=== General PR Discussion Comments ==="
 # Listed for information (bot comments typically don't need replies).
 if gh_json issues "$REST_PAGES" --paginate "repos/$OWNER/$REPO_NAME/issues/$PR_NUMBER/comments"; then
   if ! jq -r '.[] | "INFO: \(.user.login // "unknown"): \((.body // "")[:60] | gsub("[\r\n]"; " "))..."' \
-    "$TMP_DIR/issues.json" >"$TMP_DIR/issues.txt" 2>>"$TMP_DIR/issues.err"; then
+    "$TMP_DIR/issues.json" >"$TMP_DIR/issues.txt" 2>"$TMP_DIR/issues.err"; then
     echo "WARNING: Could not list discussion comments"
     show_err issues
   elif [ -s "$TMP_DIR/issues.txt" ]; then cat "$TMP_DIR/issues.txt"; else echo "No discussion comments"; fi
