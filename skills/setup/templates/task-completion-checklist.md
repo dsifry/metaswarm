@@ -107,7 +107,7 @@ When working on a PR or declaring a PR ready for merge:
 bin/pr-comments-check.sh <PR_NUMBER>
 ```
 
-- [ ] Script returns exit code 0 (all inline comments addressed)
+- [ ] Script returns exit code 0 (every inline comment has a reply and every review thread is resolved)
 - [ ] Script output shown in your response as proof
 - [ ] No comment silently ignored -- each must have: a fix, a deferral explanation, or a reasoned disagreement
 

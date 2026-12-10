@@ -299,11 +299,12 @@ bin/pr-comments-check.sh <PR_NUMBER>
 
 This script:
 
-- Returns exit code 0 if all comments addressed
-- Returns exit code 1 if ANY unaddressed comments exist
-- Shows status for each comment
+- Returns exit code 0 if every inline comment has a reply and every review thread is resolved
+- Returns exit code 1 if ANY inline comment has no reply or ANY review thread is unresolved
+- Returns exit code 2 if the check could not run (no PR found, `jq` missing, or the inline-comments or review-threads fetch failed or returned empty, malformed or wrong-shape output); never treat it as passing. A failed reviews or discussion-comments fetch only prints a warning
+- Shows status for each comment and each unresolved thread, and lists reviews with "Outside diff range" comments
 
-**If the script shows ANY unaddressed comments, you are NOT done.** Address each unaddressed comment:
+**If the script shows ANY unaddressed comments or unresolved threads, you are NOT done.** Address each unaddressed comment:
 
 1. If actionable → Fix it and reply confirming the fix
 2. If out-of-scope → Reply explaining deferral (create issue if needed)
@@ -316,13 +317,19 @@ This script:
 Checking PR #908 for unaddressed comments...
 
 === Inline Code Review Comments ===
-Comment 123 by cursor[bot] - 1 reply(s) [OK]
-Comment 456 by coderabbitai[bot] - 1 reply(s) [OK]
+OK: Comment 123 by cursor[bot] - 1 reply(s)
+OK: Comment 456 by coderabbitai[bot] - 1 reply(s)
+
+=== Review Threads ===
+All review threads are resolved
+
+=== Outside Diff Range Comments (review bodies) ===
+None
 
 === General PR Discussion Comments ===
-coderabbitai[bot]: <!-- summary -->...
+INFO: coderabbitai[bot]: <!-- summary -->...
 
-All inline review comments have been addressed
+All inline review comments have replies and all review threads are resolved
 ```
 
 A PR is NOT ready until this script returns success.

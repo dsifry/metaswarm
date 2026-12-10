@@ -1,6 +1,6 @@
 {
   "name": "metaswarm",
-  "version": "0.99.2",
+  "version": "0.99.3",
   "description": "Multi-agent orchestration framework for Claude Code, Gemini CLI, and Codex CLI — 31 agents, 15 skills, 16 commands, quality gates, TDD enforcement",
   "author": {
     "name": "David Sifry",
