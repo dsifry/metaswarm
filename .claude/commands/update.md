@@ -20,7 +20,30 @@ Check for and apply metaswarm updates.
    - For marketplace installs: the plugin auto-updates via the marketplace system
    - For npm installs: suggest migrating to the plugin (`/metaswarm:migrate`)
 4. After update, regenerate the project's phase agents: `MA="$(command -v metaswarm-agents.sh || echo "${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/bin/metaswarm-agents.sh")"; "$MA" generate` (uses `command -v metaswarm-agents.sh` — the plugin `bin/` is on PATH) (skip if the project has no `.metaswarm/models.yaml`). Exit 1 means a generated file was hand-edited; report it and use `--force` only if the user asks.
-5. Verify all skills load correctly
+5. Then check the Codex pins: `MA="$(command -v metaswarm-agents.sh || echo "${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/bin/metaswarm-agents.sh")"; "$MA" stale-codex` (uses `command -v metaswarm-agents.sh`; skip if the project has no `.metaswarm/models.yaml`). Exit 0 means the pins are current. On exit 1, show its lines (pins that are the retired template default, marked legacy, or missing from Codex's model list) and ask this one decision request (format: Decision requests in `guides/delivery-scope.md`). Only the user's choice changes `models.yaml`. On exit 2 from `refresh-codex` or `stale-codex`, `models.yaml` has a syntax error: show its `models.yaml:<line>: <reason>` error and tell the user to fix it.
+
+**Decision 1: Update the Codex model pins in `.metaswarm/models.yaml`?**
+Some `codex:` pins are the retired template default, are marked legacy, or are no longer in Codex's model list (lines above). Metaswarm never rewrites `models.yaml` without your choice.
+
+**Option A: Refresh from Codex's model list** (Recommended)
+Runs `MA="$(command -v metaswarm-agents.sh || echo "${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/bin/metaswarm-agents.sh")"; "$MA" refresh-codex` (uses `command -v metaswarm-agents.sh`), which sets the tiered roles (7 strong, 2 everyday) to Codex's model list, or to the metaswarm template names when that list is unavailable.
+- Pros: sets the tiered roles from Codex's model list, or from the metaswarm template names when that list is unavailable; values only. A stale pin on a role outside the tiers stays (option C removes those).
+- Cons: replaces every tiered role's pin (7 strong, 2 everyday), including current ones you chose on purpose.
+- Why recommended: the listed pins are stale, and Codex rejects or downgrades retired models.
+
+**Option B: Keep the current pins**
+Choose this to keep the current pins; `models.yaml` stays as it is.
+- Pros: no change; keeps deliberate choices.
+- Cons: Codex runs may fail or use a retired model.
+
+**Option C: Delete the listed `codex:` lines**
+Deletes the `codex:` line under each role that `stale-codex` listed, so `~/.codex/config.toml` chooses the model. Nothing needs re-running afterwards: generated agents carry only `claude:` models.
+- Pros: nothing is hardcoded; follows your Codex default.
+- Cons: one model for every role, no per-tier choice.
+
+Reply with a letter. If there's no answer: `models.yaml` is left unchanged.
+
+6. Verify all skills load correctly
 
 ## Notes
 

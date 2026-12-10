@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Fixed
+
+- **Codex pins no longer default to a retired model** (#136). The shipped `templates/models.yaml` pinned `gpt-5.3-codex`, which Codex has retired. The template now uses the current tiers (`gpt-6.2-astra` for the strong roles, `gpt-6.2-sol` for `coder` and `mechanical-coder`). `/setup` runs `refresh-codex` right after copying the template, which sets the tiered roles' pins from Codex's own model list (falling back to the template names when Codex's model list is unavailable), and shows the result. `metaswarm-agents.sh` gains `codex-models`, `refresh-codex` and `stale-codex`. The Codex adapter now reports the model from `~/.codex/config.toml` instead of a hardcoded name. `bin/estimate-cost.sh` no longer prices any Codex model: an unpriced model returns `estimated_usd: null` with a note instead of an invented figure.
+
+**Upgrading.** Existing projects keep their old pins until you accept the refresh that `/update` or `/metaswarm:status` offers when `stale-codex` finds retired, legacy or unknown pins (or run `metaswarm-agents.sh refresh-codex` from the plugin's `bin/` by full path). Neither command rewrites `.metaswarm/models.yaml` without your choice. Because no Codex model is priced in `estimate-cost.sh` any more, cost estimates for Codex show `estimated_usd: null`. If your project holds an older copied `bin/estimate-cost.sh`, delete it and re-run `/setup` to get the new one.
+
 ### Changed
 
 - **The `WAITING-ON:` line is shown only when it says something new** (`guides/waiting-on.md`). Agents used to end every turn with it, so the same unchanged list repeated turn after turn. Now it appears when an item is added, changed or removed (a new `YOU:` item always shows at once; an item the human resolved counts as removed, so `E` never explains a finished item), or as a reminder when it has not been shown in the last hour. `E` still explains the latest line shown.

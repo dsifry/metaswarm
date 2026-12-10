@@ -265,6 +265,120 @@ fi
 RC=0; OUT="$(bash "$EC" --model gemini-pro --input-tokens 1000000 --output-tokens 1000000 2>/dev/null)" || RC=$?
 { [ "$RC" = 0 ] && contains "$OUT" '"estimated_usd": 6.25'; }; check "estimate-cost gemini-pro still priced" "$?"
 
+echo "== doc wiring (setup, update, status, CHANGELOG)"
+SETUP_MD="$(cat "$REPO_ROOT/skills/setup/SKILL.md")"
+UPDATE_MD="$(cat "$REPO_ROOT/commands/update.md")"
+STATUS_MD="$(cat "$REPO_ROOT/skills/status/SKILL.md")"
+STATUS_11="$(printf '%s\n' "$STATUS_MD" | awk '/^### 11\./{on=1;next} /^### 12\./{on=0} on')"
+# line_no <text> <fixed-string>: first line number containing the string (0 if none)
+line_no() { printf '%s\n' "$1" | grep -nF -- "$2" | head -1 | cut -d: -f1; }
+# ma_check <file>: prints each fenced block that uses "$MA" without defining MA=, and each
+# prose line that uses "$MA" without MA= on the same line (a fresh shell runs each block)
+ma_check() {
+  awk '
+    /^[[:space:]]*(```|~~~)/ { if (!inblk) { inblk = 1; start = NR; hasU = 0; hasA = 0 } else { if (hasU && !hasA) printf "%s:%d: fenced block uses \"$MA\" without MA=\n", FILENAME, start; inblk = 0 }; next }
+    inblk { if (index($0, "\"$MA\"")) hasU = 1; if (index($0, "MA=")) hasA = 1; next }
+    index($0, "\"$MA\"") && !index($0, "MA=") { printf "%s:%d: line uses \"$MA\" without MA=\n", FILENAME, NR }
+  ' "$1"
+}
+
+R="$(line_no "$SETUP_MD" '"$MA" refresh-codex')"; G="$(line_no "$SETUP_MD" '"$MA" generate')"
+# the copy step itself: the line that both copies and names the template (not the first mention)
+C="$(printf '%s\n' "$SETUP_MD" | grep -nF 'templates/models.yaml' | grep -F 'copy' | head -1 | cut -d: -f1)"
+{ [ -n "$R" ] && [ -n "$G" ] && [ -n "$C" ] && [ "$C" -lt "$R" ] && [ "$R" -lt "$G" ]; }; check "setup: refresh-codex runs after copying the template, before generate" "$?"
+{ contains "$SETUP_MD" 'tier lines' && contains "$SETUP_MD" 'never refreshes an existing'; }; check "setup: shows tier lines; never refreshes an existing models.yaml" "$?"
+{ contains "$SETUP_MD" '"$MA" stale-codex' && contains "$SETUP_MD" '/update'; }; check "setup: existing models.yaml gets stale-codex and a pointer to /update" "$?"
+
+U="$(line_no "$UPDATE_MD" '"$MA" generate')"; S="$(line_no "$UPDATE_MD" '"$MA" stale-codex')"
+{ [ -n "$U" ] && [ -n "$S" ] && [ "$S" -ge "$U" ]; }; check "update: stale-codex runs after generate" "$?"
+
+decision_ok() {
+  contains "$1" '**Decision 1:' && contains "$1" '**Option A:' && contains "$1" '(Recommended)' \
+    && contains "$1" '**Option B:' && contains "$1" '**Option C:' \
+    && contains "$1" '"$MA" refresh-codex' && contains "$1" 'keep the current pins' \
+    && contains "$1" '`codex:` lines' && contains "$1" '~/.codex/config.toml' \
+    && contains "$1" 'Why recommended' && contains "$1" 'Reply with a letter' \
+    && contains "$1" 'never rewrites' && contains "$1" 'without your choice' \
+    && [ "$(printf '%s\n' "$1" | grep -c 'Why recommended')" = 1 ]
+}
+decision_ok "$UPDATE_MD"; check "update: one decision request (A refresh recommended, B keep, C delete codex lines)" "$?"
+{ contains "$STATUS_11" '"$MA" stale-codex' && contains "$STATUS_11" 'exit 1'; }; check "status section 11: runs stale-codex and handles exit 1" "$?"
+decision_ok "$STATUS_11"; check "status section 11: same decision request and no-silent-rewrite statement" "$?"
+
+BAD=""
+for f in skills/setup/SKILL.md commands/update.md skills/status/SKILL.md; do
+  BAD="$BAD$(grep -n 'metaswarm-agents\.sh' "$REPO_ROOT/$f" | grep -v 'command -v metaswarm-agents.sh' | sed "s|^|$f:|")"
+done
+[ -z "$BAD" ]; check "docs: every metaswarm-agents.sh line also has command -v metaswarm-agents.sh${BAD:+: $BAD}" "$?"
+{ contains "$UPDATE_MD" 'retired template default' && contains "$STATUS_11" 'retired template default'; }; check "update and status call the old pin 'the retired template default'" "$?"
+
+# structural: every block or prose line that uses "$MA" defines MA in the same block or line
+MA_SAMPLE="$TMP_BASE/ma-sample.md"
+printf '%s\n' '```bash' '"$MA" generate' '```' 'prose "$MA" check' '```bash' 'MA="x"; "$MA" check' '```' > "$MA_SAMPLE"
+[ "$(ma_check "$MA_SAMPLE" | wc -l | tr -d ' ')" = 2 ]; check "MA checker self-test: flags a block and a prose line lacking MA=, passes one with it" "$?"
+BAD_MA="$(for f in skills/setup/SKILL.md commands/update.md skills/status/SKILL.md; do ma_check "$REPO_ROOT/$f"; done)"
+[ -z "$BAD_MA" ]; check "docs: every block or line using \"\$MA\" also defines MA=${BAD_MA:+: $BAD_MA}" "$?"
+
+# wording: option A pros and option C, in both decision requests; CHANGELOG precision
+{ contains "$UPDATE_MD" 'when that list is unavailable' && contains "$STATUS_11" 'when that list is unavailable'; }; check "update and status option A: names the template fallback when the list is unavailable" "$?"
+{ contains "$UPDATE_MD" 'under each role' && contains "$STATUS_11" 'under each role' && contains "$UPDATE_MD" 'needs re-running' && contains "$STATUS_11" 'needs re-running'; }; check "update and status option C: delete the codex line under each listed role; nothing to re-run" "$?"
+
+# --- round 3: setup refresh block safety, exit 2 handling, decision wording
+# fenced_blocks <file>: each fenced block, blocks separated by a line holding only \x01
+fenced_blocks() {
+  awk '/^[[:space:]]*(```|~~~)/ { if (!inblk) { inblk = 1; next } else { inblk = 0; print "\001"; next } } inblk { print }' "$1"
+}
+SETUP_BLOCKS="$(fenced_blocks "$REPO_ROOT/skills/setup/SKILL.md")"
+BOTH="$(printf '%s\n' "$SETUP_BLOCKS" | awk 'BEGIN{RS="\001"} /refresh-codex/ && /stale-codex/ {n++} END{print n+0}')"
+[ "$BOTH" = 0 ]; check "setup: no fenced block contains both refresh-codex and stale-codex" "$?"
+{ contains "$SETUP_MD" 'If you copied the template in step 2:' && contains "$SETUP_MD" 'If `.metaswarm/models.yaml` already existed:'; }; check "setup: each Codex block is introduced by its condition" "$?"
+
+# run the refresh block exactly as written in setup, in a scratch project
+REFRESH_BLOCK="$(printf '%s\n' "$SETUP_BLOCKS" | awk 'BEGIN{RS="\001"} /refresh-codex/ {print; exit}')"
+[ -n "$REFRESH_BLOCK" ]; check "setup: found the refresh block" "$?"
+run_block() {
+  RC=0
+  (cd "$P" && PATH="$REPO_ROOT/bin:$PATH" CLAUDE_PLUGIN_ROOT="$REPO_ROOT" CODEX_HOME="$CH" bash -c "$REFRESH_BLOCK" >"$TMP_BASE/out" 2>"$TMP_BASE/err") || RC=$?
+  OUT="$(cat "$TMP_BASE/out")"; ERR="$(cat "$TMP_BASE/err")"
+}
+new_proj none codex-models-cache.json
+cp "$REPO_ROOT/templates/models.yaml" "$P/.metaswarm/models.yaml"
+run_block
+{ [ "$RC" = 0 ] && [ "$(resolved coder)" = "new-sol" ] && [ "$(resolved debugger)" = "new-astra" ]; }; check "setup refresh block on the unmodified template: codex pins refreshed" "$?"
+new_proj none codex-models-cache.json
+printf 'roles:\n  coder:\n    codex: my-deliberate-pin\n  mechanical-coder:\n    codex: my-deliberate-pin\n' > "$P/.metaswarm/models.yaml"
+cp "$P/.metaswarm/models.yaml" "$TMP_BASE/before.yaml"
+run_block
+{ [ "$RC" = 0 ] && cmp -s "$P/.metaswarm/models.yaml" "$TMP_BASE/before.yaml" && contains "$OUT" 'not the unmodified template'; }; check "setup refresh block on a customised models.yaml: file byte-identical, notice printed" "$?"
+
+# exit 2 handling documented in setup, update and status
+for f in "$SETUP_MD" "$UPDATE_MD" "$STATUS_MD"; do
+  printf '%s\n' "$f" | grep -iE 'exit 2' | grep -qE 'refresh-codex|stale-codex'
+  check "doc mentions exit 2 for the Codex subcommands (models.yaml syntax error)" "$?"
+done
+
+# decision wording
+opt_a_ok() {
+  [ "$(printf '%s\n' "$1" | grep -E '^\*\*Option [A-Z]:' | grep -c '(Recommended)$')" = 1 ] \
+    && printf '%s\n' "$1" | grep -E '^\*\*Option A:' | grep -q '(Recommended)$' \
+    && [ "$(line_no "$1" 'Why recommended')" -lt "$(line_no "$1" '**Option B:')" ]
+}
+opt_a_ok "$UPDATE_MD"; check "update: only Option A heading ends (Recommended); Why recommended precedes Option B" "$?"
+opt_a_ok "$STATUS_11"; check "status: only Option A heading ends (Recommended); Why recommended precedes Option B" "$?"
+{ contains "$STATUS_MD" 'status itself never edits'; }; check "status keeps 'status itself never edits'" "$?"
+{ contains "$UPDATE_MD" 'every tiered role' && contains "$STATUS_11" 'every tiered role'; }; check "update and status option A Cons: replaces every tiered role's pin" "$?"
+CTX_U="$(printf '%s\n' "$UPDATE_MD" | grep -F 'Some `codex:` pins')"; CTX_S="$(printf '%s\n' "$STATUS_11" | grep -F 'Some `codex:` pins')"
+{ contains "$CTX_U" 'legacy' && contains "$CTX_S" 'legacy'; }; check "update and status decision context line mentions pins marked legacy" "$?"
+{ contains "$STATUS_MD" '| Codex pins |' && grep -q 'Codex pin' "$REPO_ROOT/commands/status.md"; }; check "status report has a Codex pins row; commands/status.md lists the check" "$?"
+
+UNREL="$(awk '/^## Unreleased/{on=1;next} /^## /{on=0} on' "$REPO_ROOT/CHANGELOG.md")"
+FIXED="$(printf '%s\n' "$UNREL" | awk '/^### Fixed/{on=1;next} /^### /{on=0} on')"
+{ contains "$FIXED" 'gpt-5.3-codex' && contains "$FIXED" '#136' && contains "$FIXED" 'estimated_usd: null' && contains "$FIXED" 'config.toml'; }; check "CHANGELOG: Unreleased Fixed entry names gpt-5.3-codex, #136, adapter and estimate-cost" "$?"
+{ contains "$FIXED" 'model list is unavailable' && contains "$FIXED" 'template names'; }; check "CHANGELOG Fixed: says it falls back to the template names when Codex's model list is unavailable" "$?"
+{ contains "$UNREL" 'Upgrading' && contains "$UNREL" '/update' && contains "$UNREL" '/metaswarm:status' && contains "$UNREL" 'refresh-codex' \
+  && contains "$UNREL" 'bin/estimate-cost.sh' && contains "$UNREL" 're-run `/setup`'; }; check "CHANGELOG: Upgrading note covers refresh offer, null pricing, stale estimate-cost copy" "$?"
+{ ! printf '%s\n' "$UNREL" | grep -qE '^## [0-9]'; } && ! grep -qE '^## 0\.99\.2' "$REPO_ROOT/CHANGELOG.md"; check "CHANGELOG: no version heading added" "$?"
+
 LEFT="$(cd "$REPO_ROOT" && git grep --untracked -l 'gpt-5\.3-codex' -- . \
   ':!CHANGELOG.md' ':!docs/plans/' ':!.beads/' ':!bin/metaswarm-agents.sh' ':!skills/setup/bin/metaswarm-agents.sh' \
   ':!tests/agents/test-codex-models.sh' ':!tests/agents/fixtures/codex-models-oldtemplate.yaml' ':!tests/agents/fixtures/codex-models-handedited.yaml' || true)"

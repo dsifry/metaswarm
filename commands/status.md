@@ -24,6 +24,7 @@ Invokes the `metaswarm:status` skill, which reports:
 - External tools configuration
 - Coverage threshold configuration
 - Phase agent drift (`metaswarm-agents.sh check`) and a warning when Claude Code is older than 2.1.251
+- Codex pins (`metaswarm-agents.sh stale-codex`); offers a refresh, never edits `models.yaml` itself
 - Node.js availability
 
 Use this to troubleshoot installation or configuration issues.
