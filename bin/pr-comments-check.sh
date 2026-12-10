@@ -142,10 +142,13 @@ echo ""
 echo "=== Outside Diff Range Comments (review bodies) ==="
 # These cannot be replied to inline; address them and acknowledge in a PR comment.
 if gh_json reviews "$REST_PAGES" --paginate "repos/$OWNER/$REPO_NAME/pulls/$PR_NUMBER/reviews"; then
-  jq -r '.[] | select((.body // "") | test("Outside diff range"; "i"))
+  if ! jq -r '.[] | select((.body // "") | test("Outside diff range"; "i"))
     | "INFO: Review \(.id) by \(.user.login // "unknown") has outside-diff-range comments; address them and acknowledge in a PR comment"' \
-    "$TMP_DIR/reviews.json" >"$TMP_DIR/reviews.txt"
-  if [ -s "$TMP_DIR/reviews.txt" ]; then cat "$TMP_DIR/reviews.txt"; else echo "None"; fi
+    "$TMP_DIR/reviews.json" >"$TMP_DIR/reviews.txt" 2>>"$TMP_DIR/reviews.err"; then
+    # A listing that fails part-way must not look like "None".
+    echo "WARNING: Could not list reviews"
+    show_err reviews
+  elif [ -s "$TMP_DIR/reviews.txt" ]; then cat "$TMP_DIR/reviews.txt"; else echo "None"; fi
 else
   echo "WARNING: Could not fetch reviews"
   show_err reviews
@@ -155,9 +158,11 @@ echo ""
 echo "=== General PR Discussion Comments ==="
 # Listed for information (bot comments typically don't need replies).
 if gh_json issues "$REST_PAGES" --paginate "repos/$OWNER/$REPO_NAME/issues/$PR_NUMBER/comments"; then
-  jq -r '.[] | "INFO: \(.user.login // "unknown"): \((.body // "")[:60] | gsub("[\r\n]"; " "))..."' \
-    "$TMP_DIR/issues.json" >"$TMP_DIR/issues.txt"
-  if [ -s "$TMP_DIR/issues.txt" ]; then cat "$TMP_DIR/issues.txt"; else echo "No discussion comments"; fi
+  if ! jq -r '.[] | "INFO: \(.user.login // "unknown"): \((.body // "")[:60] | gsub("[\r\n]"; " "))..."' \
+    "$TMP_DIR/issues.json" >"$TMP_DIR/issues.txt" 2>>"$TMP_DIR/issues.err"; then
+    echo "WARNING: Could not list discussion comments"
+    show_err issues
+  elif [ -s "$TMP_DIR/issues.txt" ]; then cat "$TMP_DIR/issues.txt"; else echo "No discussion comments"; fi
 else
   echo "WARNING: Could not fetch discussion comments"
   show_err issues

@@ -249,9 +249,22 @@ expect_rc "whitespace-only threads output exits 2" 2
 new_case; echo '[{"foo":1}]' >"$D/comments.json"; run_check 7
 expect_rc "comment without an id exits 2" 2
 
-# 22. CHANGELOG: the fix is in the top release section.
-TOP="$(awk '/^## /{n++} n==1' "$REPO_ROOT/CHANGELOG.md")"
-case "$TOP" in
+# 22. A listing that fails to render warns instead of looking empty.
+new_case
+echo '[{"id":221,"user":{"login":"coderabbitai"},"body":5}]' >"$D/reviews.json"
+echo '[{"user":{"login":"coderabbitai"},"body":5}]' >"$D/issues.json"
+run_check 7
+expect_rc "unrenderable reviews and discussion do not block" 0
+expect_out "unrenderable reviews warn" "WARNING: Could not list reviews"
+expect_no_out "unrenderable reviews are not shown as none" "=== Outside Diff Range Comments (review bodies) ===
+None"
+expect_out "unrenderable discussion warns" "WARNING: Could not list discussion comments"
+expect_no_out "unrenderable discussion is not shown as empty" "No discussion comments"
+
+# 23. CHANGELOG: the fix is in the top release section.
+# Select the section by its exact heading, so later releases above it do not matter.
+SECTION="$(awk '/^## 0\.99\.3$/{on=1; print; next} /^## /{on=0} on' "$REPO_ROOT/CHANGELOG.md")"
+case "$SECTION" in
   *'## 0.99.3'*'pr-comments-check.sh'*'unresolved review thread'*'delete it and re-run `/setup`'*) pass "CHANGELOG 0.99.3 entry covers the crash and the thread check" ;;
   *) fail "CHANGELOG 0.99.3 entry covers the crash and the thread check" ;;
 esac
