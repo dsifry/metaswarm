@@ -32,8 +32,8 @@ codex_config_model() {
   if [[ -r "$cfg" ]]; then
     m="$(awk '
       /^[[:space:]]*\[/ { exit }
-      /^model[[:space:]]*=/ {
-        v=$0; sub(/^model[[:space:]]*=[[:space:]]*/, "", v)
+      /^[[:space:]]*model[[:space:]]*=/ {
+        v=$0; sub(/^[[:space:]]*model[[:space:]]*=[[:space:]]*/, "", v)
         if (substr(v,1,1)=="\"") { v=substr(v,2); i=index(v,"\""); if (i) v=substr(v,1,i-1) }
         else if (substr(v,1,1)=="\047") { v=substr(v,2); i=index(v,"\047"); if (i) v=substr(v,1,i-1) }
         else { sub(/[[:space:]]*#.*$/, "", v); sub(/[[:space:]]+$/, "", v) }
@@ -44,6 +44,9 @@ codex_config_model() {
   return 0
 }
 DEFAULT_MODEL="$(codex_config_model)"
+# env -i drops CODEX_HOME, which also selects the config the model came from; forward it only when set.
+codex_home_env=()
+if [[ -n "${CODEX_HOME:-}" ]]; then codex_home_env=("CODEX_HOME=$CODEX_HOME"); fi
 
 # ===========================================================================
 # health — Preflight check
@@ -146,6 +149,7 @@ cmd_implement() {
       PATH="$PATH" \
       OPENAI_API_KEY="${OPENAI_API_KEY:-}" \
       CODEX_API_KEY="${CODEX_API_KEY:-}" \
+      ${codex_home_env[@]+"${codex_home_env[@]}"} \
     "$TOOL_CMD" exec --full-auto --json ${model_args[@]+"${model_args[@]}"} -C "$XT_WORKTREE" "$prompt_content" \
     || exit_code=$?
 
@@ -356,6 +360,7 @@ PROMPT_FOOTER
       PATH="$PATH" \
       OPENAI_API_KEY="${OPENAI_API_KEY:-}" \
       CODEX_API_KEY="${CODEX_API_KEY:-}" \
+      ${codex_home_env[@]+"${codex_home_env[@]}"} \
     "$TOOL_CMD" exec --sandbox read-only --json ${model_args[@]+"${model_args[@]}"} -C "$XT_WORKTREE" "$review_prompt" \
     || exit_code=$?
 

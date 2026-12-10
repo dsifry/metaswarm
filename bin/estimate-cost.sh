@@ -45,13 +45,15 @@ case "$model" in
         ;;
     *)
         # No pricing known: report a null estimate instead of failing.
+        # JSON-encode the model: escape backslash and quote, drop control characters.
+        safe_model="$(printf '%s' "$model" | tr -d '\000-\037' | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g')"
         cat <<EOF
 {
-  "model": "$model",
+  "model": "$safe_model",
   "input_tokens": $input_tokens,
   "output_tokens": $output_tokens,
   "estimated_usd": null,
-  "note": "no pricing for $model"
+  "note": "no pricing for $safe_model"
 }
 EOF
         exit 0

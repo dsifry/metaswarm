@@ -126,7 +126,7 @@ MA="$(command -v metaswarm-agents.sh || echo "${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT
 - Exit 0: `generated agents are up to date` (or `no models.yaml — using plugin defaults; run /setup to customize`)
 - Exit 1: list each drifted file (`hand-edited`, `stale`, `orphan`, `missing`) and recommend `/update` (or `generate --force` for hand-edited files)
 - Exit 2: report the `models.yaml:<line>: <reason>` error
-- Then check the Codex pins (skip if there is no `models.yaml`): `MA="$(command -v metaswarm-agents.sh || echo "${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/bin/metaswarm-agents.sh")"; "$MA" stale-codex`. Exit 0: `Codex pins are current`. On exit 1: report its lines (pins that are the retired template default, marked legacy, or missing from Codex's model list) and offer this decision request (format: Decision requests in `guides/delivery-scope.md`). Only the user's choice changes `models.yaml`; status itself never edits it. On exit 2 from `refresh-codex` or `stale-codex`, `models.yaml` has a syntax error: show its `models.yaml:<line>: <reason>` error and tell the user to fix it.
+- Then check the Codex pins (skip if there is no `models.yaml`): `MA="$(command -v metaswarm-agents.sh || echo "${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/bin/metaswarm-agents.sh")"; "$MA" stale-codex`. Exit 0 with `Codex pins are current`: report `Codex pins are current`. Exit 0 with `Codex pins checked only for the retired default (<reason>)`: report that Codex's model list was unavailable, so the pins were not checked against it. On exit 1: report its lines (pins that are the retired template default, marked legacy, or missing from Codex's model list) and offer this decision request (format: Decision requests in `guides/delivery-scope.md`). Only the user's choice changes `models.yaml`; status itself never edits it. On exit 2 from `refresh-codex` or `stale-codex`, `models.yaml` has a syntax error: show its `models.yaml:<line>: <reason>` error and tell the user to fix it.
 
 **Decision 1: Update the Codex model pins in `.metaswarm/models.yaml`?**
 Some `codex:` pins are the retired template default, are marked legacy, or are no longer in Codex's model list (lines above). Metaswarm never rewrites `models.yaml` without your choice.
@@ -143,7 +143,7 @@ Choose this to keep the current pins; `models.yaml` stays as it is.
 - Cons: Codex runs may fail or use a retired model.
 
 **Option C: Delete the listed `codex:` lines**
-Deletes the `codex:` line under each role that `stale-codex` listed, so `~/.codex/config.toml` chooses the model. Nothing needs re-running afterwards: generated agents carry only `claude:` models.
+Deletes the `codex:` line under each role that `stale-codex` listed, so `~/.codex/config.toml` chooses the model. Nothing needs re-running afterwards: generated agents carry only `claude:` models. `codebase-researcher` and its deprecated alias `researcher` fall back to each other's pin: if only one of the two is listed and the other has a `codex:` pin, that pin is used instead of your Codex default. Say so, and delete the other one too only if the user agrees.
 - Pros: nothing is hardcoded; follows your Codex default.
 - Cons: one model for every role, no per-tier choice.
 

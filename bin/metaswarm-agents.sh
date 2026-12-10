@@ -302,7 +302,8 @@ CODEX_JQ_SELECT='
       [ $m[] | select(type == "object"
           and ((.slug | type) == "string") and (.slug | test("^[A-Za-z0-9][A-Za-z0-9._-]*$"))
           and .visibility == "list" and .supported_in_api == true
-          and ((.priority | type) == "number")) ]
+          and ((.priority | type) == "number")
+          and ((.description | if type == "string" then . else "" end) | test("^(Legacy|Previous generation)") | not)) ]
       | sort_by(.priority)
       | if length == 0 then empty else
           ([ .[] | select((.description | if type == "string" then . else "" end) | test("most capable"; "i")) ] | .[0]) as $s
@@ -336,7 +337,7 @@ cmd_codex_models() {
 }
 
 cmd_refresh_codex() {
-  local flag="${1:-}" sv="" ev="" sline eline tmp="" chg="" real dir tpl
+  local flag="${1:-}" strong_model="" everyday_model="" strong_line everyday_line temp_file="" changes_file="" real_path real_dir template_path
   case "$flag" in ""|--if-template) ;; *) echo "usage: metaswarm-agents.sh refresh-codex [--if-template]" >&2; return 64 ;; esac
   if [ ! -f "$MS_CONFIG" ]; then
     # A dangling link, a symlink loop or a directory is not a file we can refresh; a truly absent path is a no-op.
@@ -347,43 +348,43 @@ cmd_refresh_codex() {
     echo "no models.yaml — nothing to refresh"; return 0
   fi
   # A symlinked models.yaml is rewritten in place at its real location; the link stays a link.
-  real="$(resolve_link "$MS_CONFIG")"
-  dir="$(dirname "$real")"
+  real_path="$(resolve_link "$MS_CONFIG")"
+  real_dir="$(dirname "$real_path")"
   if [ "$flag" = "--if-template" ]; then
-    tpl="$MS_PLUGIN/templates/models.yaml"
-    if [ ! -f "$tpl" ]; then echo "cannot find the metaswarm template at $tpl; not refreshing" >&2; return 1; fi
-    if ! cmp -s "$real" "$tpl"; then
+    template_path="$MS_PLUGIN/templates/models.yaml"
+    if [ ! -f "$template_path" ]; then echo "cannot find the metaswarm template at $template_path; not refreshing" >&2; return 1; fi
+    if ! cmp -s "$real_path" "$template_path"; then
       echo "models.yaml is not the unmodified template; not refreshing (run /update to review Codex pins)"
       return 0
     fi
   fi
   parse_models
   if codex_select; then
-    sv="$(printf '%s\n' "$CM_OUT" | sed -n 's/^strong //p' | head -1)"
-    ev="$(printf '%s\n' "$CM_OUT" | sed -n 's/^everyday //p' | head -1)"
-    if [ -n "$sv" ]; then sline="strong: $sv (from Codex's model list)"
-    else sv="$CODEX_TEMPLATE_STRONG"; sline="strong: $sv (metaswarm template: $CM_NOTE)"; fi
-    eline="everyday: $ev (from Codex's model list)"
+    strong_model="$(printf '%s\n' "$CM_OUT" | sed -n 's/^strong //p' | head -1)"
+    everyday_model="$(printf '%s\n' "$CM_OUT" | sed -n 's/^everyday //p' | head -1)"
+    if [ -n "$strong_model" ]; then strong_line="strong: $strong_model (from Codex's model list)"
+    else strong_model="$CODEX_TEMPLATE_STRONG"; strong_line="strong: $strong_model (metaswarm template: $CM_NOTE)"; fi
+    everyday_line="everyday: $everyday_model (from Codex's model list)"
   else
-    sv="$CODEX_TEMPLATE_STRONG"; ev="$CODEX_TEMPLATE_EVERYDAY"
-    sline="strong: $sv (metaswarm template: $CM_REASON)"
-    eline="everyday: $ev (metaswarm template: $CM_REASON)"
+    strong_model="$CODEX_TEMPLATE_STRONG"; everyday_model="$CODEX_TEMPLATE_EVERYDAY"
+    strong_line="strong: $strong_model (metaswarm template: $CM_REASON)"
+    everyday_line="everyday: $everyday_model (metaswarm template: $CM_REASON)"
   fi
   # Every write step is checked; on any failure models.yaml is left as it was.
   refresh_fail() {
-    rm -f "$tmp" "$chg"
-    echo "could not write $real: $1" >&2
+    rm -f "$temp_file" "$changes_file"
+    echo "could not write $real_path: $1" >&2
     return 1
   }
-  tmp="$(mktemp "$real.XXXXXX" 2>/dev/null)" || { tmp=""; refresh_fail "cannot create a temporary file in $dir"; return 1; }
-  chg="$(mktemp 2>/dev/null)" || { chg=""; refresh_fail "cannot create a temporary file"; return 1; }
+  temp_file="$(mktemp "$real_path.XXXXXX" 2>/dev/null)" || { temp_file=""; refresh_fail "cannot create a temporary file in $real_dir"; return 1; }
+  changes_file="$(mktemp 2>/dev/null)" || { changes_file=""; refresh_fail "cannot create a temporary file"; return 1; }
   # cp -p gives the temp file the original mode; the awk redirect below keeps it.
-  cp -p "$real" "$tmp" 2>/dev/null || { refresh_fail "cannot copy the file mode"; return 1; }
+  cp -p "$real_path" "$temp_file" 2>/dev/null || { refresh_fail "cannot copy the file mode"; return 1; }
   # Rewrite only the value token of codex: lines under tiered roles; everything else passes through.
   # A trailing CR (CRLF files) is set aside while the line is rewritten and put back.
-  awk -v SR="$CODEX_STRONG_ROLES" -v ER="$CODEX_EVERYDAY_ROLES" -v SV="$sv" -v EV="$ev" -v CHG="$chg" '
+  awk -v SR="$CODEX_STRONG_ROLES" -v ER="$CODEX_EVERYDAY_ROLES" -v SV="$strong_model" -v EV="$everyday_model" -v CHG="$changes_file" '
     function inlist(l, r) { return index(" " l " ", " " r " ") > 0 }
-    /^[^ #]/ { in_roles = ($0 ~ /^roles:/); role = "" }
+    /^[^ #\r]/ { in_roles = ($0 ~ /^roles:/); role = "" }
     in_roles && /^  [A-Za-z0-9_-]+:/ { r = $0; sub(/^  /, "", r); sub(/:.*/, "", r); role = r }
     in_roles && role != "" && /^    codex:/ {
       nv = ""
@@ -408,21 +409,21 @@ cmd_refresh_codex() {
       }
     }
     { print }
-  ' "$real" 2>/dev/null > "$tmp" || {
+  ' "$real_path" 2>/dev/null > "$temp_file" || {
     # A read-only models.yaml makes the temp copy read-only too (cp -p), so the redirect above fails.
-    if [ -w "$real" ]; then refresh_fail "rewrite failed"; else refresh_fail "file is read-only"; fi
+    if [ -w "$real_path" ]; then refresh_fail "rewrite failed"; else refresh_fail "file is read-only"; fi
     return 1
   }
-  if [ -s "$chg" ]; then
-    mv "$tmp" "$real" 2>/dev/null || { refresh_fail "cannot replace the file"; return 1; }
-    echo "$sline"; echo "$eline"
-    cat "$chg"
+  if [ -s "$changes_file" ]; then
+    mv "$temp_file" "$real_path" 2>/dev/null || { refresh_fail "cannot replace the file"; return 1; }
+    echo "$strong_line"; echo "$everyday_line"
+    cat "$changes_file"
   else
-    rm -f "$tmp"
-    echo "$sline"; echo "$eline"
+    rm -f "$temp_file"
+    echo "$strong_line"; echo "$everyday_line"
     echo "Codex models already current"
   fi
-  rm -f "$chg"
+  rm -f "$changes_file"
   return 0
 }
 
@@ -460,7 +461,8 @@ cmd_stale_codex() {
     if [ -n "$reason" ]; then echo "roles.$role.codex: $model — $reason"; stale=1; fi
   done <<< "$MS_CFG"
   [ "$stale" -eq 0 ] || return 1
-  echo "Codex pins are current"
+  if [ "$usable" -eq 1 ]; then echo "Codex pins are current"
+  else echo "Codex pins checked only for the retired default ($CM_REASON)"; fi
 }
 
 main() {

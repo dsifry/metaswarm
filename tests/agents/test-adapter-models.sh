@@ -94,7 +94,7 @@ done
 echo "Test: the resolved model is passed to the real CLI invocation (fake codex/gemini log argv)"
 FAKE="$TMP_BASE/fakebin"; mkdir -p "$FAKE"
 for t in codex gemini; do
-  printf '#!/usr/bin/env bash\necho "$*" >> "%s/%s.argv"\nif [ "${1:-}" = "--version" ]; then echo "%s 9.9.9"; exit 0; fi\necho "{}"\n' "$TMP_BASE" "$t" "$t" > "$FAKE/$t"; chmod +x "$FAKE/$t"
+  printf '#!/usr/bin/env bash\necho "$*" >> "%s/%s.argv"\necho "CODEX_HOME=${CODEX_HOME-unset}" >> "%s/%s.env"\nif [ "${1:-}" = "--version" ]; then echo "%s 9.9.9"; exit 0; fi\necho "{}"\n' "$TMP_BASE" "$t" "$TMP_BASE" "$t" "$t" > "$FAKE/$t"; chmod +x "$FAKE/$t"
 done
 new_proj adapter-models.yaml none
 printf 'do it\n' > "$P/prompt.md"
@@ -129,6 +129,7 @@ rm -f "$TMP_BASE/cfg-none/config.toml"; cfg_case none codex-default
 cfg_case single "sq-model" "model = 'sq-model'"
 cfg_case comment "tc-model" 'model   =   "tc-model"   # note'
 cfg_case nospace "ns" 'model="ns"'
+cfg_case indented "ind" '  model = "ind"'
 cfg_case effort "x" 'model_reasoning_effort = "high"
 model_provider = "p"
 model = "x"'
@@ -153,8 +154,29 @@ for c in implement review; do
   else
     OUT="$(cd "$P" && PATH="$FAKE:$PATH" OPENAI_API_KEY=x bash "$ADAPTERS/codex.sh" review --worktree "$P" --rubric-file "$P/prompt.md" --spec-file "$P/prompt.md" 2>/dev/null)" || RC=$?
   fi
+  [ "$RC" -eq 0 ] && grep -q -E '^exec ' "$TMP_BASE/codex.argv" 2>/dev/null; check "codex $c exits 0 and invoked exec" "$?"
   grep -E '^exec ' "$TMP_BASE/codex.argv" | grep -q -E -- '(^| )-m ' && fail "codex $c passed -m" || pass "codex $c omits -m"
   [ "$(model_of)" = "codex-config-test" ]; check "codex $c JSON reports the config model" "$?"
+done
+
+echo "Test: CODEX_HOME is forwarded to the codex CLI under env -i"
+new_proj none none
+printf 'do it\n' > "$P/prompt.md"
+for c in implement review; do
+  rm -f "$TMP_BASE/codex.env"
+  if [ "$c" = implement ]; then
+    (cd "$P" && PATH="$FAKE:$PATH" OPENAI_API_KEY=x bash "$ADAPTERS/codex.sh" implement --worktree "$P" --prompt-file "$P/prompt.md" >/dev/null 2>&1) || true
+  else
+    (cd "$P" && PATH="$FAKE:$PATH" OPENAI_API_KEY=x bash "$ADAPTERS/codex.sh" review --worktree "$P" --rubric-file "$P/prompt.md" --spec-file "$P/prompt.md" >/dev/null 2>&1) || true
+  fi
+  grep -q "^CODEX_HOME=$CXH\$" "$TMP_BASE/codex.env" 2>/dev/null; check "codex $c forwards CODEX_HOME" "$?"
+  rm -f "$TMP_BASE/codex.env"
+  if [ "$c" = implement ]; then
+    (cd "$P" && env -u CODEX_HOME PATH="$FAKE:$PATH" OPENAI_API_KEY=x bash "$ADAPTERS/codex.sh" implement --worktree "$P" --prompt-file "$P/prompt.md" >/dev/null 2>&1) || true
+  else
+    (cd "$P" && env -u CODEX_HOME PATH="$FAKE:$PATH" OPENAI_API_KEY=x bash "$ADAPTERS/codex.sh" review --worktree "$P" --rubric-file "$P/prompt.md" --spec-file "$P/prompt.md" >/dev/null 2>&1) || true
+  fi
+  grep -q '^CODEX_HOME=unset$' "$TMP_BASE/codex.env" 2>/dev/null; check "codex $c leaves CODEX_HOME unset when it was unset" "$?"
 done
 
 echo "Test: symlinked install layout (npm/Codex installer symlinks skills/<dir>) still finds the resolver"

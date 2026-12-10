@@ -245,6 +245,21 @@ cp "$P/.metaswarm/models.yaml" "$TMP_BASE/crlf-after.yaml"
 run_ma refresh-codex
 { [ "$RC" = 0 ] && contains "$OUT" "Codex models already current" && ! contains "$OUT" "->" && cmp -s "$TMP_BASE/crlf-after.yaml" "$P/.metaswarm/models.yaml"; }; check "CRLF: second run reports already current, file byte-identical" "$?"
 
+# CRLF blank line between roles must not end the roles section
+new_proj none codex-models-cache.json
+printf 'roles:\r\n  coder:\r\n    codex: old-a\r\n\r\n  supercoder:\r\n    codex: old-b\r\n' > "$P/.metaswarm/models.yaml"
+run_ma refresh-codex
+CR_LINES="$(grep -c "$(printf '\r')\$" "$P/.metaswarm/models.yaml")"
+{ [ "$RC" = 0 ] && [ "$CR_LINES" = 6 ] && [ "$(resolved coder)" = "new-sol" ] && [ "$(resolved supercoder)" = "new-astra" ]; }; check "CRLF blank line between roles: both roles refreshed, CRLF kept, exit 0" "$?"
+printf 'roles:\r\n  coder:\r\n    codex: old-a\r\n\r\n  supercoder:\r\n    codex: old-b\r\n' > "$P/.metaswarm/models.yaml"
+run_ma stale-codex
+{ [ "$RC" = 1 ] && contains "$OUT" "roles.coder.codex: old-a" && contains "$OUT" "roles.supercoder.codex: old-b"; }; check "CRLF blank line: stale-codex reads both roles" "$?"
+
+# legacy entries are never selected
+new_proj none codex-models-cache-legacy-best.json
+run_ma codex-models
+{ [ "$RC" = 0 ] && [ "$OUT" = "strong new-astra${NL}everyday new-sol" ]; }; check "Legacy and Previous generation entries are never selected for either tier" "$?"
+
 # symlinks
 new_proj none codex-models-cache.json
 mkdir -p "$P/real"
@@ -367,12 +382,12 @@ run_ma stale-codex
 new_proj none none
 write_models coder=some-pin
 run_ma stale-codex
-{ [ "$RC" = 0 ] && [ "$OUT" = "Codex pins are current" ] && [ -z "$ERR" ]; }; check "some-pin, no cache: exit 0, empty stderr" "$?"
+{ [ "$RC" = 0 ] && [ "$OUT" = "Codex pins checked only for the retired default (no Codex model cache at $CH/models_cache.json)" ] && [ -z "$ERR" ]; }; check "some-pin, no cache: says only the retired default was checked, exit 0, empty stderr" "$?"
 
 new_proj none codex-models-cache-oddshape.json
 write_models coder=some-pin
 run_ma stale-codex
-{ [ "$RC" = 0 ] && [ "$OUT" = "Codex pins are current" ] && ! contains "$ERR" "jq:"; }; check "some-pin, odd-shape cache: exit 0" "$?"
+{ [ "$RC" = 0 ] && [ "$OUT" = "Codex pins checked only for the retired default (no listed Codex models)" ] && ! contains "$ERR" "jq:"; }; check "some-pin, odd-shape cache: says only the retired default was checked, exit 0" "$?"
 
 new_proj none codex-models-cache.json
 run_ma stale-codex
@@ -395,6 +410,10 @@ if command -v jq >/dev/null 2>&1; then
   { [ "$RC" = 0 ] && [ "$(printf '%s' "$OUT" | jq -r '.estimated_usd')" = null ] && [ "$(printf '%s' "$OUT" | jq -r '.note')" = "no pricing for some-unknown" ]; }; check "estimate-cost unknown model: exit 0, null estimate, note" "$?"
 else
   { [ "$RC" = 0 ] && contains "$OUT" '"estimated_usd": null' && contains "$OUT" 'no pricing for some-unknown'; }; check "estimate-cost unknown model: exit 0, null estimate, note" "$?"
+fi
+if command -v jq >/dev/null 2>&1; then
+  RC=0; OUT="$(bash "$EC" --model 'a"b\c' --input-tokens 10 --output-tokens 10 2>/dev/null)" || RC=$?
+  { [ "$RC" = 0 ] && printf '%s' "$OUT" | jq -e . >/dev/null 2>&1 && [ "$(printf '%s' "$OUT" | jq -r '.model')" = 'a"b\c' ] && [ "$(printf '%s' "$OUT" | jq -r '.estimated_usd')" = null ]; }; check "estimate-cost unknown model with quote and backslash: valid JSON, model preserved" "$?"
 fi
 RC=0; OUT="$(bash "$EC" --model gemini-pro --input-tokens 1000000 --output-tokens 1000000 2>/dev/null)" || RC=$?
 { [ "$RC" = 0 ] && contains "$OUT" '"estimated_usd": 6.25'; }; check "estimate-cost gemini-pro still priced" "$?"
