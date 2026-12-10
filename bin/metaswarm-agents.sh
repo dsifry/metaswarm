@@ -6,7 +6,8 @@
 #   metaswarm-agents.sh clean                remove generated files (header-bearing only)
 #   metaswarm-agents.sh resolve <role> [claude|codex|gemini]   print the configured model
 #   metaswarm-agents.sh codex-models         print the strong/everyday Codex models from Codex's model list
-#   metaswarm-agents.sh refresh-codex        set the tiered roles' codex: values from that list
+#   metaswarm-agents.sh refresh-codex [--if-template]   set the tiered roles' codex: values from that list
+#                                            (--if-template: only when models.yaml is the unmodified plugin template)
 #   metaswarm-agents.sh stale-codex          list codex: pins that are retired, legacy or unknown (exit 1)
 #
 # Can be sourced: resolve_role_model <role> <host> prints the configured model.
@@ -24,12 +25,25 @@ HEADER_RE='^<!-- generated-by: metaswarm '
 
 # --- Locate plugin root, project root, version ---
 
+# resolve_link <path>: follow a symlink chain (relative or absolute) to the real file.
+# Portable: no readlink -f. Stops after 40 hops and returns what it has.
+resolve_link() {
+  local p="$1" t n=0
+  while [ -L "$p" ] && [ "$n" -lt 40 ]; do
+    t="$(readlink "$p")"
+    case "$t" in /*) p="$t" ;; *) p="$(dirname "$p")/$t" ;; esac
+    n=$((n + 1))
+  done
+  printf '%s\n' "$p"
+}
+
 find_plugin_root() {
-  local d c
+  local d c self
   for d in "${PLUGIN_ROOT:-}" "${CLAUDE_PLUGIN_ROOT:-}" "${extensionPath:-}"; do
     if [ -n "$d" ]; then echo "$d"; return 0; fi
   done
-  d="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  self="$(resolve_link "${BASH_SOURCE[0]}")"
+  d="$(cd -P "$(dirname "$self")" && pwd -P)"
   while [ "$d" != "/" ]; do
     if [ -f "$d/agents/coder.md" ]; then echo "$d"; return 0; fi
     d="$(dirname "$d")"
@@ -322,8 +336,27 @@ cmd_codex_models() {
 }
 
 cmd_refresh_codex() {
-  local sv="" ev="" sline eline tmp chg
-  if [ ! -f "$MS_CONFIG" ]; then echo "no models.yaml — nothing to refresh"; return 0; fi
+  local flag="${1:-}" sv="" ev="" sline eline tmp="" chg="" real dir tpl
+  case "$flag" in ""|--if-template) ;; *) echo "usage: metaswarm-agents.sh refresh-codex [--if-template]" >&2; return 64 ;; esac
+  if [ ! -f "$MS_CONFIG" ]; then
+    # A dangling link, a symlink loop or a directory is not a file we can refresh; a truly absent path is a no-op.
+    if [ -e "$MS_CONFIG" ] || [ -L "$MS_CONFIG" ]; then
+      echo ".metaswarm/models.yaml is a broken symlink or not a regular file; not refreshing" >&2
+      return 1
+    fi
+    echo "no models.yaml — nothing to refresh"; return 0
+  fi
+  # A symlinked models.yaml is rewritten in place at its real location; the link stays a link.
+  real="$(resolve_link "$MS_CONFIG")"
+  dir="$(dirname "$real")"
+  if [ "$flag" = "--if-template" ]; then
+    tpl="$MS_PLUGIN/templates/models.yaml"
+    if [ ! -f "$tpl" ]; then echo "cannot find the metaswarm template at $tpl; not refreshing" >&2; return 1; fi
+    if ! cmp -s "$real" "$tpl"; then
+      echo "models.yaml is not the unmodified template; not refreshing (run /update to review Codex pins)"
+      return 0
+    fi
+  fi
   parse_models
   if codex_select; then
     sv="$(printf '%s\n' "$CM_OUT" | sed -n 's/^strong //p' | head -1)"
@@ -336,13 +369,18 @@ cmd_refresh_codex() {
     sline="strong: $sv (metaswarm template: $CM_REASON)"
     eline="everyday: $ev (metaswarm template: $CM_REASON)"
   fi
-  echo "$sline"
-  echo "$eline"
-  tmp="$(mktemp "$MS_CONFIG.XXXXXX")"
-  chg="$(mktemp)"
+  # Every write step is checked; on any failure models.yaml is left as it was.
+  refresh_fail() {
+    rm -f "$tmp" "$chg"
+    echo "could not write $real: $1" >&2
+    return 1
+  }
+  tmp="$(mktemp "$real.XXXXXX" 2>/dev/null)" || { tmp=""; refresh_fail "cannot create a temporary file in $dir"; return 1; }
+  chg="$(mktemp 2>/dev/null)" || { chg=""; refresh_fail "cannot create a temporary file"; return 1; }
   # cp -p gives the temp file the original mode; the awk redirect below keeps it.
-  cp -p "$MS_CONFIG" "$tmp"
+  cp -p "$real" "$tmp" 2>/dev/null || { refresh_fail "cannot copy the file mode"; return 1; }
   # Rewrite only the value token of codex: lines under tiered roles; everything else passes through.
+  # A trailing CR (CRLF files) is set aside while the line is rewritten and put back.
   awk -v SR="$CODEX_STRONG_ROLES" -v ER="$CODEX_EVERYDAY_ROLES" -v SV="$sv" -v EV="$ev" -v CHG="$chg" '
     function inlist(l, r) { return index(" " l " ", " " r " ") > 0 }
     /^[^ #]/ { in_roles = ($0 ~ /^roles:/); role = "" }
@@ -351,7 +389,9 @@ cmd_refresh_codex() {
       nv = ""
       if (inlist(SR, role)) nv = SV; else if (inlist(ER, role)) nv = EV
       if (nv != "") {
-        rest = substr($0, 11)
+        line = $0; cr = ""
+        if (line ~ /\r$/) { cr = "\r"; sub(/\r$/, "", line) }
+        rest = substr(line, 11)
         match(rest, /^ */); sp = substr(rest, 1, RLENGTH); rest = substr(rest, RLENGTH + 1)
         c = substr(rest, 1, 1)
         if (c == "\"" || c == "\047") {
@@ -362,18 +402,24 @@ cmd_refresh_codex() {
         }
         if (tok != "" && old != nv) {
           print "roles." role ".codex: " old " -> " nv > CHG
-          print "    codex:" sp tok tail
+          printf "    codex:%s%s%s%s\n", sp, tok, tail, cr
           next
         }
       }
     }
     { print }
-  ' "$MS_CONFIG" > "$tmp"
+  ' "$real" 2>/dev/null > "$tmp" || {
+    # A read-only models.yaml makes the temp copy read-only too (cp -p), so the redirect above fails.
+    if [ -w "$real" ]; then refresh_fail "rewrite failed"; else refresh_fail "file is read-only"; fi
+    return 1
+  }
   if [ -s "$chg" ]; then
-    mv "$tmp" "$MS_CONFIG"
+    mv "$tmp" "$real" 2>/dev/null || { refresh_fail "cannot replace the file"; return 1; }
+    echo "$sline"; echo "$eline"
     cat "$chg"
   else
     rm -f "$tmp"
+    echo "$sline"; echo "$eline"
     echo "Codex models already current"
   fi
   rm -f "$chg"
@@ -427,9 +473,9 @@ main() {
       is_role "${2:-}" || { echo "unknown role: ${2:-}" >&2; exit 2; }
       resolve_role_model "$2" "${3:-claude}" ;;
     codex-models) cmd_codex_models ;;
-    refresh-codex) cmd_refresh_codex ;;
+    refresh-codex) cmd_refresh_codex "${2:-}"; exit $? ;;
     stale-codex) cmd_stale_codex ;;
-    *) echo "usage: metaswarm-agents.sh generate [--force] | check | clean | resolve <role> [claude|codex|gemini] | codex-models | refresh-codex | stale-codex" >&2; exit 64 ;;
+    *) echo "usage: metaswarm-agents.sh generate [--force] | check | clean | resolve <role> [claude|codex|gemini] | codex-models | refresh-codex [--if-template] | stale-codex" >&2; exit 64 ;;
   esac
 }
 

@@ -64,7 +64,7 @@ echo "== constants"
 ); check "role tiers and template names are defined" "$?"
 new_proj none none
 run_ma bogus
-{ [ "$RC" = 64 ] && contains "$ERR" "codex-models | refresh-codex | stale-codex"; }; check "usage names the new subcommands (exit 64)" "$?"
+{ [ "$RC" = 64 ] && contains "$ERR" "codex-models | refresh-codex [--if-template] | stale-codex"; }; check "usage names the new subcommands (exit 64)" "$?"
 
 echo "== codex-models"
 new_proj none codex-models-cache.json
@@ -203,6 +203,140 @@ printf '\tbad: tab\n' >> "$P/.metaswarm/models.yaml"
 cp "$P/.metaswarm/models.yaml" "$TMP_BASE/bad.yaml"
 run_ma refresh-codex
 { [ "$RC" = 2 ] && cmp -s "$TMP_BASE/bad.yaml" "$P/.metaswarm/models.yaml"; }; check "syntax error: exit 2, file untouched" "$?"
+
+echo "== refresh-codex write safety (#136 follow-ups)"
+# read-only directory: no false success
+if [ "$(id -u)" = 0 ]; then
+  echo "  SKIP: read-only directory test (running as root)"
+else
+  new_proj codex-models-oldtemplate.yaml codex-models-cache.json
+  chmod 555 "$P/.metaswarm"
+  run_ma refresh-codex
+  chmod 755 "$P/.metaswarm"
+  { [ "$RC" = 1 ] && contains "$ERR" "could not write" && ! contains "$OUT" "already current" && ! contains "$OUT" "->" \
+    && cmp -s "$P/.metaswarm/models.yaml" "$FIX/codex-models-oldtemplate.yaml" \
+    && [ "$(ls -A "$P/.metaswarm" | wc -l | tr -d ' ')" = 1 ]; }; check "read-only .metaswarm: exit 1, 'could not write', no success text, file unchanged, no temp files" "$?"
+fi
+
+# read-only models.yaml in a writable directory: the rewrite must fail, not report success
+if [ "$(id -u)" = 0 ]; then
+  echo "  SKIP: read-only file test (running as root)"
+else
+  new_proj codex-models-oldtemplate.yaml codex-models-cache.json
+  chmod 444 "$P/.metaswarm/models.yaml"
+  run_ma refresh-codex
+  chmod 644 "$P/.metaswarm/models.yaml"
+  { [ "$RC" = 1 ] && contains "$ERR" "could not write" && contains "$ERR" "file is read-only" && ! contains "$ERR" "Permission denied" \
+    && ! contains "$OUT" "already current" && ! contains "$OUT" "->" \
+    && cmp -s "$P/.metaswarm/models.yaml" "$FIX/codex-models-oldtemplate.yaml" \
+    && [ "$(ls -A "$P/.metaswarm" | wc -l | tr -d ' ')" = 1 ]; }; check "read-only models.yaml in writable .metaswarm: exit 1, 'could not write ... file is read-only', no success text, no bash redirect error, file unchanged, no temp files" "$?"
+fi
+
+# CRLF
+crlf() { awk '{ printf "%s\r\n", $0 }' "$1" > "$2"; }
+new_proj none codex-models-cache.json
+crlf "$FIX/codex-models-oldtemplate.yaml" "$P/.metaswarm/models.yaml"
+LINES="$(wc -l < "$P/.metaswarm/models.yaml" | tr -d ' ')"
+run_ma refresh-codex
+CR_LINES="$(grep -c "$(printf '\r')\$" "$P/.metaswarm/models.yaml")"
+{ [ "$RC" = 0 ] && [ "$CR_LINES" = "$LINES" ] && [ "$(wc -l < "$P/.metaswarm/models.yaml" | tr -d ' ')" = "$LINES" ]; }; check "CRLF: every line still ends in CR after refresh" "$?"
+{ [ "$(resolved coder)" = "new-sol" ] && [ "$(resolved debugger)" = "new-astra" ]; }; check "CRLF: refreshed pins resolve to the new slugs" "$?"
+cp "$P/.metaswarm/models.yaml" "$TMP_BASE/crlf-after.yaml"
+run_ma refresh-codex
+{ [ "$RC" = 0 ] && contains "$OUT" "Codex models already current" && ! contains "$OUT" "->" && cmp -s "$TMP_BASE/crlf-after.yaml" "$P/.metaswarm/models.yaml"; }; check "CRLF: second run reports already current, file byte-identical" "$?"
+
+# symlinks
+new_proj none codex-models-cache.json
+mkdir -p "$P/real"
+cp "$FIX/codex-models-oldtemplate.yaml" "$P/real/models.yaml"
+ln -s ../real/models.yaml "$P/.metaswarm/models.yaml"
+run_ma refresh-codex
+{ [ "$RC" = 0 ] && [ -L "$P/.metaswarm/models.yaml" ] && [ "$(readlink "$P/.metaswarm/models.yaml")" = "../real/models.yaml" ] \
+  && [ ! -L "$P/real/models.yaml" ] && grep -q 'codex: new-astra' "$P/real/models.yaml" && [ "$(resolved coder)" = "new-sol" ] \
+  && [ "$(ls -A "$P/real" | wc -l | tr -d ' ')" = 1 ] && [ "$(ls -A "$P/.metaswarm" | wc -l | tr -d ' ')" = 1 ]; }; check "symlink: stays a symlink, real file rewritten, no temp files" "$?"
+new_proj none codex-models-cache.json
+mkdir -p "$P/real" "$P/mid"
+cp "$FIX/codex-models-oldtemplate.yaml" "$P/real/models.yaml"
+ln -s "$P/real/models.yaml" "$P/mid/link2.yaml"
+ln -s ../mid/link2.yaml "$P/.metaswarm/models.yaml"
+run_ma refresh-codex
+{ [ "$RC" = 0 ] && [ -L "$P/.metaswarm/models.yaml" ] && [ "$(readlink "$P/.metaswarm/models.yaml")" = "../mid/link2.yaml" ] \
+  && [ -L "$P/mid/link2.yaml" ] && [ "$(readlink "$P/mid/link2.yaml")" = "$P/real/models.yaml" ] \
+  && grep -q 'codex: new-astra' "$P/real/models.yaml"; }; check "symlink chain (relative then absolute): both links intact, real file rewritten" "$?"
+
+# symlink with a read-only link directory: the temp file must go beside the real file, not the link
+new_proj none codex-models-cache.json
+mkdir -p "$P/real"
+cp "$FIX/codex-models-oldtemplate.yaml" "$P/real/models.yaml"
+ln -s ../real/models.yaml "$P/.metaswarm/models.yaml"
+chmod 555 "$P/.metaswarm"
+run_ma refresh-codex
+chmod 755 "$P/.metaswarm"
+{ [ "$RC" = 0 ] && [ -L "$P/.metaswarm/models.yaml" ] && grep -q 'codex: new-astra' "$P/real/models.yaml" \
+  && [ "$(ls -A "$P/real" | wc -l | tr -d ' ')" = 1 ] && [ "$(ls -A "$P/.metaswarm" | wc -l | tr -d ' ')" = 1 ]; }; check "symlink into writable dir, read-only link dir: refreshed through the link, no temp file beside the link" "$?"
+
+# --if-template
+new_proj none codex-models-cache.json
+cp "$REPO_ROOT/templates/models.yaml" "$P/.metaswarm/models.yaml"
+run_ma refresh-codex --if-template
+{ [ "$RC" = 0 ] && [ "$(resolved coder)" = "new-sol" ] && [ "$(resolved debugger)" = "new-astra" ]; }; check "--if-template: pristine template is refreshed" "$?"
+new_proj none codex-models-cache.json
+printf 'roles:\n  coder:\n    codex: my-deliberate-pin\n' > "$P/.metaswarm/models.yaml"
+cp "$P/.metaswarm/models.yaml" "$TMP_BASE/custom.yaml"
+run_ma refresh-codex --if-template
+{ [ "$RC" = 0 ] && cmp -s "$P/.metaswarm/models.yaml" "$TMP_BASE/custom.yaml" \
+  && [ "$OUT" = "models.yaml is not the unmodified template; not refreshing (run /update to review Codex pins)" ]; }; check "--if-template: customised file gets the notice, exit 0, byte-identical" "$?"
+new_proj none codex-models-cache.json
+mkdir -p "$P/real"
+cp "$REPO_ROOT/templates/models.yaml" "$P/real/models.yaml"
+ln -s ../real/models.yaml "$P/.metaswarm/models.yaml"
+run_ma refresh-codex --if-template
+{ [ "$RC" = 0 ] && [ -L "$P/.metaswarm/models.yaml" ] && [ "$(resolved coder)" = "new-sol" ]; }; check "--if-template: a symlinked pristine template is compared and refreshed through the link" "$?"
+new_proj none codex-models-cache.json
+NOTPL="$TMP_BASE/notpl"
+mkdir -p "$NOTPL/bin" "$NOTPL/.claude-plugin"
+cp "$MA" "$NOTPL/bin/metaswarm-agents.sh"
+cp "$REPO_ROOT/.claude-plugin/plugin.json" "$NOTPL/.claude-plugin/plugin.json"
+cp "$REPO_ROOT/templates/models.yaml" "$P/.metaswarm/models.yaml"
+cp "$P/.metaswarm/models.yaml" "$TMP_BASE/pristine.yaml"
+RC=0
+(cd "$P" && CLAUDE_PLUGIN_ROOT="$NOTPL" CODEX_HOME="$CH" bash "$MA" refresh-codex --if-template >"$TMP_BASE/out" 2>"$TMP_BASE/err") || RC=$?
+OUT="$(cat "$TMP_BASE/out")"; ERR="$(cat "$TMP_BASE/err")"
+{ [ "$RC" = 1 ] && contains "$ERR" "cannot find the metaswarm template at $NOTPL/templates/models.yaml; not refreshing" \
+  && cmp -s "$P/.metaswarm/models.yaml" "$TMP_BASE/pristine.yaml"; }; check "--if-template: missing plugin template exits 1 with a message, file unchanged" "$?"
+new_proj none codex-models-cache.json
+ln -s "$MA" "$TMP_BASE/ma-link.sh"
+cp "$REPO_ROOT/templates/models.yaml" "$P/.metaswarm/models.yaml"
+RC=0
+(cd "$P" && env -u CLAUDE_PLUGIN_ROOT -u PLUGIN_ROOT -u extensionPath CODEX_HOME="$CH" bash "$TMP_BASE/ma-link.sh" refresh-codex --if-template >"$TMP_BASE/out" 2>"$TMP_BASE/err") || RC=$?
+OUT="$(cat "$TMP_BASE/out")"; ERR="$(cat "$TMP_BASE/err")"
+{ [ "$RC" = 0 ] && [ "$(resolved coder)" = "new-sol" ]; }; check "--if-template: script reached through a symlink still finds the repo template" "$?"
+run_ma refresh-codex --bogus
+[ "$RC" = 64 ]; check "refresh-codex rejects an unknown flag (exit 64)" "$?"
+
+echo "== refresh-codex on broken or non-regular models.yaml"
+ODD_MSG=".metaswarm/models.yaml is a broken symlink or not a regular file; not refreshing"
+new_proj none codex-models-cache.json
+ln -s ../nothere.yaml "$P/.metaswarm/models.yaml"
+run_ma refresh-codex
+{ [ "$RC" = 1 ] && [ "$ERR" = "$ODD_MSG" ] && [ -z "$OUT" ] && [ -L "$P/.metaswarm/models.yaml" ] \
+  && [ "$(ls -A "$P/.metaswarm" | wc -l | tr -d ' ')" = 1 ]; }; check "refresh-codex: dangling symlink -> stderr notice, exit 1, nothing written" "$?"
+new_proj none codex-models-cache.json
+ln -s models.yaml.b "$P/.metaswarm/models.yaml"
+ln -s models.yaml "$P/.metaswarm/models.yaml.b"
+run_ma refresh-codex
+{ [ "$RC" = 1 ] && [ "$ERR" = "$ODD_MSG" ] && [ -z "$OUT" ] && [ -L "$P/.metaswarm/models.yaml" ] && [ -L "$P/.metaswarm/models.yaml.b" ]; }; check "refresh-codex: symlink loop -> stderr notice, exit 1, links untouched" "$?"
+new_proj none codex-models-cache.json
+mkdir "$P/.metaswarm/models.yaml"
+run_ma refresh-codex
+{ [ "$RC" = 1 ] && [ "$ERR" = "$ODD_MSG" ] && [ -z "$OUT" ] && [ -d "$P/.metaswarm/models.yaml" ]; }; check "refresh-codex: directory at models.yaml -> stderr notice, exit 1" "$?"
+new_proj none codex-models-cache.json
+run_ma refresh-codex
+{ [ "$RC" = 0 ] && [ "$OUT" = "no models.yaml — nothing to refresh" ] && [ -z "$ERR" ]; }; check "refresh-codex: truly absent models.yaml keeps the old message, exit 0" "$?"
+new_proj none codex-models-cache.json
+ln -s ../nothere.yaml "$P/.metaswarm/models.yaml"
+run_ma stale-codex
+{ [ "$RC" = 0 ] && [ "$OUT" = "no models.yaml" ] && [ -z "$ERR" ]; }; check "stale-codex on a dangling symlink: unchanged ('no models.yaml', exit 0)" "$?"
 
 echo "== stale-codex"
 new_proj codex-models-oldtemplate.yaml none
