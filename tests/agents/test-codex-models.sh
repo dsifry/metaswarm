@@ -244,6 +244,32 @@ new_proj none codex-models-cache.json
 run_ma stale-codex
 { [ "$RC" = 0 ] && [ "$OUT" = "no models.yaml" ]; }; check "no models.yaml: 'no models.yaml', exit 0" "$?"
 
+echo "== template, estimate-cost and repo-wide guard"
+new_proj none none
+cp "$REPO_ROOT/templates/models.yaml" "$P/.metaswarm/models.yaml"
+(
+  # shellcheck disable=SC1090
+  . "$MA"
+  run_ma resolve supercoder codex; a="$OUT"
+  run_ma resolve coder codex; b="$OUT"
+  [ "$a" = "$CODEX_TEMPLATE_STRONG" ] && [ "$b" = "$CODEX_TEMPLATE_EVERYDAY" ]
+); check "template constants equal the live templates/models.yaml pins" "$?"
+
+EC="$REPO_ROOT/bin/estimate-cost.sh"
+RC=0; OUT="$(bash "$EC" --model some-unknown --input-tokens 10 --output-tokens 10 2>"$TMP_BASE/err")" || RC=$?
+if command -v jq >/dev/null 2>&1; then
+  { [ "$RC" = 0 ] && [ "$(printf '%s' "$OUT" | jq -r '.estimated_usd')" = null ] && [ "$(printf '%s' "$OUT" | jq -r '.note')" = "no pricing for some-unknown" ]; }; check "estimate-cost unknown model: exit 0, null estimate, note" "$?"
+else
+  { [ "$RC" = 0 ] && contains "$OUT" '"estimated_usd": null' && contains "$OUT" 'no pricing for some-unknown'; }; check "estimate-cost unknown model: exit 0, null estimate, note" "$?"
+fi
+RC=0; OUT="$(bash "$EC" --model gemini-pro --input-tokens 1000000 --output-tokens 1000000 2>/dev/null)" || RC=$?
+{ [ "$RC" = 0 ] && contains "$OUT" '"estimated_usd": 6.25'; }; check "estimate-cost gemini-pro still priced" "$?"
+
+LEFT="$(cd "$REPO_ROOT" && git grep --untracked -l 'gpt-5\.3-codex' -- . \
+  ':!CHANGELOG.md' ':!docs/plans/' ':!.beads/' ':!bin/metaswarm-agents.sh' ':!skills/setup/bin/metaswarm-agents.sh' \
+  ':!tests/agents/test-codex-models.sh' ':!tests/agents/fixtures/codex-models-oldtemplate.yaml' ':!tests/agents/fixtures/codex-models-handedited.yaml' || true)"
+[ -z "$LEFT" ]; check "no stray gpt-5.3-codex outside the allowed files${LEFT:+: $LEFT}" "$?"
+
 echo ""
 echo "Passed: $PASS  Failed: $FAIL"
 DONE=1

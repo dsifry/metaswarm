@@ -39,17 +39,22 @@ input_cost_rate=""
 output_cost_rate=""
 
 case "$model" in
-    "gpt-5.3-codex")
-        input_cost_rate="1.50"
-        output_cost_rate="6.00"
-        ;;
     "gemini-pro")
         input_cost_rate="1.25"
         output_cost_rate="5.00"
         ;;
     *)
-        echo "Error: Unknown model '$model'." >&2
-        exit 1
+        # No pricing known: report a null estimate instead of failing.
+        cat <<EOF
+{
+  "model": "$model",
+  "input_tokens": $input_tokens,
+  "output_tokens": $output_tokens,
+  "estimated_usd": null,
+  "note": "no pricing for $model"
+}
+EOF
+        exit 0
         ;;
 esac
 

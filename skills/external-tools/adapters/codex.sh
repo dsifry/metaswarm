@@ -23,7 +23,27 @@ source "$(cd "$(dirname "$0")" && pwd)/_common.sh"
 # ---------------------------------------------------------------------------
 TOOL_NAME="codex"
 TOOL_CMD="codex"
-DEFAULT_MODEL="gpt-5.3-codex"
+
+# codex_config_model: the top-level `model` from ${CODEX_HOME:-$HOME/.codex}/config.toml
+# (only keys before the first [table]; double- or single-quoted), else "codex-default".
+# Always returns 0 (safe under set -euo pipefail). Ignores a top-level `profile =` selection.
+codex_config_model() {
+  local cfg="${CODEX_HOME:-$HOME/.codex}/config.toml" m=""
+  if [[ -r "$cfg" ]]; then
+    m="$(awk '
+      /^[[:space:]]*\[/ { exit }
+      /^model[[:space:]]*=/ {
+        v=$0; sub(/^model[[:space:]]*=[[:space:]]*/, "", v)
+        if (substr(v,1,1)=="\"") { v=substr(v,2); i=index(v,"\""); if (i) v=substr(v,1,i-1) }
+        else if (substr(v,1,1)=="\047") { v=substr(v,2); i=index(v,"\047"); if (i) v=substr(v,1,i-1) }
+        else { sub(/[[:space:]]*#.*$/, "", v); sub(/[[:space:]]+$/, "", v) }
+        print v; exit
+      }' "$cfg" 2>/dev/null)" || m=""
+  fi
+  printf '%s\n' "${m:-codex-default}"
+  return 0
+}
+DEFAULT_MODEL="$(codex_config_model)"
 
 # ===========================================================================
 # health — Preflight check
