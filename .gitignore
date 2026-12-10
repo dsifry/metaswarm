@@ -27,3 +27,6 @@ Thumbs.db
 
 # Session handoff docs (transient, per-session)
 docs/handoffs/
+
+# Local review-tool cache
+.goodtogo/
