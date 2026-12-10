@@ -140,6 +140,7 @@ The primary check. For each DoD item:
 | Check | Classification | Criteria |
 | --- | --- | --- |
 | Sibling paths | BLOCKING if a sibling path is unhandled | For every fix or new behaviour, check the paths that handle the same data or event: replay or recovery after restart, resume, retry, rollback, restore. Why: an attachment fix covered live messages but not the restart replay |
+| Doc shell snippets | BLOCKING if a snippet fails or does the wrong thing when run as written | When the change adds or edits shell snippets in a skill, command or guide, each fenced block must run on its own in a fresh shell: it defines every variable it uses (e.g. `MA=...`). Alternative branches go in separate blocks, each introduced by its condition, never two commands in one block with a comment to choose; a command that changes files must refuse when run on the wrong branch. Run each block in a scratch project. Why: a `/setup` step used `"$MA"` from an earlier block, and another block ran both the refresh and the check, overwriting a user's pins |
 | Production wiring | BLOCKING if tests diverge from production | Tests exercise the production constants and wiring, not a hand-built config that differs from production. Why: a test set a concurrency limit of 1 while production used 2. A test of a supported non-default setting is fine when the production value is also tested |
 
 As with every blocker, `protects` must name the credible user scenario or requirement.

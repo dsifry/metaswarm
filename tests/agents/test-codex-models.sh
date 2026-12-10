@@ -519,6 +519,20 @@ LEFT="$(cd "$REPO_ROOT" && git grep --untracked -l 'gpt-5\.3-codex' -- . \
 [ -z "$LEFT" ]; check "no stray gpt-5.3-codex outside the allowed files${LEFT:+: $LEFT}" "$?"
 
 echo ""
+echo "== instruction changes from the #136 self-reflection"
+# The two blocker classes of #136 are written where reviewers, coders and brainstorming read them.
+RUB="$REPO_ROOT/rubrics/adversarial-review-rubric.md"
+grep -q '^| Doc shell snippets | BLOCKING' "$RUB" && grep -q 'fresh shell' "$RUB" && grep -q 'separate blocks' "$RUB" \
+  && pass "rubric: required check for self-contained doc shell snippets" || fail "rubric: required check for self-contained doc shell snippets"
+TP="$REPO_ROOT/guides/testing-patterns.md"
+grep -q '^### Mutation-Check Failure Paths' "$TP" && grep -q 'scratch copy' "$TP" \
+  && pass "testing guide: mutation-check failure paths" || fail "testing guide: mutation-check failure paths"
+BXF="$REPO_ROOT/skills/brainstorming-extension/SKILL.md"
+grep -q '^5\. \*\*An option pick plus a qualifier that changes it\.\*\*' "$BXF" && grep -q 'the 5 built-in patterns' "$BXF" \
+  && pass "brainstorming: 5th built-in misreading pattern" || fail "brainstorming: 5th built-in misreading pattern"
+grep -q 'the 5 built-in patterns' "$REPO_ROOT/guides/workflow-enforcement.md" \
+  && pass "workflow-enforcement: built-in pattern count updated" || fail "workflow-enforcement: built-in pattern count updated"
+
 echo "Passed: $PASS  Failed: $FAIL"
 DONE=1
 [ "$FAIL" -eq 0 ]

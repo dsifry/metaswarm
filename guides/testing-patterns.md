@@ -19,6 +19,7 @@ This is the canonical guide for how and why we write tests in projects using the
   - [Service Testing Pattern](#service-testing-pattern)
   - [Route/Handler Testing Pattern](#routehandler-testing-pattern)
   - [Testing Error Paths](#testing-error-paths)
+  - [Mutation-Check Failure Paths](#mutation-check-failure-paths)
   - [Testing Time-Dependent Code](#testing-time-dependent-code)
   - [Testing Compound Boolean Logic (MC/DC)](#testing-compound-boolean-logic-mcdc)
   - [Using and Creating Mock Factories](#using-and-creating-mock-factories)
@@ -283,6 +284,12 @@ it("returns failed entry when single payment charge fails", async () => {
   ]);
 });
 ```
+
+### Mutation-Check Failure Paths
+
+For code that writes user files or config, a failure test that stops at an early step (a `mktemp` in a read-only directory) never reaches the later checks (the rewrite's exit status, the final `mv`). Deleting those checks then leaves every test green, and the code can report success it did not achieve.
+
+For each failure check, remove it in a scratch copy of the repo (never in the repo itself), run the tests, and confirm one fails. Where none does, add a test that fails at that step, for example a read-only file in a writable directory. Why: 90 of 90 tests passed with a rewrite status check deleted, which brought back a false "already current" message.
 
 ### Testing Time-Dependent Code
 
