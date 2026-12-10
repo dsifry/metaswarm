@@ -347,6 +347,7 @@ cmd_refresh_codex() {
     fi
     echo "no models.yaml — nothing to refresh"; return 0
   fi
+  if [ ! -r "$MS_CONFIG" ]; then echo "cannot read .metaswarm/models.yaml (permission denied)" >&2; return 2; fi
   # A symlinked models.yaml is rewritten in place at its real location; the link stays a link.
   real_path="$(resolve_link "$MS_CONFIG")"
   real_dir="$(dirname "$real_path")"

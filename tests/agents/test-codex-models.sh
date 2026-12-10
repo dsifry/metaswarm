@@ -411,6 +411,32 @@ fi
 chmod 644 "$P/.metaswarm/models.yaml"
 
 new_proj none codex-models-cache.json
+write_models coder=new-sol
+REFRESH_BEFORE="$(cat "$P/.metaswarm/models.yaml")"
+chmod 000 "$P/.metaswarm/models.yaml"
+if [ "$(id -u)" = 0 ]; then
+  echo "  SKIP: refresh-codex unreadable models.yaml (running as root)"
+else
+  run_ma refresh-codex
+  chmod 644 "$P/.metaswarm/models.yaml"
+  { [ "$RC" = 2 ] && contains "$ERR" "cannot read .metaswarm/models.yaml" && [ "$(cat "$P/.metaswarm/models.yaml")" = "$REFRESH_BEFORE" ]; }; check "refresh-codex: unreadable models.yaml -> stderr message, exit 2" "$?"
+fi
+chmod 644 "$P/.metaswarm/models.yaml"
+
+new_proj none codex-models-cache.json
+write_models coder=new-sol
+REFRESH_BEFORE="$(cat "$P/.metaswarm/models.yaml")"
+chmod 000 "$P/.metaswarm/models.yaml"
+if [ "$(id -u)" = 0 ]; then
+  echo "  SKIP: refresh-codex --if-template unreadable models.yaml (running as root)"
+else
+  run_ma refresh-codex --if-template
+  chmod 644 "$P/.metaswarm/models.yaml"
+  { [ "$RC" = 2 ] && contains "$ERR" "cannot read .metaswarm/models.yaml" && [ "$(cat "$P/.metaswarm/models.yaml")" = "$REFRESH_BEFORE" ]; }; check "refresh-codex --if-template: unreadable models.yaml -> exit 2" "$?"
+fi
+chmod 644 "$P/.metaswarm/models.yaml"
+
+new_proj none codex-models-cache.json
 run_ma stale-codex
 { [ "$RC" = 0 ] && [ "$OUT" = "no models.yaml" ]; }; check "no models.yaml: 'no models.yaml', exit 0" "$?"
 
