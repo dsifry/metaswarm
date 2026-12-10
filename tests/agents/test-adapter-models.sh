@@ -43,8 +43,19 @@ run_adapter() {
 model_of() { printf '%s' "$OUT" | grep -o '"model": *"[^"]*"' | head -1 | sed 's/.*: *"\(.*\)"/\1/'; }
 keys_of() { printf '%s' "$OUT" | grep -o '"[a-z_]*" *:' | tr -d ' ":' | sort | tr '\n' ' '; }
 
+# CODEX_HOME points at a temp dir so the real ~/.codex is never read.
+CXH="$TMP_BASE/codexhome"; mkdir -p "$CXH"
+export CODEX_HOME="$CXH"
+cat > "$CXH/config.toml" <<'T'
+model_provider = "x"
+model = "codex-config-test"
+
+[profiles.fast]
+model = "profile-model"
+T
+
 for tool in codex gemini; do
-  case "$tool" in codex) DEF="gpt-5.3-codex"; ROLEM="codex-coder-test"; LEG="codex-legacy-test" ;;
+  case "$tool" in codex) DEF="codex-config-test"; ROLEM="codex-coder-test"; LEG="codex-legacy-test" ;;
                   gemini) DEF="pro"; ROLEM="gemini-coder-test"; LEG="gemini-legacy-test" ;; esac
   echo "== $tool"
 
@@ -54,7 +65,7 @@ for tool in codex gemini; do
   [ "$(model_of)" = "$ROLEM" ]; check "$tool: health --role coder reports models.yaml model" "$?"
 
   run_adapter "$tool" health --role planner
-  [ "$(model_of)" = "$DEF" ]; check "$tool: role without $tool key reports built-in default" "$?"
+  [ "$(model_of)" = "$DEF" ]; check "$tool: role without $tool key reports the adapter default" "$?"
 
   run_adapter "$tool" health
   [ "$(model_of)" = "$DEF" ]; check "$tool: health without --role reports built-in default" "$?"
@@ -83,7 +94,7 @@ done
 echo "Test: the resolved model is passed to the real CLI invocation (fake codex/gemini log argv)"
 FAKE="$TMP_BASE/fakebin"; mkdir -p "$FAKE"
 for t in codex gemini; do
-  printf '#!/usr/bin/env bash\necho "$*" >> "%s/%s.argv"\nif [ "${1:-}" = "--version" ]; then echo "%s 9.9.9"; exit 0; fi\necho "{}"\n' "$TMP_BASE" "$t" "$t" > "$FAKE/$t"; chmod +x "$FAKE/$t"
+  printf '#!/usr/bin/env bash\necho "$*" >> "%s/%s.argv"\necho "CODEX_HOME=${CODEX_HOME-unset}" >> "%s/%s.env"\nif [ "${1:-}" = "--version" ]; then echo "%s 9.9.9"; exit 0; fi\necho "{}"\n' "$TMP_BASE" "$t" "$TMP_BASE" "$t" "$t" > "$FAKE/$t"; chmod +x "$FAKE/$t"
 done
 new_proj adapter-models.yaml none
 printf 'do it\n' > "$P/prompt.md"
@@ -104,6 +115,69 @@ printf 'do it\n' > "$P/prompt.md"
 rm -f "$TMP_BASE/codex.argv"
 (cd "$P" && PATH="$FAKE:$PATH" OPENAI_API_KEY=x bash "$ADAPTERS/codex.sh" implement --worktree "$P" --prompt-file "$P/prompt.md" >/dev/null 2>&1) || true
 grep -E '^exec ' "$TMP_BASE/codex.argv" | grep -q -E -- '(^| )-m ' && fail "codex passed -m with nothing configured: $(grep -E '^exec ' "$TMP_BASE/codex.argv")" || pass "codex omits -m when no model is configured"
+
+echo "Test: codex default comes from config.toml's top-level model (CODEX_HOME)"
+cfg_case() { # name, expected, body
+  local d="$TMP_BASE/cfg-$1"; mkdir -p "$d"
+  if [ -n "${3-}" ]; then printf '%s\n' "$3" > "$d/config.toml"; fi
+  new_proj none none
+  CODEX_HOME="$d" run_adapter codex health
+  [ "$RC" -eq 0 ] && [ "$(model_of)" = "$2" ]; check "config.toml $1 -> $2" "$?"
+}
+cfg_case none codex-default ""
+rm -f "$TMP_BASE/cfg-none/config.toml"; cfg_case none codex-default
+cfg_case single "sq-model" "model = 'sq-model'"
+cfg_case comment "tc-model" 'model   =   "tc-model"   # note'
+cfg_case nospace "ns" 'model="ns"'
+cfg_case indented "ind" '  model = "ind"'
+cfg_case effort "x" 'model_reasoning_effort = "high"
+model_provider = "p"
+model = "x"'
+cfg_case tableonly codex-default '[profiles.fast]
+model = "profile-model"'
+if [ "$(id -u)" != 0 ]; then
+  d="$TMP_BASE/cfg-unreadable"; mkdir -p "$d"; printf 'model = "hidden"\n' > "$d/config.toml"; chmod 000 "$d/config.toml"
+  new_proj none none
+  CODEX_HOME="$d" run_adapter codex health
+  [ "$RC" -eq 0 ] && [ "$(model_of)" = "codex-default" ]; check "unreadable config.toml -> codex-default, exit 0" "$?"
+  chmod 600 "$d/config.toml"
+fi
+
+echo "Test: implement and review with no role pass no -m and report the config model"
+new_proj none none
+printf 'do it\n' > "$P/prompt.md"
+for c in implement review; do
+  rm -f "$TMP_BASE/codex.argv"
+  RC=0
+  if [ "$c" = implement ]; then
+    OUT="$(cd "$P" && PATH="$FAKE:$PATH" OPENAI_API_KEY=x bash "$ADAPTERS/codex.sh" implement --worktree "$P" --prompt-file "$P/prompt.md" 2>/dev/null)" || RC=$?
+  else
+    OUT="$(cd "$P" && PATH="$FAKE:$PATH" OPENAI_API_KEY=x bash "$ADAPTERS/codex.sh" review --worktree "$P" --rubric-file "$P/prompt.md" --spec-file "$P/prompt.md" 2>/dev/null)" || RC=$?
+  fi
+  [ "$RC" -eq 0 ] && grep -q -E '^exec ' "$TMP_BASE/codex.argv" 2>/dev/null; check "codex $c exits 0 and invoked exec" "$?"
+  grep -E '^exec ' "$TMP_BASE/codex.argv" | grep -q -E -- '(^| )-m ' && fail "codex $c passed -m" || pass "codex $c omits -m"
+  [ "$(model_of)" = "codex-config-test" ]; check "codex $c JSON reports the config model" "$?"
+done
+
+echo "Test: CODEX_HOME is forwarded to the codex CLI under env -i"
+new_proj none none
+printf 'do it\n' > "$P/prompt.md"
+for c in implement review; do
+  rm -f "$TMP_BASE/codex.env"
+  if [ "$c" = implement ]; then
+    (cd "$P" && PATH="$FAKE:$PATH" OPENAI_API_KEY=x bash "$ADAPTERS/codex.sh" implement --worktree "$P" --prompt-file "$P/prompt.md" >/dev/null 2>&1) || true
+  else
+    (cd "$P" && PATH="$FAKE:$PATH" OPENAI_API_KEY=x bash "$ADAPTERS/codex.sh" review --worktree "$P" --rubric-file "$P/prompt.md" --spec-file "$P/prompt.md" >/dev/null 2>&1) || true
+  fi
+  grep -q "^CODEX_HOME=$CXH\$" "$TMP_BASE/codex.env" 2>/dev/null; check "codex $c forwards CODEX_HOME" "$?"
+  rm -f "$TMP_BASE/codex.env"
+  if [ "$c" = implement ]; then
+    (cd "$P" && env -u CODEX_HOME PATH="$FAKE:$PATH" OPENAI_API_KEY=x bash "$ADAPTERS/codex.sh" implement --worktree "$P" --prompt-file "$P/prompt.md" >/dev/null 2>&1) || true
+  else
+    (cd "$P" && env -u CODEX_HOME PATH="$FAKE:$PATH" OPENAI_API_KEY=x bash "$ADAPTERS/codex.sh" review --worktree "$P" --rubric-file "$P/prompt.md" --spec-file "$P/prompt.md" >/dev/null 2>&1) || true
+  fi
+  grep -q '^CODEX_HOME=unset$' "$TMP_BASE/codex.env" 2>/dev/null; check "codex $c leaves CODEX_HOME unset when it was unset" "$?"
+done
 
 echo "Test: symlinked install layout (npm/Codex installer symlinks skills/<dir>) still finds the resolver"
 LINKROOT="$TMP_BASE/agents-home/skills"; mkdir -p "$LINKROOT"
@@ -137,7 +211,7 @@ new_proj none none
 printf 'adapters:\n  codex:\n    enabled: true\nother:\n  codex:\n    model: z\n' > "$P/.metaswarm/external-tools.yaml"
 run_adapter codex health
 [ "$RC" -eq 0 ]; check "outside adapters: health exits 0" "$?"
-[ "$(model_of)" = "gpt-5.3-codex" ]; check "outside adapters: built-in default reported (model: z not used)" "$?"
+[ "$(model_of)" = "codex-config-test" ]; check "outside adapters: adapter default reported (model: z not used)" "$?"
 printf '%s' "$ERR" | grep -q "no longer read" && fail "warns about a model: outside adapters:" || pass "no warning for a model: outside adapters:"
 
 echo "Test: no legacy warning without a legacy file, or without a model key for the tool"
@@ -148,7 +222,7 @@ printf '%s' "$ERR" | grep -q "no longer read" && fail "no legacy file: warns any
 new_proj none none
 printf 'adapters:\n  codex:\n    enabled: true\n  gemini:\n    model: g\n' > "$P/.metaswarm/external-tools.yaml"
 run_adapter codex health
-[ "$RC" -eq 0 ] && [ "$(model_of)" = "gpt-5.3-codex" ]; check "model key only for another tool: codex health exits 0 with default" "$?"
+[ "$RC" -eq 0 ] && [ "$(model_of)" = "codex-config-test" ]; check "model key only for another tool: codex health exits 0 with default" "$?"
 printf '%s' "$ERR" | grep -q "no longer read" && fail "model key only for another tool: codex warns anyway" || pass "model key only for another tool: no codex warning"
 
 echo ""

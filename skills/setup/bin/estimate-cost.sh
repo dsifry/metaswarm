@@ -29,7 +29,14 @@ while [[ "$#" -gt 0 ]]; do
 done
 
 # --- Validate Arguments ---
-if [[ -z "$model" || "$input_tokens" -eq 0 || "$output_tokens" -eq 0 ]]; then
+if [[ -z "$model" || ! "$input_tokens" =~ ^[0-9]+$ || ! "$output_tokens" =~ ^[0-9]+$ ]]; then
+    echo "Error: --input-tokens, --output-tokens, and --model are required." >&2
+    exit 1
+fi
+# Normalize (010 -> 10) so every output branch emits canonical JSON integers.
+input_tokens=$((10#$input_tokens))
+output_tokens=$((10#$output_tokens))
+if [[ "$input_tokens" -eq 0 || "$output_tokens" -eq 0 ]]; then
     echo "Error: --input-tokens, --output-tokens, and --model are required." >&2
     exit 1
 fi
@@ -39,17 +46,24 @@ input_cost_rate=""
 output_cost_rate=""
 
 case "$model" in
-    "gpt-5.3-codex")
-        input_cost_rate="1.50"
-        output_cost_rate="6.00"
-        ;;
     "gemini-pro")
         input_cost_rate="1.25"
         output_cost_rate="5.00"
         ;;
     *)
-        echo "Error: Unknown model '$model'." >&2
-        exit 1
+        # No pricing known: report a null estimate instead of failing.
+        # JSON-encode the model: escape backslash and quote, drop control characters.
+        safe_model="$(printf '%s' "$model" | tr -d '\000-\037' | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g')"
+        cat <<EOF
+{
+  "model": "$safe_model",
+  "input_tokens": $input_tokens,
+  "output_tokens": $output_tokens,
+  "estimated_usd": null,
+  "note": "no pricing for $safe_model"
+}
+EOF
+        exit 0
         ;;
 esac
 

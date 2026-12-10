@@ -81,7 +81,7 @@ parse_args() {
 #        resolve process; only when a role is given)
 #   The legacy .metaswarm/external-tools.yaml adapters.<tool>.model was removed in
 #   0.14.0: it's ignored, with a warning on stderr if still present.
-#   resolve_model() wraps this and falls back to the adapter's DEFAULT_MODEL.
+#   resolve_model() wraps this and falls back to the adapter's default (Codex: from config.toml).
 #   Usage: configured_model <tool> [role]   (prints "" when nothing is configured)
 #   Prints the model. Returns 2 (message on stderr) for an unknown role.
 # ---------------------------------------------------------------------------
@@ -138,7 +138,7 @@ configured_model() {
   printf '%s' "$model"
 }
 
-# resolve_model <tool> [role]: configured model, else the adapter's built-in DEFAULT_MODEL
+# resolve_model <tool> [role]: configured model, else the adapter's default (Codex: from config.toml)
 resolve_model() {
   local m
   m="$(configured_model "$@")" || return $?

@@ -2,7 +2,7 @@
 roles:
   design-reviewer:
     claude: opus
-    codex: gpt-5.3-codex
+    codex: gpt-6.2-sol
     gemini: pro
   plan-reviewer:
     claude: claude-opus-4-5

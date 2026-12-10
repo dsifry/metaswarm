@@ -1,0 +1,9 @@
+{
+  "models": [
+    {"slug": "only-slug"},
+    {"slug": "no-priority", "description": "Our most capable model", "visibility": "list", "supported_in_api": true},
+    {"slug": "no-visibility", "priority": 1, "supported_in_api": true},
+    "not-an-object",
+    null
+  ]
+}

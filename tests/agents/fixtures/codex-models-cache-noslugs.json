@@ -1,0 +1,8 @@
+{
+  "models": [
+    {"description": "No slug here", "visibility": "list", "supported_in_api": true, "priority": 1},
+    {"slug": 7},
+    "not-an-object",
+    null
+  ]
+}

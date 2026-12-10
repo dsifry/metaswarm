@@ -1,12 +1,14 @@
 # metaswarm models v1 — one place to set each phase's model
+# The codex: values are refreshed from Codex's own model list by /setup, and /update warns
+# when one goes stale. Delete a codex: line to let ~/.codex/config.toml choose the model.
 roles:
   design-reviewer:
     claude: opus
-    codex: gpt-5.3-codex
+    codex: gpt-6.2-astra
     gemini: pro
   plan-reviewer:
     claude: opus
-    codex: gpt-5.3-codex
+    codex: gpt-6.2-astra
     gemini: pro
   # researcher: deprecated alias of codebase-researcher (one release). roles.researcher is still
   # read: it sets the codebase-researcher model when roles.codebase-researcher is not set.
@@ -14,7 +16,7 @@ roles:
     claude: sonnet
   deep-researcher:
     claude: fable
-    codex: gpt-5.3-codex
+    codex: gpt-6.2-astra
     gemini: pro
   # deep-researcher-second: the second arm of dual-arm deep research (same brief, a second model)
   deep-researcher-second:
@@ -25,27 +27,27 @@ roles:
     claude: opus
   mechanical-coder:
     claude: haiku
-    codex: gpt-5.3-codex
+    codex: gpt-6.2-sol
     gemini: flash
   coder:
     claude: sonnet
-    codex: gpt-5.3-codex
+    codex: gpt-6.2-sol
     gemini: flash
   supercoder:
     claude: opus
-    codex: gpt-5.3-codex
+    codex: gpt-6.2-astra
     gemini: pro
   debugger:
     claude: fable
-    codex: gpt-5.3-codex
+    codex: gpt-6.2-astra
     gemini: pro
   security-coder:
     claude: fable
-    codex: gpt-5.3-codex
+    codex: gpt-6.2-astra
     gemini: pro
   adversarial-reviewer:
     claude: opus
-    codex: gpt-5.3-codex
+    codex: gpt-6.2-astra
     gemini: pro
   pr-shepherd-agent:
     claude: sonnet

@@ -220,7 +220,7 @@ skills/external-tools/adapters/gemini.sh health | jq .
   "status": "ready",
   "version": "0.101.0",
   "auth_valid": true,
-  "model": "gpt-5.3-codex"
+  "model": "gpt-6.2-astra"
 }
 ```
 

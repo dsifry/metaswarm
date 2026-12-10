@@ -35,7 +35,7 @@ Brainstorming sizes its output to the work. Only project-sized work reaches the 
 
 ## Brainstorming start intercept
 
-Load `metaswarm:brainstorming-extension` at the start of brainstorming, not only after the design doc is committed. It supplies the assumption ledger, the confirmation rule and the Common misreadings checklist (the 4 built-in patterns plus the project's `misunderstanding` gotchas). They apply to every brainstorming session regardless of size, including quick tasks, chat-only designs and short design docs, before any design is presented or committed.
+Load `metaswarm:brainstorming-extension` at the start of brainstorming, not only after the design doc is committed. It supplies the assumption ledger, the confirmation rule and the Common misreadings checklist (the 5 built-in patterns plus the project's `misunderstanding` gotchas). They apply to every brainstorming session regardless of size, including quick tasks, chat-only designs and short design docs, before any design is presented or committed.
 
 When the brainstorm is about a user-facing feature, a new major capability or another design that matters, the extension also has research run before options are presented: dual-arm deep research (`deep-researcher` on fable and `deep-researcher-second` on opus, lenses chosen per the kind of work) alongside a `codebase-researcher`, in parallel, then a `citation-checker` and a context check on each report whose findings feed the design. A small or low-stakes design may use a single `deep-researcher` arm in place of two. Code-only work, and a small change with no design choice, needs only the `codebase-researcher`; its findings still get both checks when they feed a design, plan or decision. See `guides/research-selection.md`.
 

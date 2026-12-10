@@ -4,21 +4,46 @@
 #   metaswarm-agents.sh generate [--force]   write .claude/agents/metaswarm-<role>.md
 #   metaswarm-agents.sh check                report hand-edited, stale, orphan, missing files
 #   metaswarm-agents.sh clean                remove generated files (header-bearing only)
+#   metaswarm-agents.sh resolve <role> [claude|codex|gemini]   print the configured model
+#   metaswarm-agents.sh codex-models         print the strong/everyday Codex models from Codex's model list
+#   metaswarm-agents.sh refresh-codex [--if-template]   set the tiered roles' codex: values from that list
+#                                            (--if-template: only when models.yaml is the unmodified plugin template)
+#   metaswarm-agents.sh stale-codex          list codex: pins that are retired, legacy or unknown (exit 1)
 #
 # Can be sourced: resolve_role_model <role> <host> prints the configured model.
 # Bash 3.2 compatible (no associative arrays, no mapfile).
 
 ROLES="design-reviewer plan-reviewer codebase-researcher deep-researcher deep-researcher-second citation-checker researcher planner mechanical-coder coder supercoder debugger security-coder adversarial-reviewer pr-shepherd-agent knowledge-curator-agent"
+# Codex model tiers. refresh-codex sets these roles' codex: values; the template names are the
+# per-tier fallback when Codex's model list has no pick (a test keeps them equal to templates/models.yaml).
+CODEX_STRONG_ROLES="design-reviewer plan-reviewer deep-researcher supercoder debugger security-coder adversarial-reviewer"
+CODEX_EVERYDAY_ROLES="coder mechanical-coder"
+CODEX_TEMPLATE_STRONG="gpt-6.2-astra"
+CODEX_TEMPLATE_EVERYDAY="gpt-6.2-sol"
+CODEX_RETIRED_DEFAULT="gpt-5.3-codex"
 HEADER_RE='^<!-- generated-by: metaswarm '
 
 # --- Locate plugin root, project root, version ---
 
+# resolve_link <path>: follow a symlink chain (relative or absolute) to the real file.
+# Portable: no readlink -f. Stops after 40 hops and returns what it has.
+resolve_link() {
+  local p="$1" t n=0
+  while [ -L "$p" ] && [ "$n" -lt 40 ]; do
+    t="$(readlink "$p")"
+    case "$t" in /*) p="$t" ;; *) p="$(dirname "$p")/$t" ;; esac
+    n=$((n + 1))
+  done
+  printf '%s\n' "$p"
+}
+
 find_plugin_root() {
-  local d c
+  local d c self
   for d in "${PLUGIN_ROOT:-}" "${CLAUDE_PLUGIN_ROOT:-}" "${extensionPath:-}"; do
     if [ -n "$d" ]; then echo "$d"; return 0; fi
   done
-  d="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  self="$(resolve_link "${BASH_SOURCE[0]}")"
+  d="$(cd -P "$(dirname "$self")" && pwd -P)"
   while [ "$d" != "/" ]; do
     if [ -f "$d/agents/coder.md" ]; then echo "$d"; return 0; fi
     d="$(dirname "$d")"
@@ -267,6 +292,195 @@ cmd_clean() {
   done
 }
 
+# --- Codex model list (${CODEX_HOME:-$HOME/.codex}/models_cache.json) ---
+
+# Only listed, API-supported entries with a numeric priority count, in ascending priority.
+# Prints "strong <slug>" (first described "most capable") and "everyday <slug>" (first), each if found.
+CODEX_JQ_SELECT='
+  (.models? // null) as $m
+  | if ($m | type) != "array" then empty else
+      [ $m[] | select(type == "object"
+          and ((.slug | type) == "string") and (.slug | test("^[A-Za-z0-9][A-Za-z0-9._-]*$"))
+          and .visibility == "list" and .supported_in_api == true
+          and ((.priority | type) == "number")
+          and ((.description | if type == "string" then . else "" end) | test("^(Legacy|Previous generation)") | not)) ]
+      | sort_by(.priority)
+      | if length == 0 then empty else
+          ([ .[] | select((.description | if type == "string" then . else "" end) | test("most capable"; "i")) ] | .[0]) as $s
+          | (if $s then "strong " + $s.slug else empty end), "everyday " + .[0].slug
+        end
+    end'
+
+# codex_select: sets CM_OUT (the tier lines), CM_REASON (why unusable), CM_NOTE (missing strong tier),
+# CM_CACHE (1 when the cache file exists). Returns 0 when at least one tier was found.
+codex_select() {
+  local cache="${CODEX_HOME:-$HOME/.codex}/models_cache.json" out
+  CM_OUT=""; CM_REASON=""; CM_NOTE=""; CM_CACHE=0
+  if [ ! -f "$cache" ]; then CM_REASON="no Codex model cache at $cache"; return 1; fi
+  CM_CACHE=1
+  if ! command -v jq >/dev/null 2>&1; then CM_REASON="jq not found"; return 1; fi
+  out="$(jq -r "$CODEX_JQ_SELECT" "$cache" 2>/dev/null)" || { CM_REASON="cannot read Codex model cache"; return 1; }
+  if [ -z "$out" ]; then CM_REASON="no listed Codex models"; return 1; fi
+  CM_OUT="$out"
+  printf '%s\n' "$out" | grep -q '^strong ' || CM_NOTE='no model described "most capable"'
+  return 0
+}
+
+cmd_codex_models() {
+  if codex_select; then
+    printf '%s\n' "$CM_OUT"
+    [ -z "$CM_NOTE" ] || echo "$CM_NOTE" >&2
+    return 0
+  fi
+  echo "$CM_REASON" >&2
+  return 1
+}
+
+cmd_refresh_codex() {
+  local flag="${1:-}" strong_model="" everyday_model="" strong_line everyday_line temp_file="" changes_file="" real_path real_dir template_path
+  case "$flag" in ""|--if-template) ;; *) echo "usage: metaswarm-agents.sh refresh-codex [--if-template]" >&2; return 64 ;; esac
+  if [ ! -f "$MS_CONFIG" ]; then
+    # A dangling link, a symlink loop or a directory is not a file we can refresh; a truly absent path is a no-op.
+    if [ -e "$MS_CONFIG" ] || [ -L "$MS_CONFIG" ]; then
+      echo ".metaswarm/models.yaml is a broken symlink or not a regular file; not refreshing" >&2
+      return 1
+    fi
+    echo "no models.yaml — nothing to refresh"; return 0
+  fi
+  if [ ! -r "$MS_CONFIG" ]; then echo "cannot read .metaswarm/models.yaml (permission denied)" >&2; return 2; fi
+  # A symlinked models.yaml is rewritten in place at its real location; the link stays a link.
+  real_path="$(resolve_link "$MS_CONFIG")"
+  real_dir="$(dirname "$real_path")"
+  if [ "$flag" = "--if-template" ]; then
+    template_path="$MS_PLUGIN/templates/models.yaml"
+    if [ ! -f "$template_path" ]; then echo "cannot find the metaswarm template at $template_path; not refreshing" >&2; return 1; fi
+    if ! cmp -s "$real_path" "$template_path"; then
+      echo "models.yaml is not the unmodified template; not refreshing (run /update to review Codex pins)"
+      return 0
+    fi
+  fi
+  parse_models
+  if codex_select; then
+    strong_model="$(printf '%s\n' "$CM_OUT" | sed -n 's/^strong //p' | head -1)"
+    everyday_model="$(printf '%s\n' "$CM_OUT" | sed -n 's/^everyday //p' | head -1)"
+    if [ -n "$strong_model" ]; then strong_line="strong: $strong_model (from Codex's model list)"
+    else strong_model="$CODEX_TEMPLATE_STRONG"; strong_line="strong: $strong_model (metaswarm template: $CM_NOTE)"; fi
+    everyday_line="everyday: $everyday_model (from Codex's model list)"
+  else
+    strong_model="$CODEX_TEMPLATE_STRONG"; everyday_model="$CODEX_TEMPLATE_EVERYDAY"
+    strong_line="strong: $strong_model (metaswarm template: $CM_REASON)"
+    everyday_line="everyday: $everyday_model (metaswarm template: $CM_REASON)"
+  fi
+  # Every write step is checked; on any failure models.yaml is left as it was.
+  refresh_fail() {
+    rm -f "$temp_file" "$changes_file"
+    echo "could not write $real_path: $1" >&2
+    return 1
+  }
+  temp_file="$(mktemp "$real_path.XXXXXX" 2>/dev/null)" || { temp_file=""; refresh_fail "cannot create a temporary file in $real_dir"; return 1; }
+  changes_file="$(mktemp 2>/dev/null)" || { changes_file=""; refresh_fail "cannot create a temporary file"; return 1; }
+  # cp -p gives the temp file the original mode; the awk redirect below keeps it.
+  cp -p "$real_path" "$temp_file" 2>/dev/null || { refresh_fail "cannot copy the file mode"; return 1; }
+  # Rewrite only the value token of codex: lines under tiered roles; everything else passes through.
+  # A trailing CR (CRLF files) is set aside while the line is rewritten and put back.
+  awk -v SR="$CODEX_STRONG_ROLES" -v ER="$CODEX_EVERYDAY_ROLES" -v SV="$strong_model" -v EV="$everyday_model" -v CHG="$changes_file" '
+    function inlist(l, r) { return index(" " l " ", " " r " ") > 0 }
+    /^[^ #\r]/ { in_roles = ($0 ~ /^roles:/); role = "" }
+    in_roles && /^  [A-Za-z0-9_-]+:/ { r = $0; sub(/^  /, "", r); sub(/:.*/, "", r); role = r }
+    in_roles && role != "" && /^    codex:/ {
+      nv = ""
+      if (inlist(SR, role)) nv = SV; else if (inlist(ER, role)) nv = EV
+      if (nv != "") {
+        line = $0; cr = ""
+        if (line ~ /\r$/) { cr = "\r"; sub(/\r$/, "", line) }
+        rest = substr(line, 11)
+        match(rest, /^ */); sp = substr(rest, 1, RLENGTH); rest = substr(rest, RLENGTH + 1)
+        c = substr(rest, 1, 1)
+        if (c == "\"" || c == "\047") {
+          e = index(substr(rest, 2), c)
+          if (e > 0) { old = substr(rest, 2, e - 1); tail = substr(rest, e + 2); tok = c nv c } else { old = ""; tok = "" }
+        } else {
+          match(rest, /^[^ ]*/); old = substr(rest, 1, RLENGTH); tail = substr(rest, RLENGTH + 1); tok = nv
+        }
+        if (tok != "" && old != nv) {
+          print "roles." role ".codex: " old " -> " nv > CHG
+          printf "    codex:%s%s%s%s\n", sp, tok, tail, cr
+          next
+        }
+      }
+    }
+    { print }
+  ' "$real_path" 2>/dev/null > "$temp_file" || {
+    # A read-only models.yaml makes the temp copy read-only too (cp -p), so the redirect above fails.
+    if [ -w "$real_path" ]; then refresh_fail "rewrite failed"; else refresh_fail "file is read-only"; fi
+    return 1
+  }
+  if [ -s "$changes_file" ]; then
+    mv "$temp_file" "$real_path" 2>/dev/null || { refresh_fail "cannot replace the file"; return 1; }
+    echo "$strong_line"; echo "$everyday_line"
+    cat "$changes_file"
+  else
+    rm -f "$temp_file"
+    echo "$strong_line"; echo "$everyday_line"
+    echo "Codex models already current"
+  fi
+  rm -f "$changes_file"
+  return 0
+}
+
+# codex_pin_state <slug>: prints legacy, present or absent per Codex's model list (any entry with the slug)
+codex_pin_state() {
+  jq -r --arg s "$1" '
+    [ (.models? // []) | (if type == "array" then .[] else empty end) | select(type == "object" and .slug == $s) ]
+    | if length == 0 then "absent"
+      elif any(.[]; (.description | if type == "string" then . else "" end) | test("^(Legacy|Previous generation)")) then "legacy"
+      else "present" end' "${CODEX_HOME:-$HOME/.codex}/models_cache.json" 2>/dev/null || echo present
+}
+
+# codex_list_usable: 0 when the cache lists at least one object entry with a string slug (tier
+# eligibility is irrelevant here). Sets CM_CACHE (1 when the file exists) and CM_REASON.
+codex_list_usable() {
+  local cache="${CODEX_HOME:-$HOME/.codex}/models_cache.json" res
+  CM_REASON=""; CM_CACHE=0
+  if [ ! -f "$cache" ]; then CM_REASON="no Codex model cache at $cache"; return 1; fi
+  CM_CACHE=1
+  if ! command -v jq >/dev/null 2>&1; then CM_REASON="jq not found"; return 1; fi
+  res="$(jq -r '(.models? // null) | if type == "array" then any(.[]; type == "object" and ((.slug | type) == "string")) else false end' "$cache" 2>/dev/null)" \
+    || { CM_REASON="cannot read Codex model cache"; return 1; }
+  if [ "$res" != true ]; then CM_REASON="no listed Codex models"; return 1; fi
+  return 0
+}
+
+cmd_stale_codex() {
+  local line key model role usable=0 state reason stale=0
+  if [ ! -f "$MS_CONFIG" ]; then echo "no models.yaml"; return 0; fi
+  if [ ! -r "$MS_CONFIG" ]; then echo "cannot read .metaswarm/models.yaml (permission denied)" >&2; return 2; fi
+  parse_models
+  if codex_list_usable; then usable=1
+  elif [ "$CM_CACHE" -eq 1 ]; then
+    echo "Codex model list unavailable ($CM_REASON); checked only for the retired default" >&2
+  fi
+  while IFS= read -r line; do
+    case "$line" in roles.*.codex=*) ;; *) continue ;; esac
+    key="${line%%=*}"; model="${line#*=}"
+    role="${key#roles.}"; role="${role%.codex}"
+    reason=""
+    if [ "$model" = "$CODEX_RETIRED_DEFAULT" ]; then
+      reason="retired metaswarm template default"
+    elif [ "$usable" -eq 1 ]; then
+      state="$(codex_pin_state "$model")"
+      case "$state" in
+        legacy) reason="marked legacy in Codex's model list" ;;
+        absent) reason="not in Codex's model list" ;;
+      esac
+    fi
+    if [ -n "$reason" ]; then echo "roles.$role.codex: $model — $reason"; stale=1; fi
+  done <<< "$MS_CFG"
+  [ "$stale" -eq 0 ] || return 1
+  if [ "$usable" -eq 1 ]; then echo "Codex pins are current"
+  else echo "Codex pins checked only for the retired default ($CM_REASON)"; fi
+}
+
 main() {
   init_env
   case "${1:-}" in
@@ -276,7 +490,10 @@ main() {
     resolve)
       is_role "${2:-}" || { echo "unknown role: ${2:-}" >&2; exit 2; }
       resolve_role_model "$2" "${3:-claude}" ;;
-    *) echo "usage: metaswarm-agents.sh generate [--force] | check | clean | resolve <role> [claude|codex|gemini]" >&2; exit 64 ;;
+    codex-models) cmd_codex_models ;;
+    refresh-codex) cmd_refresh_codex "${2:-}"; exit $? ;;
+    stale-codex) cmd_stale_codex ;;
+    *) echo "usage: metaswarm-agents.sh generate [--force] | check | clean | resolve <role> [claude|codex|gemini] | codex-models | refresh-codex [--if-template] | stale-codex" >&2; exit 64 ;;
   esac
 }
 

@@ -1,0 +1,8 @@
+{
+  "models": [
+    {"slug": "legacy-best", "description": "Legacy model, our most capable of its era.", "visibility": "list", "supported_in_api": true, "priority": 0},
+    {"slug": "prev-gen-best", "description": "Previous generation model, our most capable.", "visibility": "list", "supported_in_api": true, "priority": 1},
+    {"slug": "new-sol", "description": "Fast, go-to model for everyday coding.", "visibility": "list", "supported_in_api": true, "priority": 2},
+    {"slug": "new-astra", "description": "Our most capable model for complex, long-running work.", "visibility": "list", "supported_in_api": true, "priority": 3}
+  ]
+}

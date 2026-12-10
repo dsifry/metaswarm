@@ -1,0 +1,10 @@
+{
+  "models": [
+    {"slug": "new-sol", "display_name": "New Sol", "description": "Fast, go-to model for everyday coding.", "visibility": "list", "supported_in_api": true, "priority": 1},
+    {"slug": "new-astra", "display_name": "New Astra", "description": "Our most capable model for complex, long-running work.", "visibility": "list", "supported_in_api": true, "priority": 2},
+    {"slug": "hidden-fast", "display_name": "Hidden Fast", "description": "Internal fast model.", "visibility": "hide", "supported_in_api": true, "priority": 0},
+    {"slug": "old-sol", "display_name": "Old Sol", "description": "Previous generation model for everyday coding.", "visibility": "list", "supported_in_api": true, "priority": 5},
+    {"slug": "older-sol", "display_name": "Older Sol", "description": "Legacy model, kept for compatibility.", "visibility": "list", "supported_in_api": true, "priority": 7},
+    {"slug": "noapi", "display_name": "No API", "description": "Our most capable preview model.", "visibility": "list", "supported_in_api": false, "priority": 0}
+  ]
+}

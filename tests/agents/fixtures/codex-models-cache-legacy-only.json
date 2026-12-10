@@ -1,0 +1,5 @@
+{
+  "models": [
+    {"slug": "only-legacy", "description": "Legacy model, retired soon.", "visibility": "list", "supported_in_api": true, "priority": 1}
+  ]
+}

@@ -57,11 +57,15 @@ proj tmpl < templates/models.yaml
 [ "$(resolve mechanical-coder claude)" = haiku ] && pass "template: mechanical-coder claude=haiku" || fail "template: mechanical-coder claude"
 [ "$(resolve supercoder claude)" = opus ] && pass "template: supercoder claude=opus" || fail "template: supercoder claude"
 [ "$(resolve debugger claude)" = fable ] && pass "template: debugger claude=fable" || fail "template: debugger claude"
-[ "$(resolve debugger codex)" = gpt-5.3-codex ] && pass "template: debugger codex strongest" || fail "template: debugger codex"
+for r in design-reviewer plan-reviewer deep-researcher supercoder debugger security-coder adversarial-reviewer; do
+  [ "$(resolve $r codex)" = gpt-6.2-astra ] && pass "template: $r codex=gpt-6.2-astra" || fail "template: $r codex"
+done
+for r in coder mechanical-coder; do
+  [ "$(resolve $r codex)" = gpt-6.2-sol ] && pass "template: $r codex=gpt-6.2-sol" || fail "template: $r codex"
+done
 [ "$(resolve debugger gemini)" = pro ] && pass "template: debugger gemini=pro" || fail "template: debugger gemini"
 [ "$(resolve security-coder claude)" = fable ] && pass "template: security-coder claude=fable" || fail "template: security-coder claude"
 [ "$(resolve security-coder gemini)" = pro ] && pass "template: security-coder gemini=pro" || fail "template: security-coder gemini"
-[ "$(resolve security-coder codex)" = gpt-5.3-codex ] && pass "template: security-coder codex strongest" || fail "template: security-coder codex"
 [ "$(resolve coder claude)" = sonnet ] && pass "template: coder claude=sonnet" || fail "template: coder claude"
 for r in mechanical-coder supercoder; do
   for h in codex gemini; do

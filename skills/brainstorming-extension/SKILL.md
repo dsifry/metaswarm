@@ -49,7 +49,7 @@ When the work skips brainstorming, the issue orchestrator keeps the same ledger 
 
 ### Common misreadings
 
-Run this checklist before the design is committed or presented. For each pattern, ask whether the design could be a misreading of the user's request, and ask the user if it could. The checklist is the 4 built-in patterns below plus the patterns this project has learned.
+Run this checklist before the design is committed or presented. For each pattern, ask whether the design could be a misreading of the user's request, and ask the user if it could. The checklist is the 5 built-in patterns below plus the patterns this project has learned.
 
 **Load the project's learned patterns first.** They are facts in the project's knowledge base, type `gotcha`, tagged `misunderstanding`:
 
@@ -64,6 +64,7 @@ Skip this step when `.beads/knowledge/` is missing. `find` avoids a shell error 
 2. **Over-reading scope.** "Any surface" read as "every surface fully featured", or one issue bundled into three.
 3. **A proposal read as a decision.** The agent's own proposal treated as the user's decision.
 4. **A one-word acknowledgement taken as approval of a message with several parts.**
+5. **An option pick plus a qualifier that changes it.** "C, and X by default", where X contradicts or narrows option C, has two readings. Restate the combined meaning and get it confirmed before relying on either.
 
 Learned patterns live in each project's knowledge base, so they survive sessions and `/update`. `/self-reflect` records each one as a `gotcha` tagged `misunderstanding` in `.beads/knowledge/gotchas.jsonl`, and offers, without doing it automatically, to file a GitHub issue on `dsifry/metaswarm` so a general pattern can join the built-in list. Edit the built-in list above only when the current repo is metaswarm itself.
 

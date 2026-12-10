@@ -284,7 +284,23 @@ Do NOT copy `metaswarm-agents.sh` or `metaswarm-usage` into the project. Skills 
 
 1. Note whether `.claude/agents/` already exists (it matters for Phase 6).
 2. If `.metaswarm/models.yaml` is absent, copy `./templates/models.yaml` to `.metaswarm/models.yaml` (create `.metaswarm/` if needed).
-3. Generate the project-scoped phase agents from it:
+3. Check the Codex pins. Right after copying the template (before `generate`), run `refresh-codex` to set the tiered roles' `codex:` values from Codex's own model list, and show its tier lines to the user. If `.metaswarm/models.yaml` already existed, run `stale-codex` instead: on exit 1 show its lines and point the user to `/update`, which offers the refresh. `/setup` never refreshes an existing `models.yaml`. `refresh-codex --if-template` refreshes only when `models.yaml` is the unmodified template and otherwise prints a notice. On exit 1 from `refresh-codex`, nothing was written (`could not write <path>: <reason>`, or the template could not be found): show the message to the user. On exit 2 from `refresh-codex` or `stale-codex`, `models.yaml` has a syntax error or cannot be read (`models.yaml:<line>: <reason>` or `cannot read .metaswarm/models.yaml`); show it and ask the user to fix it.
+
+If you copied the template in step 2:
+
+```bash
+MA="$(command -v metaswarm-agents.sh || echo "${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/bin/metaswarm-agents.sh")" # command -v metaswarm-agents.sh
+"$MA" refresh-codex --if-template   # exit 1 -> nothing was written; show its message
+```
+
+If `.metaswarm/models.yaml` already existed:
+
+```bash
+MA="$(command -v metaswarm-agents.sh || echo "${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/bin/metaswarm-agents.sh")" # command -v metaswarm-agents.sh
+"$MA" stale-codex   # exit 1 -> show its lines and point to /update
+```
+
+4. Generate the project-scoped phase agents from it:
 
 ```bash
 MA="$(command -v metaswarm-agents.sh || echo "${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/bin/metaswarm-agents.sh")" # command -v metaswarm-agents.sh

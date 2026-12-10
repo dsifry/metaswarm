@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.99.2
+
+### Fixed
+
+- **Codex pins no longer default to a retired model** (#136). The shipped `templates/models.yaml` pinned `gpt-5.3-codex`, which is no longer in Codex's model list, and because a configured model is passed with `-m`, it overrode the newer default in your `~/.codex/config.toml`. The template now uses the current tiers (`gpt-6.2-astra` for the strong roles, `gpt-6.2-sol` for `coder` and `mechanical-coder`). `/setup` runs `refresh-codex --if-template` right after copying the template: it sets the tiered roles' pins from Codex's own model list (falling back to the template names when Codex's model list is unavailable) and shows the result, and it refreshes only an unmodified copy of the template, so re-running `/setup` never changes pins you chose. `metaswarm-agents.sh` gains `codex-models`, `refresh-codex` and `stale-codex`. `refresh-codex` never reports a change it did not make: exit 1 means nothing was written and says why (for example a read-only file). It keeps CRLF line endings, and rewrites a symlinked `models.yaml` at its target, keeping the link. The refresh never picks a model Codex marks `Legacy` or `Previous generation`, and a blank line in a CRLF `models.yaml` no longer stops it partway. When Codex's model list is unavailable, `stale-codex` says the pins were checked only for the retired default instead of calling them current. The Codex adapter now reports the model from `~/.codex/config.toml` (also when `model` is indented) instead of a hardcoded name, and passes a custom `CODEX_HOME` through to Codex so it runs with that same config. `bin/estimate-cost.sh` no longer prices any Codex model: an unpriced model returns `estimated_usd: null` with a note instead of an invented figure.
+
+**Upgrading.** Existing projects keep their old pins until you accept the refresh that `/update` or `/metaswarm:status` offers when `stale-codex` finds retired, legacy or unknown pins (or run `metaswarm-agents.sh refresh-codex` from the plugin's `bin/` by full path). Neither command rewrites `.metaswarm/models.yaml` without your choice. Because no Codex model is priced in `estimate-cost.sh` any more, cost estimates for Codex show `estimated_usd: null`. If your project holds an older copied `bin/estimate-cost.sh`, delete it and re-run `/setup` to get the new one.
 
 ### Changed
 

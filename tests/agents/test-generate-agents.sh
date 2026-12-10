@@ -182,7 +182,7 @@ left="$(ls "$P/.claude/agents" | tr '\n' ' ')"
 echo "Test 11: resolve_role_model is sourceable"
 new_proj
 got="$(cd "$P" && CLAUDE_PLUGIN_ROOT="$REPO_ROOT" bash -c ". '$TOOL'; resolve_role_model design-reviewer codex; resolve_role_model coder claude; resolve_role_model codebase-researcher claude; resolve_role_model codebase-researcher codex")"
-[ "$got" = "$(printf 'gpt-5.3-codex\nhaiku\n%s\n' "$(plugin_model codebase-researcher)")" ] && pass "resolves config, then plugin default, empty for unset codex" || fail "resolve_role_model: $got"
+[ "$got" = "$(printf 'gpt-6.2-sol\nhaiku\n%s\n' "$(plugin_model codebase-researcher)")" ] && pass "resolves config, then plugin default, empty for unset codex" || fail "resolve_role_model: $got"
 
 echo "Test 12: check flags a same-named user-authored file (same verdict as generate)"
 new_proj
@@ -196,7 +196,7 @@ new_proj
 run resolve coder claude
 [ "$RC" = "0" ] && [ "$OUT" = "haiku" ] && pass "resolve coder claude -> haiku" || fail "resolve coder claude: rc=$RC '$OUT'"
 run resolve design-reviewer codex
-[ "$OUT" = "gpt-5.3-codex" ] && pass "resolve design-reviewer codex" || fail "resolve design-reviewer codex: '$OUT'"
+[ "$OUT" = "gpt-6.2-sol" ] && pass "resolve design-reviewer codex" || fail "resolve design-reviewer codex: '$OUT'"
 run resolve nosuchrole claude
 [ "$RC" != "0" ] && pass "resolve unknown role fails" || fail "resolve unknown role should fail"
 
@@ -209,12 +209,12 @@ done
 
 echo "Test 15: quoted YAML scalars are decoded (migration from quoted external-tools.yaml values)"
 new_proj none
-printf 'roles:\n  coder:\n    claude: "haiku"\n    codex: "gpt-5.3-codex"\n    gemini: \x27flash\x27\n' > "$P/.metaswarm/models.yaml"
+printf 'roles:\n  coder:\n    claude: "haiku"\n    codex: "gpt-6.2-sol"\n    gemini: \x27flash\x27\n' > "$P/.metaswarm/models.yaml"
 run generate
 check "generate accepts quoted claude model" "$RC"
 grep -q '^model: haiku$' "$P/.claude/agents/metaswarm-coder.md" && pass "quoted claude value written unquoted" || fail "quoted claude value: $(grep '^model:' "$P/.claude/agents/metaswarm-coder.md")"
 run resolve coder codex
-[ "$OUT" = "gpt-5.3-codex" ] && pass "double-quoted codex value decoded" || fail "double-quoted codex: '$OUT'"
+[ "$OUT" = "gpt-6.2-sol" ] && pass "double-quoted codex value decoded" || fail "double-quoted codex: '$OUT'"
 run resolve coder gemini
 [ "$OUT" = "flash" ] && pass "single-quoted gemini value decoded" || fail "single-quoted gemini: '$OUT'"
 
@@ -230,12 +230,12 @@ run check
 
 echo "Test 17: aligned values (multiple spaces after the colon) are trimmed"
 new_proj none
-printf 'roles:\n  coder:\n    claude:  haiku\n    codex:   gpt-5.3-codex\n    gemini:  "flash"\n' > "$P/.metaswarm/models.yaml"
+printf 'roles:\n  coder:\n    claude:  haiku\n    codex:   gpt-6.2-sol\n    gemini:  "flash"\n' > "$P/.metaswarm/models.yaml"
 run generate
 check "generate accepts aligned claude value" "$RC"
 grep -q '^model: haiku$' "$P/.claude/agents/metaswarm-coder.md" && pass "aligned claude value trimmed" || fail "aligned claude value"
 run resolve coder codex
-[ "$OUT" = "gpt-5.3-codex" ] && pass "aligned codex value trimmed" || fail "aligned codex: '$OUT'"
+[ "$OUT" = "gpt-6.2-sol" ] && pass "aligned codex value trimmed" || fail "aligned codex: '$OUT'"
 run resolve coder gemini
 [ "$OUT" = "flash" ] && pass "aligned + quoted gemini value" || fail "aligned quoted gemini: '$OUT'"
 
