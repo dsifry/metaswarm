@@ -434,9 +434,11 @@ snapshot before; then the same base-relative scope check and commit as Part 1, a
 for the run (stated in the accepted-risk text).
 
 **Review.** `--tools "Read,Grep,Glob"` (an allow list) and `--settings` (built with `jq`) allowing `Read`/`Grep`/
-`Glob` only under the worktree and denying them under `~` elsewhere (allow rules for the worktree's absolute path
-take precedence, so a worktree inside `HOME`, the usual case, stays readable; WU1 verifies the precedence and a
-positive test reads a file in a worktree under the fake `HOME`), so a prompt-injected diff cannot make the
+`Glob` only under the worktree, with no home-wide deny (in Claude Code a deny always beats an allow, so a `~` deny
+would hide a worktree inside `HOME`). A headless run cannot approve reads outside its working folder; WU1 verifies
+that on the real `claude`, and if an outside read is allowed the adapter also denies the named secret paths
+(`~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.config/gh`, `~/.netrc` and similar) and the README states the limit (C19). A
+positive test reads a file in a worktree under the fake `HOME`, so a prompt-injected diff cannot make the
 reviewer quote `~/.config/gh` or `~/.ssh` into the verdict; the `agy` review gets the same worktree-only read rule
 if its settings support path patterns (WU1), else the README states the limit; `--json-schema` with the shared verdict schema, diff and
 test output in the prompt, worktree snapshot compared before/after.
@@ -969,6 +971,10 @@ metaswarm-agents.sh` because plugin `bin/` is on the agent's PATH (verified).
   only when a compare against it says unchanged; a real change fails the review and is shown to the user, never
   re-run; only a check error gets one re-run, against the original picture. — confirmed by the user: "A" (option
   text: "fix the rule once, as a whole")
+
+- C19. The `claude` review read rule: allow the worktree only, rely on Claude Code's headless default to refuse
+  outside reads (verified in WU1), and fall back to denying named secret folders if it does not. — confirmed by the
+  user: "1A" (plan review gate round 3; option text: "use Claude Code's default limits, with a backstop")
 
 ## 10. Left to the builder
 
