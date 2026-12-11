@@ -3,7 +3,7 @@
 - Issue: #137 (epic bead `ms-dkl`, child bug `ms-dkl.1`)
 - Release: 0.99.3 (on `main`, untagged; the marketplace still lists 0.99.1)
 - Date: 2026-12-10 (revision 2: 2026-12-11)
-- Status: revision 2, after design review gate occurrence 1 (round 1 Clarify answered: "1B 2A", "12A")
+- Status: revision 3, after design review gate occurrence 2 (Clarify answered: "1B 2A", "12A", then "1A 2A")
 
 ## 1. Intent and why
 
@@ -196,39 +196,76 @@ works is `ready`, with warnings, never `degraded`. `/external-tools-health` prin
 
 **Common invocation.** `cd <worktree> && env -i HOME="$HOME" PATH="$PATH" USER="$USER" LANG="$LANG" TMPDIR="$TMPDIR"
 agy -p "<prompt>" --output-format json
---model <id> --print-timeout <adapter timeout − 15 s> --disable-slash-commands --settings '<json>'`. No `--effort`,
+--model <id> --print-timeout <max(adapter timeout − 15 s, 30 s)> --disable-slash-commands --settings '<json>'`. No `--effort`,
 no `-c`/`--conversation`, no `--add-dir`, no `--dangerously-skip-permissions`. Prompts over a size threshold go
 through `--input-format stream-json --output-format stream-json` on stdin (builder: threshold and the final-event
 parse). `--settings` JSON is built with `jq` from data, never by string interpolation. The first work unit verifies
 that `agy` under this `env -i` picks the same login as an interactive run (the `claude` probes showed a dropped `USER`
 silently switches logins).
 
+**Isolation from the user's `agy` setup.** Headless `agy -p` runs fire installed plugins' hooks and load their rules
+(spike), which would include metaswarm itself once installed, plus third-party hooks and MCP servers. Adapter runs
+must stay a single bounded call:
+1. WU1 looks for an `agy` flag or `--settings` key that disables plugins, hooks, rules and MCP for one run, and uses
+   it if it exists.
+2. Always, the adapter passes `METASWARM_ADAPTER_RUN=1` through `env -i`. metaswarm's hooks emit `{}` under it, the
+   always-on rule tells the agent it is an adapter run with no orchestration, and `metaswarm-host.sh reviewers`
+   returns an empty list under it (no nested routing; every adapter also refuses `implement`/`review` under it with
+   `error_type:"nested_run"`).
+3. If step 1 finds nothing, `docs/README.antigravity.md` states that third-party `agy` hooks and MCP servers still
+   run inside adapter calls.
+
+Model ids from `models.yaml` or the built-in map must match `^[A-Za-z0-9][A-Za-z0-9._-]*$` (no leading `-`, no
+whitespace); anything else is a validation error, never passed to `--model`.
+
 **Implement (decision 1B: any shell command, an accepted and documented risk — see "Accepted risk" below).**
 `--mode accept-edits --settings '{"permissions":{"allow":["command(*)"]}}'`, cwd = worktree. If the user sets
 `adapters.antigravity.allowed_commands` (optional, unset by default), the allow list is built from it instead
 (`command(<cmd>*)` per entry, built with `jq`; the exact `agy` wildcard syntax is verified in the first work unit).
-A worktree snapshot is taken before the run (see "Worktree snapshot"); then the
-existing commit + `verify_scope` path (always, as `gemini.sh` does), commit author
-`Antigravity CLI <noreply@google.com>`, message `feat: antigravity implement (attempt N)`, commit only if changes
-are staged (as `codex.sh`).
+**Scope check against the pre-run base (fixes a defect in today's path).** Today `codex.sh` and `gemini.sh` commit
+first and then run `verify_scope`, which diffs against the new HEAD and so never sees anything; an agent that runs
+`git commit` itself also moves HEAD past it. The new adapters instead:
+1. record the base SHA and branch before the run (part of the snapshot);
+2. after the run, refuse with `scope_violation` if the branch changed or HEAD is not the base or a descendant of it;
+3. compute the change set as `base..worktree` (committed by the agent, staged, unstaged and untracked) and check it
+   against `--context-dir` scope, reverting out-of-scope files as `verify_scope` does today;
+4. only then commit (author `Antigravity CLI <noreply@google.com>`, message `feat: antigravity implement (attempt
+   N)`, only if changes are staged), and report `files_changed` and `diff_stats` from `base..HEAD`.
+`codex.sh` and `gemini.sh` keep today's behaviour in this release; their defect is filed as a separate issue.
 
-**Review.** `--mode accept-edits` (never the default `auto`, which wrote outside the workspace in probes) with
-`--settings` denying every edit tool named in the test-pinned `agy` tool list (at least `write_file(*)`) and
-`command(*)`, plus `--json-schema` for the verdict. The diff, test output and spec go in the prompt (as `gemini.sh`
+**Review (decision 2A of the second clarification: allow list).** `--mode accept-edits` (never the default `auto`,
+which wrote outside the workspace in probes). The run may use only the read tools in the test-pinned `agy` tool
+list: if `agy` settings support deny-by-default with an allow list (verified in WU1), that is used; otherwise the
+adapter reads `agy`'s tool registry for the run and refuses the review (`error_type:"unpinned_tools"`) when it lists
+any tool not in the pinned list, and also refuses when `agy --version` is above the newest tested version (health
+reports that as `ready` with a warning; only review refuses). MCP servers are disabled for the run if `agy` supports
+it (WU1). `--json-schema` carries the shared verdict schema `skills/external-tools/review-verdict.schema.json`,
+used by both adapters. The diff, test output and spec go in the prompt (as `gemini.sh`
 does today), and the prompt states that shell and edit tools are unavailable. `structured_output` is copied into
 `raw_log` unchanged. A worktree snapshot is taken before the run and compared after it; any difference is
 `error_type:"scope_violation"` and the verdict is discarded.
 
-**Worktree snapshot (shared helper `worktree_snapshot` in `_common.sh`).** Reviews run on uncommitted work, so the
-tree is usually dirty before the reviewer starts; the check compares before with after, never "must be clean". The
-snapshot records `git rev-parse HEAD`, the current branch (or detached state), `git stash list | wc -l`,
-`git status --porcelain=v1 --ignored -z`, and a content hash of every modified, untracked and ignored file outside
-`.git` (ignored directories that are large build outputs, e.g. `node_modules`, are hashed by listing, not content).
-Any difference between the two snapshots is a change. The same helper is used by both adapters' review paths and by
-the orchestrator's check after every read-only agent inside `agy` (Part 3 item 7).
+**Worktree snapshot (standalone `bin/metaswarm-snapshot.sh`; `_common.sh` calls it through the same lookup chain
+as `configured_model`, so dependencies run one way).** Reviews run on uncommitted work, so the tree is usually dirty
+before the reviewer starts; the check compares before with after, never "must be clean". Scope (decision 2A of the
+second clarification):
+- recorded: `git rev-parse HEAD`, the branch (or detached state), `git stash list | wc -l`,
+  `git status --porcelain=v1 -z` (tracked and untracked, not ignored), a content hash of every modified and
+  untracked file, and a hash of `.git/config` and `.git/hooks/` (the common dir for linked worktrees), so a planted
+  hook or `core.hooksPath` is caught;
+- ignored files are not checked, except under paths listed in `snapshot.watch_ignored` in
+  `.metaswarm/external-tools.yaml` (default empty). `.beads/` and test caches are never checked, so reviewers can run
+  `bd close`/`bd update` as their prompts require;
+- CLI: `metaswarm-snapshot.sh` prints one opaque line (a hash plus the base SHA and branch) and exits 0;
+  `metaswarm-snapshot.sh --compare <line>` exits 0 when unchanged and 1 when changed, printing one summary line of
+  what changed (e.g. "HEAD moved", "2 files changed", ".git/hooks changed"). The orchestrator keeps the "before" line
+  in its own context, never in a file the reviewer can write.
+The same command is used by both adapters' review paths and by the orchestrator around every read-only agent inside
+`agy` (Part 3 item 7).
 
-**Success test (keyed on the deliverable).** Implement: exit 0, `status=="SUCCESS"`, non-empty `response`, and
-`verify_scope` passes; denied actions are recorded in the envelope's `warnings` and `raw_log`, and make the run fail
+**Success test (keyed on the deliverable).** Implement: exit 0, `status=="SUCCESS"`, non-empty `response`, and the
+base-relative scope check passes; denied actions are recorded in the envelope's `warnings` (a new optional array in
+the `emit_json` run envelope, documented in SKILL.md; existing consumers ignore it) and `raw_log`, and make the run fail
 (`permission_denied`) only when the run produced no change. Review: exit 0, `status=="SUCCESS"`,
 `structured_output` present and schema-valid, and the snapshot unchanged; denied actions are recorded, not fatal.
 Otherwise `emit_error` with:
@@ -238,13 +275,16 @@ Otherwise `emit_error` with:
 | exit 3 or `finished_reason=="print_timeout"`, or 124 from `safe_invoke` | `timeout` |
 | exit 127 | `tool_not_installed` |
 | exit 2 | `usage_error` (new) |
-| non-empty `denied_actions` | `permission_denied` (new) |
+| non-empty `denied_actions` **and** an implement run with no change (otherwise recorded as `warnings`) | `permission_denied` (new) |
 | `error` matches auth/sign in | `auth_expired` |
 | `error` matches quota / `NON_RETRYABLE_QUOTA_EXCEEDED` / rate | `rate_limited` |
 | `error` matches "invalid model selection" | `model_unavailable` (new) |
 | empty `response`, exit 0 | `empty_response` (new) |
-| snapshot changed during review, or `verify_scope` reverts during implement | `scope_violation` (new) |
-| adapter of the host's own family called | `same_family` (new) |
+| snapshot changed during review; branch switch, non-descendant HEAD or out-of-scope files during implement | `scope_violation` (new) |
+| adapter of the host's own family called (exit 1; message names the host and the usable adapters from `metaswarm-host.sh reviewers`) | `same_family` (new) |
+| `METASWARM_ADAPTER_RUN=1` set (a nested call from inside an adapter run) | `nested_run` (new) |
+| review only: tool registry lists unpinned tools, or `agy` above the tested range | `unpinned_tools` (new) |
+| implement only: no per-user acknowledgement (decision 1A of the second clarification) | `consent_required` (new) |
 | anything else | `tool_crash` |
 
 `emit_error` gains an optional explicit `error_type` argument; each new adapter classifies from its own JSON
@@ -258,6 +298,9 @@ new type:
 | `usage_error` | skip, no retry; report as a metaswarm bug |
 | `permission_denied` | skip, no retry |
 | `scope_violation` | discard the result, skip the adapter for this work unit, report it |
+| `nested_run` | skip, no retry |
+| `unpinned_tools` | skip, no retry; report the tool names and version |
+| `consent_required` | skip, no retry; report the one command that grants it |
 | `model_unavailable` | retry once with the fallback tier |
 | `empty_response` | retry once, then skip |
 
@@ -274,7 +317,8 @@ new type:
 **Built-in tier map.** Existing users' `.metaswarm/models.yaml` files never gain the new keys (setup does not
 rewrite an existing file and the Codex-style refresh only rewrites existing lines). So `antigravity.sh` carries the
 same role → tier table built in, used whenever `resolve <role> antigravity` returns empty; with no `--role` it uses
-`gemini-4-neon-high`. A user's `antigravity:` key, when present, wins. Before invoking, the adapter checks the chosen
+`gemini-4-neon-high`. A user's `antigravity:` key, when present, wins. A drift test keeps the built-in table and `templates/models.yaml`
+identical. Before invoking, the adapter checks the chosen
 id against `agy models` (cached per day under `$HOME/.cache/metaswarm/`) and applies the "best listed tier"
 fallback below at run time, so C3 holds for existing and new configs alike.
 
@@ -284,10 +328,25 @@ replaced by the best listed tier in the order Carbon > Neon > Hydrogen at the sa
 starting `claude-` is rejected for the `antigravity:` key (validation error). Setup and update run the refresh as
 they do for Codex.
 
-**`gemini.sh` deprecation.** `gemini.sh` prints one stderr line on every call ("gemini.sh is deprecated for consumer
-plans: set adapters.antigravity.enabled: true in .metaswarm/external-tools.yaml and see docs/README.antigravity.md")
-and otherwise behaves as today. `templates/external-tools.yaml` gains an
-`adapters.antigravity` block; `adapters.gemini` stays, `enabled: false` by default in the template.
+**`gemini.sh` deprecation.** On `implement` and `review`, and on `health` only when `adapters.gemini.enabled` is
+true, `gemini.sh` prints one stderr line ("gemini.sh is deprecated for consumer plans: set
+adapters.antigravity.enabled: true in .metaswarm/external-tools.yaml; see docs/README.antigravity.md") and otherwise
+behaves as today. Routing picks up an enabled adapter even when an old `escalation_order` does not list it (Part 4).
+
+**Template blocks.** `templates/external-tools.yaml` gains:
+```yaml
+  antigravity:
+    enabled: false
+    timeout_seconds: 300
+    # allowed_commands: ["npm test", "npm run lint"]   # optional: narrows the implement shell (C12 default: any)
+  claude:
+    enabled: false
+    timeout_seconds: 300
+    # allowed_commands: []
+snapshot:
+  watch_ignored: []        # ignored paths the review change check should still watch
+```
+No `auth_env_var` or `sandbox` keys: both CLIs use their own login. `adapters.gemini` stays, `enabled: false`.
 
 ### Part 2 — `claude` adapter (`skills/external-tools/adapters/claude.sh`)
 
@@ -299,12 +358,15 @@ CLAUDE_CODE_DISABLE_CLAUDE_MDS=1 CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 claude -p --o
 **Implement (decision 1B).** `--permission-mode acceptEdits --allowedTools "Bash,Read,Grep,Glob,Edit,Write"` (any
 shell command; the same accepted risk as `agy`). If `adapters.claude.allowed_commands` is set (optional, unset by
 default), `Bash` is replaced by `Bash(<cmd>*)` per entry, built as argv elements, never interpolated. Worktree
-snapshot before; then commit + `verify_scope`, author `Claude Code <noreply@anthropic.com>`.
+snapshot before; then the same base-relative scope check and commit as Part 1, author
+`Claude Code <noreply@anthropic.com>`. `--setting-sources=` also drops the user's own Claude permission deny rules
+for the run (stated in the accepted-risk text).
 
-**Review.** `--tools "Read,Grep,Glob"`, diff and test output in the prompt, worktree snapshot compared before/after.
+**Review.** `--tools "Read,Grep,Glob"` (an allow list), `--json-schema` with the shared verdict schema, diff and
+test output in the prompt, worktree snapshot compared before/after.
 
 **Success test (keyed on the deliverable).** exit 0, `is_error==false`, a non-empty `result`; implement also needs
-`verify_scope` to pass, review a parseable verdict and an unchanged snapshot. `permission_denials` are recorded in
+the base-relative scope check to pass, review a schema-valid verdict and an unchanged snapshot. `permission_denials` are recorded in
 `warnings`, and fail the run (`permission_denied`) only when an implement run produced no change. Errors are
 classified from `subtype`, `terminal_reason` and `api_error_status` (builder maps them onto the same `error_type`
 list; recorded probe envelopes seed the fixtures).
@@ -326,12 +388,22 @@ either adapter is enabled, and in `docs/README.antigravity.md`:
 
 - An `agy` or `claude` implement run can run any command as the user, with the user's `HOME`: it can reach stored
   `git`/`gh` credentials, push, comment on PRs, install packages, and write outside the worktree.
-- metaswarm detects changes inside the worktree (snapshot, `verify_scope`) and HEAD or branch moves, but cannot see
-  effects outside the worktree.
+- metaswarm detects changes inside the worktree, commits the agent made itself, and HEAD or branch moves (the
+  base-relative scope check), but cannot see effects outside the worktree. `--setting-sources=` means the user's own
+  Claude deny rules do not apply to `claude` implement runs.
 - What limits it: both adapters ship disabled (C10) and are enabled per project; `env -i` passes only `HOME`, `PATH`,
   `USER`, `LANG`, `TMPDIR` (no API keys or tokens from the environment); reviewers through adapters never get a shell
   or edit tools; and `adapters.<tool>.allowed_commands` lets a user narrow the shell to a list.
 - Host detection steers routing only. It is never a security control (environment variables are trivially set).
+
+**Per-user consent (decision 1A of the second clarification).** `.metaswarm/external-tools.yaml` is committed, so a
+teammate's `enabled: true` is not consent from everyone on the repo. An `implement` run of the `antigravity` or
+`claude` adapter therefore also needs a per-user acknowledgement in the gitignored
+`.metaswarm/external-tools.local.yaml` (`consent: {antigravity: <date>, claude: <date>}`). `/setup` writes it after
+showing the risk statement and getting a yes; `metaswarm-agents.sh consent <tool>` writes it after printing the same
+statement. Without it the adapter refuses `implement` with `consent_required` and prints that command. Reviews have no
+shell, so they need only the committed `enabled` flag. `/setup` adds `.metaswarm/external-tools.local.yaml` to
+`.gitignore`; a test checks that it is ignored. Health reports the missing acknowledgement as a `warnings` entry.
 
 ### Part 3 — metaswarm as a native `agy` plugin
 
@@ -381,11 +453,11 @@ New and changed files (all at the repo root, which is the plugin root):
      role overrides `mechanical-coder`, `citation-checker` → `flash`; reviewers, `debugger`, `security-coder`,
      `supercoder` → `pro`.
    - `tools:` for the 8 roles with `disallowedTools: Write, Edit, NotebookEdit`: a read-and-shell list with no
-     write tools (decision 10A). Because a shell can still write, the orchestrator takes a worktree snapshot (Part 1
-     helper, run as `metaswarm-agents.sh snapshot` so the orchestrator can call it from `run_command`) before each
-     read-only agent and compares after it returns; any change — files, ignored files, HEAD, branch or stash — fails
-     that review (`scope_violation`) and is reported, never counted (C9's "any change", implemented without a
-     clean-tree assumption). The exact names are taken from a runtime check in the first work unit (the spike showed
+     write tools (decision 10A). Because a shell can still write, the orchestrator runs `metaswarm-snapshot.sh`
+     (Part 1; on PATH from the plugin `bin/`) before each read-only agent and `--compare` after it returns; any
+     change in its scope — tracked or untracked files, `.git/config`/hooks, HEAD, branch or stash — fails that review
+     (`scope_violation`) and is reported, never counted (C9's "any change", implemented without a clean-tree
+     assumption; `bd` writes under `.beads/` are allowed, C15). The exact names are taken from a runtime check in the first work unit (the spike showed
      `read_file` works and `grep_search` is silently absent); every name in the list must appear in a test-pinned
      allowlist of names verified on 1.5.28. Other roles omit `tools:` (inherit) unless that check shows omission
      means "no tools".
@@ -446,10 +518,16 @@ metaswarm-agents.sh` because plugin `bin/` is on the agent's PATH (verified).
   for this host (applying same-family refusal, `enabled` flags and the `claude`/`host` alias), so C10 routing is
   tested in code, not by reading SKILL.md. Adapters gain a `--host` flag in `parse_args`, passed through to the
   resolver.
+- Host signals still to verify in WU1: the Codex variables, and whether the Gemini CLI exports one to shell
+  commands (e.g. `GEMINI_CLI`); a verified Gemini signal joins step 3. If the Codex signal is absent, the Codex
+  instruction files (`AGENTS.md` Codex section, `skills/start/references/codex-tools.md`) set `METASWARM_HOST=codex`,
+  as `GEMINI.md` does for the Gemini CLI. An invalid `METASWARM_HOST` value is ignored with a warning (resolution
+  continues at step 3); under `unknown`, the JSON reports `"host":"unknown","family":"anthropic"`.
 - **Family map**: `claude` → anthropic, `codex` → openai, `antigravity` → google, `gemini` → google.
 - **Rules**: an adapter whose family equals the host's reports `unavailable` ("same family as host") in health and
   refuses `implement`/`review` with `error_type:"same_family"`. Cross-model review picks from adapters of other
-  families in `escalation_order`. When none is available the orchestrator says so in its report
+  families in `escalation_order`; an adapter with `enabled: true` that the list does not name (an old config) is
+  inserted just before `host` (or at the end), with one warning naming the line to add. When none is available the orchestrator says so in its report
   ("cross-model review unavailable: no other family") and falls back to the host's own reviewers; it never labels
   that as cross-model.
 - **`escalation_order`**: gains a `host` token (the orchestrating CLI's own subagents). `claude` stays accepted as an
@@ -459,8 +537,10 @@ metaswarm-agents.sh` because plugin `bin/` is on the agent's PATH (verified).
   `adapters.claude.enabled: false`. `claude` in `escalation_order` means the `claude` adapter only when
   `adapters.claude.enabled: true`; otherwise it means `host`, so an existing config never starts spending the
   Claude subscription on its own. `/update` never rewrites `.metaswarm/external-tools.yaml`; it prints one line
-  naming the new adapters and how to enable them. `/setup` asks (a decision request) when it finds `agy` or `claude`
-  installed and logged in.
+  naming the new adapters, how to enable them and the per-user `consent` command, and linking "Upgrading to 0.99.3".
+  `/setup` asks (a decision request that states the C12 risk) when it finds `agy` or `claude` installed and logged
+  in, and writes the per-user acknowledgement on a yes. `/external-tools-health` also prints `metaswarm-host.sh
+  reviewers`, so the user sees which adapters will actually be used.
 - **`unknown` host**: routes as a Claude host (so `claude.sh` refuses as same-family; `codex` and `antigravity` are
   allowed), and prints one warning: "metaswarm could not detect its host; set METASWARM_HOST or pass --host
   (claude|codex|antigravity|gemini)".
@@ -486,8 +566,26 @@ metaswarm-agents.sh` because plugin `bin/` is on the agent's PATH (verified).
   antigravity), `ANTIGRAVITY_AGENT` overriding `--host codex` with a warning, invalid `--host` exit 2, family refusal,
   `metaswarm-host.sh reviewers` for every host × enabled-flag combination in the "Who uses what" table, and the
   `claude`/`host` alias.
-- **Worktree snapshot**: a pre-dirty tree with no change passes; each of a file edit, a new untracked file, a write
-  to an ignored file, `git checkout <other>`, `git commit`, `git stash` and a branch switch is detected.
+- **Worktree snapshot** (`tests/external-tools/test-worktree-snapshot.sh`): a pre-dirty tree with no change passes;
+  `bd`-style writes under `.beads/` and a test cache pass; each of a file edit, a new untracked file, a write under a
+  `watch_ignored` path, `git checkout <other>`, `git commit`, `git stash`, a branch switch, a new `.git/hooks/` file
+  and a `core.hooksPath` change is detected; `--compare` exit codes and summary line.
+- **Scope against base**: an agent that commits an out-of-scope file itself → `scope_violation`; an agent that
+  switches branch → `scope_violation`; in-scope self-commit plus uncommitted edits → success with the right
+  `files_changed`.
+- **Isolation and consent**: `METASWARM_ADAPTER_RUN=1` makes the hooks emit `{}`, `reviewers` return `[]` and every
+  adapter refuse with `nested_run`; implement without the local acknowledgement → `consent_required`, with it →
+  runs; review needs no acknowledgement; `.metaswarm/external-tools.local.yaml` is gitignored after `/setup`.
+- **Review allow list**: a fake `agy` whose registry lists an unpinned tool, or whose version is above the tested
+  range → `unpinned_tools`; both adapters' verdicts validate against `review-verdict.schema.json`.
+- **Routing upgrade path**: an old `["codex","gemini","claude"]` config with `antigravity.enabled: true` routes to
+  `antigravity` with a warning; invalid `METASWARM_HOST` is ignored with a warning.
+- **Validation**: model ids with a leading `-` or whitespace are rejected; `--print-timeout` never below 30 s.
+- **Manifests**: `.antigravity-plugin/plugin.json` joins the per-host manifest checks in
+  `tests/agents/test-research-roles.sh` and `tests/agents/test-design-gate-reviewers.sh`.
+- **Test files**: new suites live at `tests/external-tools/test-antigravity-adapter.sh`, `test-claude-adapter.sh`,
+  `test-host-routing.sh`, `test-worktree-snapshot.sh`, `tests/antigravity/test-plugin-*.sh` and `tests/docs/test-docs-antigravity.sh`, all matching
+  the enforcement glob `tests/*/test-*.sh`.
 - **Success contract**: implement with denials that still produced a change succeeds with `warnings`; denials and
   no change → `permission_denied`; review with denials and a valid verdict succeeds; `same_family` and
   `scope_violation` envelopes; `codex.sh`/`gemini.sh` classification unchanged (regression test).
@@ -509,11 +607,18 @@ metaswarm-agents.sh` because plugin `bin/` is on the agent's PATH (verified).
   enforcement loop) that, on this machine: installs the plugin from the branch checkout into `agy` as `metaswarm`
   (so the fixed paths are exercised; it refuses to run if a `metaswarm` plugin is already installed, unless
   `--replace`, in which case it reinstalls the previous source afterwards),
-  runs a short session checking the hook, rule, a wrapper skill, `/setup`'s plugin-root resolution, a read-only
-  reviewer refusing a write, and `metaswarm-agents.sh` via `command -v`; runs `antigravity.sh
-  health|implement|review` and `claude.sh health|implement|review` against a scratch repo on `/Volumes/Mini`;
-  checks `metaswarm-host.sh` inside a real `agy` session and, when `codex` is installed, inside `codex exec`
-  (confirming the Codex signal); uninstalls; prints a pass/fail table. Before replacing anything it records the
+  runs a short session checking the hook, rule, a wrapper skill, a generated `metaswarm-<role>` agent loading from
+  `antigravity/agents/`, `/setup`'s plugin-root resolution, a read-only reviewer refusing a write, and
+  `metaswarm-agents.sh` via `command -v`; runs `antigravity.sh health|implement|review` and `claude.sh
+  health|implement|review` against a scratch repo on `/Volumes/Mini`, passing `--host` explicitly so the result does
+  not depend on the CLI that launched the script; **end to end**: an `agy` session acting as orchestrator runs
+  `metaswarm-host.sh reviewers` and a cross-family adapter review (`codex.sh` or `claude.sh`) through its own
+  command tool and gets a schema-valid verdict back within the adapter timeout, and, when `codex` is installed, a
+  `codex exec` session does the same with `antigravity.sh` or `claude.sh` (WU1 records `agy`'s command timeout and
+  Codex's sandbox and network behaviour; any needed setting goes in `docs/README.antigravity.md`); checks
+  `metaswarm-host.sh` inside both (confirming the Codex signal); checks that an adapter run inside `agy` does not
+  start nested orchestration; uninstalls; prints a pass/fail table. It prints only that table: no raw usage or auth
+  JSON, emails or paths under `HOME`. Before replacing anything it records the
   `agy plugin list --json` entry, restores it from an `EXIT`/`INT` trap, and on failure prints the manual restore
   command. Its output is pasted into the PR.
 
@@ -532,8 +637,13 @@ metaswarm-agents.sh` because plugin `bin/` is on the agent's PATH (verified).
 - **Breaking or visible changes (for the CHANGELOG):** the template `escalation_order` becomes
   `["codex","antigravity","host"]`; `adapters.gemini` disabled in the template; `gemini.sh` prints a deprecation line
   on stderr; the five oversized skills gain a first line for all hosts; `session-start.sh` auto-detection no longer
-  takes a bare `PLUGIN_ROOT` as Codex when `--antigravity` is passed; new `error_type` values and optional health
-  keys `reason`/`warnings`.
+  takes a bare `PLUGIN_ROOT` as Codex when `--antigravity` is passed; new `error_type` values, optional health keys
+  `reason`/`warnings` and an optional run-envelope `warnings`; `codex.sh` now refuses under a Codex host and
+  `gemini.sh` under an Antigravity or Gemini CLI host (same family), so a Codex-host user gets host-only review until
+  they enable `antigravity` or `claude` (said in "Upgrading to 0.99.3"); coding adapters need a per-user
+  acknowledgement; new gitignored `.metaswarm/external-tools.local.yaml`.
+- **After release**: re-run `tests/live/prove-antigravity.sh` on each new `agy` minor version (a recurring
+  follow-up task), and raise the tested-range maximum only after it passes.
 
 **Risks**
 
@@ -541,7 +651,10 @@ metaswarm-agents.sh` because plugin `bin/` is on the agent's PATH (verified).
 |---|---|---|
 | `agy` changes headless flags or JSON weekly | minimum version in health, recorded envelopes, live proof before tag | WU2, WU8 |
 | Coding adapters run any command (accepted, C12) | off by default, `/setup` states the risk, optional `allowed_commands`, docs | WU2, WU3, WU9 |
-| Codex host signal unverified | verified in WU1 and in the live proof; `unknown` warns | WU1, WU8 |
+| Codex host signal unverified | verified in WU1 and the live proof; fallback `METASWARM_HOST=codex` from Codex instruction files | WU1, WU8 |
+| Adapter runs load the user's `agy` plugins (nested orchestration) | WU1 isolation flag; `METASWARM_ADAPTER_RUN` marker; `nested_run` | WU1, WU2, WU6 |
+| Shared config turns on any-shell adapters for teammates | per-user acknowledgement (`consent_required`) | WU2, WU3, WU7 |
+| Session log keeps full prompts and output | log file created mode 600; `raw_log` capped in the session log | WU2, WU3 |
 | `claude -p` subscription policy changes (`--bare` default) | health warning outside the tested range | WU3 |
 | Read-only agent in `agy` changes the tree through its shell | before/after snapshot, review discarded | WU1, WU5 |
 | `agy` login selection under `env -i` | verified in WU1 | WU1 |
@@ -551,9 +664,8 @@ metaswarm-agents.sh` because plugin `bin/` is on the agent's PATH (verified).
 
 ### Assumptions (unconfirmed)
 
-- A2. Review through either adapter has no shell and no edit tools (`agy`: `--mode accept-edits` plus deny rules;
-  `claude`: `--tools "Read,Grep,Glob"`), gets the diff and test output in the prompt, and succeeds on its verdict;
-  denials are recorded, not fatal. — source: agent-proposed (revised after design gate round 1)
+- A2. Review through either adapter gets the diff and test output in the prompt and succeeds on its verdict;
+  denials are recorded, not fatal (tool limits are C15). — source: agent-proposed (revised after design gate round 1)
 - A3. Roles not named in decision 3A (researchers, planner, pr-shepherd, knowledge-curator, citation-checker, …) get
   `gemini-4-neon-high` in the `antigravity:` key. — source: agent-proposed
 - A4. Minimum versions: `agy` 1.5.22, Claude Code 2.1.302. — source: agent-proposed
@@ -580,8 +692,10 @@ metaswarm-agents.sh` because plugin `bin/` is on the agent's PATH (verified).
   — source: agent-proposed (design gate round 1)
 - A17. A working adapter reports `ready` with `warnings`, never `degraded`; health gains optional `reason` and
   `warnings` keys. — source: agent-proposed (design gate round 1)
-- A18. The worktree snapshot (HEAD, branch, stash count, porcelain with ignored files, content hashes) is the single
-  change check for adapter reviews and read-only `agy` agents. — source: agent-proposed (design gate round 1)
+- A19. Adapter runs are isolated by an `agy` flag if one exists, and always by `METASWARM_ADAPTER_RUN=1` with the
+  `nested_run` refusal. — source: agent-proposed (design gate occurrence 2)
+- A20. New adapters check scope against the pre-run base SHA before committing; `codex.sh`/`gemini.sh` keep today's
+  path in 0.99.3 and their defect is filed separately. — source: agent-proposed (design gate occurrence 2)
 
 ### Confirmed
 
@@ -615,6 +729,16 @@ metaswarm-agents.sh` because plugin `bin/` is on the agent's PATH (verified).
   environment signals. `AGENTS.md` names no host and tells the orchestrator to run `metaswarm-host.sh`; `CLAUDE.md`
   and `GEMINI.md` name theirs; `/setup` on `agy` adds an Antigravity section to the shared `AGENTS.md`; host
   detection is routing only, never a security control. — confirmed by the user: "2A"
+- C14. An `implement` run of the `antigravity` or `claude` adapter needs each person's own acknowledgement on their
+  machine (gitignored `.metaswarm/external-tools.local.yaml`, written by `/setup` after the risk statement, or by
+  `metaswarm-agents.sh consent`); without it the run refuses with `consent_required`; reviews need only the committed
+  `enabled` flag. — confirmed by the user: "1A" (second clarification; option text: "each person says yes once on
+  their own machine")
+- C15. Reviewer isolation: adapter reviews through `agy` use only listed read tools (allow list, or refusal when
+  `agy` shows an unpinned tool or a version above the tested range), MCP off where supported; the change check covers
+  tracked and untracked files, HEAD, branch, stash, `.git/config` and `.git/hooks`, skips ignored files except
+  listed paths (`.beads/` and test caches never count), and the orchestrator keeps the "before" picture itself.
+  — confirmed by the user: "2A" (second clarification)
 
 ## 10. Left to the builder
 
@@ -625,4 +749,5 @@ metaswarm-agents.sh` because plugin `bin/` is on the agent's PATH (verified).
 - Wording of the always-on rule, wrapper skills and `antigravity-tools.md`, within the content listed.
 - Work-unit split (suggested: WU1 runtime checks + host resolver; WU2 `antigravity.sh` + models; WU3 `claude.sh`;
   WU4 routing in SKILL.md/templates; WU5 plugin packaging, generated agents/skills/rule; WU6 hooks; WU7 setup/status/
-  installer + `ms-dkl.1`; WU8 live proof script; WU9 documentation pass and release notes (C11)).
+  installer, consent + `ms-dkl.1`; WU8 live proof script; WU9 documentation pass and release notes (C11)). WU1 also
+  ships `bin/metaswarm-snapshot.sh` and the shared verdict schema, which WU2, WU3 and WU5 use.
