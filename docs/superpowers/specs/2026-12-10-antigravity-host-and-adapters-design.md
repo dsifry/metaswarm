@@ -2,8 +2,8 @@
 
 - Issue: #137 (epic bead `ms-dkl`, child bug `ms-dkl.1`)
 - Release: 0.99.3 (on `main`, untagged; the marketplace still lists 0.99.1)
-- Date: 2026-12-10 (revision 2: 2026-12-11)
-- Status: revision 3, after design review gate occurrence 2 (Clarify answered: "1B 2A", "12A", then "1A 2A"); revision 4 after occurrence 3 round 1
+- Date: 2026-12-10 (revisions 2-5: 2026-12-11)
+- Status: revision 5, after design review gate occurrence 3 (Clarify answers so far: "1B 2A", "12A", "1A 2A", "1B")
 
 ## 1. Intent and why
 
@@ -322,7 +322,7 @@ new type:
 | `scope_violation` | discard the result, skip the adapter for this work unit, report it |
 | `nested_run` | skip, no retry |
 | `unpinned_tools` | skip, no retry; report the tool names and version |
-| `consent_required` | skip, no retry; report the one command that grants it |
+| `consent_required` | skip for this run, fall back to the next coder, and ask the user (a decision request showing the risk statement); grant only on an explicit yes |
 | `model_unavailable` | retry once with the fallback tier |
 | `empty_response` | retry once, then skip |
 
@@ -424,17 +424,32 @@ either adapter is enabled, and in `docs/README.antigravity.md`:
 **Per-user consent (decision 1A of the second clarification).** `.metaswarm/external-tools.yaml` is committed, so a
 teammate's `enabled: true` is not consent from everyone on the repo. An `implement` run of the `antigravity` or
 `claude` adapter therefore also needs the person's own acknowledgement, stored **outside the repository** in
-`${XDG_CONFIG_HOME:-$HOME/.config}/metaswarm/consent.yaml` (directory mode 700, file mode 600), keyed by the
+`${XDG_CONFIG_HOME:-$HOME/.config}/metaswarm/consent.json` (directory mode 700, file mode 600; JSON read and written
+only with `jq`, so paths with spaces, colons or quotes cannot corrupt or forge entries), keyed by the
 repository's common git directory (`git rev-parse --path-format=absolute --git-common-dir`), so it can never be
 committed, is never shared with teammates, and is found from every linked worktree where orchestrated implement
-runs. Entry: `<common-dir>: {antigravity: {date, risk_version}, claude: {date, risk_version}}`.
-- Written by `/setup` after showing the risk statement and getting a yes, or by `metaswarm-host.sh consent <tool>`
-  after printing the same statement and asking; `metaswarm-host.sh consent --revoke <tool>` removes it;
-  `metaswarm-host.sh consent --list` shows it.
+runs. Entry: `{"<common-dir>": {"antigravity": {"date", "risk_version"}, "claude": {...}}}`.
+- **How the yes is given (decision 1B of the third clarification: a yes in chat counts).** The agent (in `/setup`,
+  or when it meets `consent_required`) shows the risk statement to the user as a decision request. Only after the
+  user explicitly answers yes to that request does it run `metaswarm-host.sh consent <tool> --accept
+  --risk-version <N>`, which writes the entry only when `<N>` is the current risk statement version. Instruction
+  files (the always-on rule, `CLAUDE.md`/`AGENTS.md`/`GEMINI.md` templates, the external-tools skill) state that
+  consent is never granted without that explicit answer, and that standing instructions such as "keep going" or
+  "use your judgment" never count as one. On `consent_required` the orchestrator skips the adapter for that run,
+  falls back to the next coder in `reviewers`' implement list, and asks the user; it never retries the adapter
+  until the user has answered.
+- The same command also works by hand: run in a terminal without `--accept`, it prints the statement and asks the
+  user to type the tool name. With no terminal and no `--accept` it exits 2 with a message, never waits.
+- `metaswarm-host.sh consent --revoke <tool>` removes the entry; `metaswarm-host.sh consent --list` prints one JSON
+  line of this repo's entries; `metaswarm-host.sh consent --check <tool>` exits 0/1 and is what adapters call.
+- Every message that names the command prints its absolute path (resolved by the Part 3 item 9 order), not a bare
+  name, because the plugin `bin/` is not on a Claude Code or Codex user's terminal PATH.
+- The limit, stated in `docs/README.antigravity.md`: a coding agent runs as the user and could write the consent
+  file directly; the rule stops agents that follow their instructions and error messages, not a determined one.
 - `risk_version` is the version of the risk statement; when the statement changes, older acknowledgements stop
   counting and the user is asked again.
 - Without a valid entry the adapter refuses `implement` with `consent_required`, and `message` carries the command.
-  As defence in depth, the adapter also refuses if any file named `consent.yaml` or `external-tools.local.yaml` under
+  As defence in depth, the adapter also refuses if any file named `consent.json`, `consent.yaml` or `external-tools.local.yaml` under
   `.metaswarm/` is tracked by git (`git ls-files`), since that would mean someone tried to share consent.
 - Reviews have no shell, so they need only the committed `enabled` flag. Health reports a missing acknowledgement as
   a `warnings` entry, and `metaswarm-host.sh reviewers` leaves the adapter out of the implement list (below).
@@ -511,7 +526,9 @@ New and changed files (all at the repo root, which is the plugin root):
    `agy plugin install https://github.com/dsifry/metaswarm`; instruction file `AGENTS.md`, which `agy` reads in
    project directories). `skills/status/SKILL.md` gains `agy` checks. `skills/start/references/platform-adaptation.md`
    gains an Antigravity row in each table. On `agy`, `/setup` adds an Antigravity section to the shared
-   `AGENTS.md` (it does not replace the Codex content), and the `AGENTS.md` template names no host (Part 4).
+   `AGENTS.md` (it does not replace the Codex content; `write_instruction_file` checks for a distinct
+   "Antigravity" marker, since it skips any file that already mentions metaswarm), and the `hooks/session-start.sh`
+   self-heal maps `antigravity` to `AGENTS.md`, not the `CLAUDE.md` default, and the `AGENTS.md` template names no host (Part 4).
    **Plugin root on `agy`**: `agy`'s `run_command` has no `PLUGIN_ROOT`, `CLAUDE_PLUGIN_ROOT` or extension path, so
    every snippet in `skills/setup/SKILL.md`, `skills/status/SKILL.md`, the wrapper skills and the always-on rule that
    needs the plugin root resolves it in this order: `PLUGIN_ROOT`, `CLAUDE_PLUGIN_ROOT`, the existing Codex/Gemini
@@ -562,6 +579,11 @@ metaswarm-agents.sh` because plugin `bin/` is on the agent's PATH (verified).
   instruction files (`AGENTS.md` Codex section, `skills/start/references/codex-tools.md`) set `METASWARM_HOST=codex`,
   as `GEMINI.md` does for the Gemini CLI. An invalid `METASWARM_HOST` value is ignored with a warning (resolution
   continues at step 3); under `unknown`, the JSON reports `"host":"unknown","family":"anthropic"`.
+- **Single owner of shared rules.** `bin/metaswarm-host.sh` owns the family map, the consent check, the risk
+  statement version and the `agy` tested-version range (min 1.5.22; max counted per minor release, e.g. 1.5.x, so
+  `agy` patch releases do not trigger `unpinned_tools`). Adapters call it (`--check`, `family`, `agy-range`) and
+  never copy these values. `codex.sh` and `gemini.sh` also export `METASWARM_ADAPTER_RUN=1` to their child CLI (a
+  one-line change that does not alter their classification).
 - **Family map**: `claude` → anthropic, `codex` → openai, `antigravity` → google, `gemini` → google.
 - **Rules**: an adapter whose family equals the host's reports `unavailable` ("same family as host") in health and
   refuses `implement`/`review` with `error_type:"same_family"`. Cross-model review picks from adapters of other
@@ -617,7 +639,8 @@ metaswarm-agents.sh` because plugin `bin/` is on the agent's PATH (verified).
 - **Isolation and consent**: `METASWARM_ADAPTER_RUN=1` makes the hooks emit `{}`, `reviewers` return empty lists and
   every adapter refuse with `nested_run`; implement without an acknowledgement → `consent_required`, with it → runs,
   also from a linked worktree; an acknowledgement for another repo or an older `risk_version` does not count; a
-  tracked `.metaswarm/consent.yaml` → `consent_required`; `consent`, `--revoke` and `--list` behave as specified and
+  tracked `.metaswarm/consent.json` → `consent_required`; `consent` (interactive, `--accept --risk-version` with the
+  current and an old version, no-terminal-no-`--accept` exits 2 without waiting), `--check`, `--revoke` and `--list` behave as specified and
   write mode 600 under a mode 700 directory; `/setup` writes it only after a yes; review needs no acknowledgement;
   the pre-run refusal order.
 - **Implement hardening**: an agent that plants `.git/hooks/pre-commit` or sets `core.hooksPath` → `scope_violation`
@@ -629,7 +652,10 @@ metaswarm-agents.sh` because plugin `bin/` is on the agent's PATH (verified).
 - **Fixtures**: one recorded `claude -p` envelope per mapped `error_type` where it can be provoked, each synthesized
   one marked as such; `agy` and `claude` health, `log_session` and `raw_log` never contain an account email or key.
 - **Logs**: the new adapters create `~/.claude/sessions` mode 700 and their summary and per-run raw files mode 600.
-- **WU1 findings**: WU1 writes `tests/fixtures/agy/runtime-findings.json` (tool names, isolation flag, allow-list
+- **WU1 findings**: WU1 writes `tests/fixtures/agy/runtime-findings.json` (whether `plugin.json` `skills` accepts
+  extra directories and root `agents.json` registers `antigravity/agents/`, with a fallback location for each; a
+  `review_tool_control` outcome `allowlist | registry_command:<cmd> | none`, where `none` means `agy` review is refused
+  and the §8 decision request runs; tool names, isolation flag, allow-list
   support, wildcard and chaining semantics, host signals, `env -i` login, command timeout, Codex sandbox and
   network) and later suites read it, so the branch each WU takes is pinned by tests.
 - **Review allow list**: a fake `agy` whose registry lists an unpinned tool, or whose version is above the tested
@@ -700,7 +726,7 @@ metaswarm-agents.sh` because plugin `bin/` is on the agent's PATH (verified).
   `reason`/`warnings` and an optional run-envelope `warnings`; `codex.sh` now refuses under a Codex host and
   `gemini.sh` under an Antigravity or Gemini CLI host (same family), so a Codex-host user gets host-only review until
   they enable `antigravity` or `claude` (said in "Upgrading to 0.99.3"); coding adapters need a per-user
-  acknowledgement stored in `~/.config/metaswarm/consent.yaml`; a `models.yaml` with `antigravity:` keys fails to
+  acknowledgement stored in `~/.config/metaswarm/consent.json`; a `models.yaml` with `antigravity:` keys fails to
   parse on metaswarm 0.99.2 and older (mixed-version teams upgrade together).
 - **Coverage note**: new logic in `lib/sync-resources.js` and `lib/platform-detect.js` is covered by behavioural
   suites, as today; `tests/lib/coverage-gate.sh` line coverage stays limited to its current files.
@@ -756,7 +782,7 @@ metaswarm-agents.sh` because plugin `bin/` is on the agent's PATH (verified).
   `warnings` keys. — source: agent-proposed (design gate round 1)
 - A19. Adapter runs are isolated by an `agy` flag if one exists, and always by `METASWARM_ADAPTER_RUN=1` with the
   `nested_run` refusal. — source: agent-proposed (design gate occurrence 2)
-- A21. Consent is stored outside the repo in `~/.config/metaswarm/consent.yaml`, keyed by the repo's common git
+- A21. Consent is stored outside the repo in `~/.config/metaswarm/consent.json` (jq), keyed by the repo's common git
   directory, with a `risk_version`, a revoke command, and a refusal when a consent file is tracked by git (moved
   from the gitignored in-repo file after design gate occurrence 3: that file could be committed by upgraders and is
   not present in linked worktrees). — source: agent-proposed
@@ -799,6 +825,10 @@ metaswarm-agents.sh` because plugin `bin/` is on the agent's PATH (verified).
   machine, given after the risk statement; without it the run refuses with `consent_required`; reviews need only the
   committed `enabled` flag (where it is stored is A21). — confirmed by the user: "1A" (second clarification; option text: "each person says yes once on
   their own machine")
+- C16. A yes in chat counts as a person's consent: the agent shows the risk statement as a decision request and
+  grants consent (`consent <tool> --accept --risk-version N`) only after the user explicitly answers yes; instruction
+  files forbid granting it otherwise, and "keep going" never counts. — confirmed by the user: "1B" (third
+  clarification; option text: "a yes in chat counts")
 - C15. Reviewer isolation: adapter reviews through `agy` use only listed read tools (allow list, or refusal when
   `agy` shows an unpinned tool or a version above the tested range), MCP off where supported; the change check covers
   tracked and untracked files, HEAD, branch, stash, `.git/config` and `.git/hooks`, skips ignored files except
