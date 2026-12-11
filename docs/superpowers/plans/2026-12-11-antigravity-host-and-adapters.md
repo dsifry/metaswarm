@@ -494,7 +494,7 @@ Manual/live steps run against the real `agy` 1.5.28, `claude` and (if installed)
 - Modify: `skills/orchestrated-execution/SKILL.md`, `skills/start/SKILL.md`, `skills/design-review-gate/SKILL.md`, `skills/plan-review-gate/SKILL.md`, `skills/setup/SKILL.md` — one line directly under the frontmatter: "On Antigravity this skill is longer than the loader shows: read the full file at `~/.gemini/config/plugins/metaswarm/skills/<name>/SKILL.md` before acting (if that path is missing, take the `path` of the plugin named `metaswarm` from `agy plugin list --json`)."
 - Modify: `skills/design-review-gate/SKILL.md`, `skills/plan-review-gate/SKILL.md`, `skills/orchestrated-execution/SKILL.md` — at each read-only dispatch point, one line: "When the host is `antigravity`, bracket this dispatch with the read-only change check (`skills/start/references/antigravity-tools.md`, steps 1-4)."
 - Modify: `lib/sync-resources.js` — add `ANTIGRAVITY_WRAPPER_MAP` (like `TOML_COMMAND_MAP`, `:211`), `buildAntigravityRule()`, `buildAntigravityWrappers()`, and wire both into `check()`/`sync()`
-- Modify: `tests/agents/test-decision-requests.sh:150-166` (Test 5: add `antigravity/rules/metaswarm.md`, `templates/antigravity-rule-head.md` and its mirror `skills/setup/templates/antigravity-rule-head.md` to `SITES`, since the rule copies the Workflow Enforcement asks from `templates/AGENTS.md`)
+- Modify: `tests/agents/test-decision-requests.sh:123-166` (Test 5, `SITES` at :123, `EXEMPT` at :152: add `antigravity/rules/metaswarm.md`, `templates/antigravity-rule-head.md` and its mirror `skills/setup/templates/antigravity-rule-head.md` to `SITES`, since the rule copies the Workflow Enforcement asks from `templates/AGENTS.md`)
 - Test: `tests/antigravity/test-plugin-content.sh`
 
 **Interfaces:**
@@ -562,7 +562,7 @@ Manual/live steps run against the real `agy` 1.5.28, `claude` and (if installed)
 - Modify: `lib/sync-resources.js:240-251` (`ms-dkl.1`: `setup`, `update`, `status` prompts gain "Set PLUGIN_ROOT to that directory first, so its snippets find bin/ and lib/ in the extension.")
 - Modify: `templates/antigravity-rule-head.md`, `templates/CLAUDE.md`, `templates/AGENTS.md`, `templates/GEMINI.md`, root `GEMINI.md`, `skills/external-tools/SKILL.md` (consent rule: consent is granted only after the user explicitly answers yes to the risk decision request; standing instructions such as "keep going" or "use your judgment" never count; on `consent_required` skip the adapter, fall back to the next implementer, ask once)
 - Modify: `tests/cli/test-installer.sh` (antigravity detection with a fake `agy`)
-- Modify: `tests/agents/test-decision-requests.sh:150-166` (Test 5: add `templates/AGENTS-antigravity-append.md` and its mirror `skills/setup/templates/AGENTS-antigravity-append.md` to `SITES`; move `skills/external-tools/SKILL.md` from `EXEMPT` to `SITES`, because this task adds the consent decision request to it)
+- Modify: `tests/agents/test-decision-requests.sh:123-166` (Test 5, `SITES` at :123, `EXEMPT` at :152: add `templates/AGENTS-antigravity-append.md` and its mirror `skills/setup/templates/AGENTS-antigravity-append.md` to `SITES`; move `skills/external-tools/SKILL.md` from `EXEMPT` to `SITES`, because this task adds the consent decision request to it)
 - Test: `tests/antigravity/test-setup-wiring.sh`
 
 **Interfaces:**
