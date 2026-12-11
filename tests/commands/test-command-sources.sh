@@ -142,7 +142,7 @@ echo "No nonexistent 'metaswarm install' command"
 # no match, anything above 1 is a real error and fails the check.
 INSTALL_RC=0
 INSTALL_HITS="$(git -C "$REPO_ROOT" grep -nIE 'metaswarm(@[A-Za-z0-9.]+)? install([^A-Za-z0-9_-]|$)' -- . \
-  ':!CHANGELOG.md' ':!docs/plans/' ':!.beads/' ':!tests/commands/test-command-sources.sh')" || INSTALL_RC=$?
+  ':!CHANGELOG.md' ':!docs/plans/' ':!docs/superpowers/' ':!.beads/' ':!tests/commands/test-command-sources.sh')" || INSTALL_RC=$?
 if [ "$INSTALL_RC" -gt 1 ]; then
   fail "'metaswarm install' check: git grep failed (rc=$INSTALL_RC)"
 else
@@ -157,7 +157,7 @@ BIN_RC=0
 # (/usr/bin/env, #!/usr/bin/env bash, ~/bin) and node_modules/.bin/ can be told
 # apart from the plugin's bin/. Any extension counts, or none (bin/metaswarm-usage).
 BIN_REFS="$(git -C "$REPO_ROOT" grep -ohIE "[^[:space:]\"'\`()<>|]*bin/[A-Za-z0-9_-]+(\.[A-Za-z0-9]+)?" -- . \
-  ':!CHANGELOG.md' ':!docs/plans/' ':!.beads/' ':!tests/')" || BIN_RC=$?
+  ':!CHANGELOG.md' ':!docs/plans/' ':!docs/superpowers/' ':!.beads/' ':!tests/')" || BIN_RC=$?
 if [ "$BIN_RC" -gt 1 ]; then
   fail "bin/ reference check: git grep failed (rc=$BIN_RC)"
 else

@@ -213,7 +213,7 @@ fr="$(cd "$REPO_ROOT" && ls rubrics/*.md | sort)"
 [ "$ur" = "$fr" ] && pass "USAGE.md rubric table lists exactly rubrics/*.md ($RUBRICS_N)" \
   || fail "USAGE.md rubric table differs from rubrics/*.md: $(diff <(echo "$fr") <(echo "$ur") | grep '^[<>]' | tr '\n' ' ')"
 # Drift guard: every two-digit agent count and every rubric count stated anywhere equals the files.
-CNT_EXCLUDES=(':!CHANGELOG.md' ':!docs/plans/' ':!docs/handoffs/' ':!.beads/' ':!tests/')
+CNT_EXCLUDES=(':!CHANGELOG.md' ':!docs/plans/' ':!docs/superpowers/' ':!docs/handoffs/' ':!.beads/' ':!tests/')
 bad=""
 while IFS= read -r hit; do
   [ -n "$hit" ] || continue
@@ -253,6 +253,7 @@ STALE_RE=(
 STALE_EXCLUDES=(
   ':!CHANGELOG.md'
   ':!docs/plans/'
+  ':!docs/superpowers/'
   ':!docs/handoffs/'
   ':!.beads/'
   ':!tests/'
