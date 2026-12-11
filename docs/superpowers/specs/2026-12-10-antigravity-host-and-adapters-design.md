@@ -2,8 +2,8 @@
 
 - Issue: #137 (epic bead `ms-dkl`, child bug `ms-dkl.1`)
 - Release: 0.99.3 (on `main`, untagged; the marketplace still lists 0.99.1)
-- Date: 2026-12-10 (revisions 2-7: 2026-12-11)
-- Status: revision 7, after design review gate occurrence 4 round 2 (escalation answered "1A"; round 2 answered "don't overengineer this", C17; Clarify answers so far: "1B 2A", "12A", "1A 2A", "1B")
+- Date: 2026-12-10 (revisions 2-8: 2026-12-11)
+- Status: revision 8, after design review gate occurrence 4 round 3 (escalation answered "1A"; round 2 answered "don't overengineer this", C17; round 3 answered "A", C18; Clarify answers so far: "1B 2A", "12A", "1A 2A", "1B")
 
 ## 1. Intent and why
 
@@ -311,10 +311,17 @@ second clarification):
 - CLI: `metaswarm-snapshot.sh` prints one opaque line (a hash plus the base SHA and branch) and exits 0;
   `metaswarm-snapshot.sh --compare <line>` exits 0 when unchanged, 1 when changed (printing one summary line of
   what changed, e.g. "HEAD moved", "2 files changed", ".git/hooks changed") and 2 on an error (not a git repo,
-  malformed line). **Only exit 0 counts as unchanged.** Exit 1, exit 2, a missing or garbled "before" line, or a
-  "before" snapshot that failed means the review is not counted (`scope_violation`, with the cause in `message`); the
-  orchestrator re-runs that review once with a fresh bracket, then reports it. A test covers exit 2 and a missing
-  line. It hashes `.git/config` first and runs every git command with `-c core.fsmonitor=false
+  malformed line).
+- **The one rule (C18), for every read-only bracket (adapter reviews and read-only agents inside `agy`):** the
+  "before" line is taken once, before the reviewer starts, and is never replaced. A review counts only when
+  `--compare` against that original line exits 0. Exit 1 (a real change) fails the review with `scope_violation`;
+  the user is shown the summary (files, HEAD, branch, stash) and nothing is re-run automatically, because the tree is
+  no longer the one under review. Only a check error with the tree untouched (exit 2, or a missing or garbled
+  "before" line) gets one automatic re-run, and that re-run is compared against the original line; with no original
+  line there is no re-run and the review fails. When the summary names `.git/config` or `.git/hooks`, the `message`
+  adds "inspect .git/config and .git/hooks before running git in this repo". One test drives every path: an edit, a
+  `git stash`, a branch switch, exit 2, a missing line, and a re-run after a real change (which must still fail).
+- It hashes `.git/config` first and runs every git command with `-c core.fsmonitor=false
   -c core.hooksPath=/dev/null`, so a planted hook or fsmonitor never runs during the check;
 - concurrency: a snapshot pair brackets a batch of read-only agents that share the tree with no writer running
   (e.g. the 6 design reviewers launched together); a change fails the whole batch and is reported as such. A writing
@@ -576,7 +583,8 @@ New and changed files (all at the repo root, which is the plugin root):
      assumption; `bd` writes under `.beads/` are allowed, C15). **Who tells the orchestrator to do it:** the
      always-on rule (item 5) and `skills/start/references/antigravity-tools.md` carry the bracket steps: (1) run
      `metaswarm-snapshot.sh` and keep the line in context; (2) dispatch the read-only agent or batch; (3) run
-     `metaswarm-snapshot.sh --compare <line>`; (4) only exit 0 lets the review count. The dispatch points in
+     `metaswarm-snapshot.sh --compare <line>`; (4) apply the one rule in Part 1 (only exit 0 counts; the "before" line is
+     never re-taken). The dispatch points in
      `design-review-gate`, `plan-review-gate` and `orchestrated-execution` (adversarial review) each get one line
      pointing at those steps when the host is `antigravity`. A content test checks all five files. The exact names are taken from a runtime check in the first work unit (the spike showed
      `read_file` works and `grep_search` is silently absent); every name in the list must appear in a test-pinned
@@ -956,6 +964,11 @@ metaswarm-agents.sh` because plugin `bin/` is on the agent's PATH (verified).
   and a follow-up; don't overengineer. — confirmed by the user: "don't overengineer this. the only real blocker appears
   ti be the security issue - the others should be accepted (i.e. we should do them) except for #4 which is an edge
   case."
+
+- C18. The read-only change check is one rule: the "before" picture is taken once and never replaced; a review counts
+  only when a compare against it says unchanged; a real change fails the review and is shown to the user, never
+  re-run; only a check error gets one re-run, against the original picture. — confirmed by the user: "A" (option
+  text: "fix the rule once, as a whole")
 
 ## 10. Left to the builder
 
