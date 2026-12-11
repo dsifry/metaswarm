@@ -3,7 +3,7 @@
 - Issue: #137 (epic bead `ms-dkl`, child bug `ms-dkl.1`)
 - Release: 0.99.3 (on `main`, untagged; the marketplace still lists 0.99.1)
 - Date: 2026-12-10 (revision 2: 2026-12-11)
-- Status: revision 3, after design review gate occurrence 2 (Clarify answered: "1B 2A", "12A", then "1A 2A")
+- Status: revision 3, after design review gate occurrence 2 (Clarify answered: "1B 2A", "12A", then "1A 2A"); revision 4 after occurrence 3 round 1
 
 ## 1. Intent and why
 
@@ -215,6 +215,8 @@ must stay a single bounded call:
 3. If step 1 finds nothing, `docs/README.antigravity.md` states that third-party `agy` hooks and MCP servers still
    run inside adapter calls.
 
+The `agy` common invocation also passes `METASWARM_ADAPTER_RUN=1` through `env -i`.
+
 Model ids from `models.yaml` or the built-in map must match `^[A-Za-z0-9][A-Za-z0-9._-]*$` (no leading `-`, no
 whitespace); anything else is a validation error, never passed to `--model`.
 
@@ -226,12 +228,27 @@ whitespace); anything else is a validation error, never passed to `--model`.
 first and then run `verify_scope`, which diffs against the new HEAD and so never sees anything; an agent that runs
 `git commit` itself also moves HEAD past it. The new adapters instead:
 1. record the base SHA and branch before the run (part of the snapshot);
-2. after the run, refuse with `scope_violation` if the branch changed or HEAD is not the base or a descendant of it;
-3. compute the change set as `base..worktree` (committed by the agent, staged, unstaged and untracked) and check it
-   against `--context-dir` scope, reverting out-of-scope files as `verify_scope` does today;
-4. only then commit (author `Antigravity CLI <noreply@google.com>`, message `feat: antigravity implement (attempt
+2. after the run, refuse with `scope_violation` if the branch changed, HEAD is not the base or a descendant of it,
+   a commit the agent made itself touches files outside `--context-dir` scope, or `.git/config` or `.git/hooks/`
+   changed (planted hooks would otherwise run in the adapter's own commit);
+3. compute the uncommitted change set (staged, unstaged and untracked) and revert out-of-scope files as
+   `verify_scope` does today; the run still succeeds, with a `warnings` entry naming the reverted files (today's
+   SKILL.md Phase 1 behaviour);
+4. only then commit, with `git -c core.hooksPath=/dev/null -c core.fsmonitor=false` (author `Antigravity CLI <noreply@google.com>`, message `feat: antigravity implement (attempt
    N)`, only if changes are staged), and report `files_changed` and `diff_stats` from `base..HEAD`.
-`codex.sh` and `gemini.sh` keep today's behaviour in this release; their defect is filed as a separate issue.
+`codex.sh` and `gemini.sh` keep today's behaviour in this release; their defect is filed as a separate issue
+(`ms-3jw`).
+
+**Pre-run refusal order (both adapters).** Checks run in this order and the first that fails decides the
+`error_type`: `nested_run` → `same_family` → invalid model id (`usage_error`) → `consent_required` (implement) →
+`unpinned_tools` (review, `agy`) → health (`tool_not_installed`, `auth_expired`). Tests pin the order.
+
+**Run envelope additions.** Two optional keys, documented in SKILL.md beside the existing fields: `warnings` (array)
+and `message` (string, set on every error: the consent command, the usable adapters for `same_family`, the
+snapshot summary for `scope_violation`, the unpinned tool names and version). A review verdict is returned in an
+optional `verdict` key by both adapters (the schema-checked object), and `raw_log` keeps the raw output. The new
+adapters require `jq` (health is `unavailable` with `reason` "jq not found" without it); schema checking is a `jq`
+check of the schema's required keys and enum values, on top of the CLIs' own `--json-schema` enforcement.
 
 **Review (decision 2A of the second clarification: allow list).** `--mode accept-edits` (never the default `auto`,
 which wrote outside the workspace in probes). The run may use only the read tools in the test-pinned `agy` tool
@@ -257,8 +274,13 @@ second clarification):
   `.metaswarm/external-tools.yaml` (default empty). `.beads/` and test caches are never checked, so reviewers can run
   `bd close`/`bd update` as their prompts require;
 - CLI: `metaswarm-snapshot.sh` prints one opaque line (a hash plus the base SHA and branch) and exits 0;
-  `metaswarm-snapshot.sh --compare <line>` exits 0 when unchanged and 1 when changed, printing one summary line of
-  what changed (e.g. "HEAD moved", "2 files changed", ".git/hooks changed"). The orchestrator keeps the "before" line
+  `metaswarm-snapshot.sh --compare <line>` exits 0 when unchanged, 1 when changed (printing one summary line of
+  what changed, e.g. "HEAD moved", "2 files changed", ".git/hooks changed") and 2 on an error (not a git repo,
+  malformed line). It hashes `.git/config` first and runs every git command with `-c core.fsmonitor=false
+  -c core.hooksPath=/dev/null`, so a planted hook or fsmonitor never runs during the check;
+- concurrency: a snapshot pair brackets a batch of read-only agents that share the tree with no writer running
+  (e.g. the 6 design reviewers launched together); a change fails the whole batch and is reported as such. A writing
+  agent is never run inside a read-only bracket; The orchestrator keeps the "before" line
   in its own context, never in a file the reviewer can write.
 The same command is used by both adapters' review paths and by the orchestrator around every read-only agent inside
 `agy` (Part 3 item 7).
@@ -342,7 +364,7 @@ behaves as today. Routing picks up an enabled adapter even when an old `escalati
   claude:
     enabled: false
     timeout_seconds: 300
-    # allowed_commands: []
+    # allowed_commands: ["npm test"]   # optional; an empty list means no shell at all
 snapshot:
   watch_ignored: []        # ignored paths the review change check should still watch
 ```
@@ -350,8 +372,8 @@ No `auth_env_var` or `sandbox` keys: both CLIs use their own login. `adapters.ge
 
 ### Part 2 — `claude` adapter (`skills/external-tools/adapters/claude.sh`)
 
-**Common invocation.** cwd = worktree; `env -i HOME="$HOME" PATH="$PATH" USER="$USER"
-CLAUDE_CODE_DISABLE_CLAUDE_MDS=1 CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 claude -p --output-format json
+**Common invocation.** cwd = worktree; `env -i HOME="$HOME" PATH="$PATH" USER="$USER" LANG="$LANG"
+TMPDIR="$TMPDIR" METASWARM_ADAPTER_RUN=1 CLAUDE_CODE_DISABLE_CLAUDE_MDS=1 CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 claude -p --output-format json
 --setting-sources= --strict-mcp-config --no-session-persistence --model <m>` with the prompt on stdin.
 `ANTHROPIC_API_KEY` is never forwarded.
 
@@ -362,7 +384,10 @@ snapshot before; then the same base-relative scope check and commit as Part 1, a
 `Claude Code <noreply@anthropic.com>`. `--setting-sources=` also drops the user's own Claude permission deny rules
 for the run (stated in the accepted-risk text).
 
-**Review.** `--tools "Read,Grep,Glob"` (an allow list), `--json-schema` with the shared verdict schema, diff and
+**Review.** `--tools "Read,Grep,Glob"` (an allow list) and `--settings` (built with `jq`) allowing `Read`/`Grep`/
+`Glob` only under the worktree and denying them under `~` elsewhere, so a prompt-injected diff cannot make the
+reviewer quote `~/.config/gh` or `~/.ssh` into the verdict; the `agy` review gets the same worktree-only read rule
+if its settings support path patterns (WU1), else the README states the limit; `--json-schema` with the shared verdict schema, diff and
 test output in the prompt, worktree snapshot compared before/after.
 
 **Success test (keyed on the deliverable).** exit 0, `is_error==false`, a non-empty `result`; implement also needs
@@ -398,12 +423,21 @@ either adapter is enabled, and in `docs/README.antigravity.md`:
 
 **Per-user consent (decision 1A of the second clarification).** `.metaswarm/external-tools.yaml` is committed, so a
 teammate's `enabled: true` is not consent from everyone on the repo. An `implement` run of the `antigravity` or
-`claude` adapter therefore also needs a per-user acknowledgement in the gitignored
-`.metaswarm/external-tools.local.yaml` (`consent: {antigravity: <date>, claude: <date>}`). `/setup` writes it after
-showing the risk statement and getting a yes; `metaswarm-agents.sh consent <tool>` writes it after printing the same
-statement. Without it the adapter refuses `implement` with `consent_required` and prints that command. Reviews have no
-shell, so they need only the committed `enabled` flag. `/setup` adds `.metaswarm/external-tools.local.yaml` to
-`.gitignore`; a test checks that it is ignored. Health reports the missing acknowledgement as a `warnings` entry.
+`claude` adapter therefore also needs the person's own acknowledgement, stored **outside the repository** in
+`${XDG_CONFIG_HOME:-$HOME/.config}/metaswarm/consent.yaml` (directory mode 700, file mode 600), keyed by the
+repository's common git directory (`git rev-parse --path-format=absolute --git-common-dir`), so it can never be
+committed, is never shared with teammates, and is found from every linked worktree where orchestrated implement
+runs. Entry: `<common-dir>: {antigravity: {date, risk_version}, claude: {date, risk_version}}`.
+- Written by `/setup` after showing the risk statement and getting a yes, or by `metaswarm-host.sh consent <tool>`
+  after printing the same statement and asking; `metaswarm-host.sh consent --revoke <tool>` removes it;
+  `metaswarm-host.sh consent --list` shows it.
+- `risk_version` is the version of the risk statement; when the statement changes, older acknowledgements stop
+  counting and the user is asked again.
+- Without a valid entry the adapter refuses `implement` with `consent_required`, and `message` carries the command.
+  As defence in depth, the adapter also refuses if any file named `consent.yaml` or `external-tools.local.yaml` under
+  `.metaswarm/` is tracked by git (`git ls-files`), since that would mean someone tried to share consent.
+- Reviews have no shell, so they need only the committed `enabled` flag. Health reports a missing acknowledgement as
+  a `warnings` entry, and `metaswarm-host.sh reviewers` leaves the adapter out of the implement list (below).
 
 ### Part 3 — metaswarm as a native `agy` plugin
 
@@ -514,11 +548,16 @@ metaswarm-agents.sh` because plugin `bin/` is on the agent's PATH (verified).
 - **`metaswarm-host.sh` CLI contract.** `metaswarm-host.sh [--host H]` prints one JSON line
   `{"host","family","source","warnings":[]}` (`source` is `env:ANTIGRAVITY_AGENT`, `flag`, `env:METASWARM_HOST`,
   `env:CODEX`, `env:CLAUDECODE` or `none`) and exits 0; an invalid `--host` value exits 2 with a usage message.
-  `metaswarm-host.sh reviewers [--config <path>]` prints the resolved, ordered list of usable reviewer/coder adapters
-  for this host (applying same-family refusal, `enabled` flags and the `claude`/`host` alias), so C10 routing is
-  tested in code, not by reading SKILL.md. Adapters gain a `--host` flag in `parse_args`, passed through to the
+  `metaswarm-host.sh reviewers [--config <path>]` prints one JSON line `{"review":[...],"implement":[...]}`: the
+  ordered adapters usable for each command on this host, applying same-family refusal, `enabled` flags, the
+  `claude`/`host` alias, per-user consent (implement only) and the `agy` tested-version range (review only), so C10
+  routing is tested in code, not by reading SKILL.md, and a ready-but-refusing adapter is never routed to. Under
+  `METASWARM_ADAPTER_RUN=1` both lists are empty. Instruction files that declare a host (`GEMINI.md`, the Gemini
+  TOML prompts, the Codex fallback) tell the agent to pass `--host <h>` on every resolver and adapter call, since
+  each shell call starts fresh. Adapters gain a `--host` flag in `parse_args`, passed through to the
   resolver.
-- Host signals still to verify in WU1: the Codex variables, and whether the Gemini CLI exports one to shell
+- Host signals still to verify in WU1: the Codex variables (`CODEX_THREAD_ID`, `CODEX_CI`, `CODEX_SANDBOX`,
+  `CODEX_SANDBOX_NETWORK_DISABLED`), and whether the Gemini CLI exports one to shell
   commands (e.g. `GEMINI_CLI`); a verified Gemini signal joins step 3. If the Codex signal is absent, the Codex
   instruction files (`AGENTS.md` Codex section, `skills/start/references/codex-tools.md`) set `METASWARM_HOST=codex`,
   as `GEMINI.md` does for the Gemini CLI. An invalid `METASWARM_HOST` value is ignored with a warning (resolution
@@ -537,7 +576,9 @@ metaswarm-agents.sh` because plugin `bin/` is on the agent's PATH (verified).
   `adapters.claude.enabled: false`. `claude` in `escalation_order` means the `claude` adapter only when
   `adapters.claude.enabled: true`; otherwise it means `host`, so an existing config never starts spending the
   Claude subscription on its own. `/update` never rewrites `.metaswarm/external-tools.yaml`; it prints one line
-  naming the new adapters, how to enable them and the per-user `consent` command, and linking "Upgrading to 0.99.3".
+  naming the user's host, whether their cross-model review changed (e.g. "Codex host: the codex adapter now
+  refuses as same family; enable antigravity or claude"), how to enable the new adapters and the per-user
+  `consent` command, and linking "Upgrading to 0.99.3".
   `/setup` asks (a decision request that states the C12 risk) when it finds `agy` or `claude` installed and logged
   in, and writes the per-user acknowledgement on a yes. `/external-tools-health` also prints `metaswarm-host.sh
   reviewers`, so the user sees which adapters will actually be used.
@@ -573,9 +614,24 @@ metaswarm-agents.sh` because plugin `bin/` is on the agent's PATH (verified).
 - **Scope against base**: an agent that commits an out-of-scope file itself → `scope_violation`; an agent that
   switches branch → `scope_violation`; in-scope self-commit plus uncommitted edits → success with the right
   `files_changed`.
-- **Isolation and consent**: `METASWARM_ADAPTER_RUN=1` makes the hooks emit `{}`, `reviewers` return `[]` and every
-  adapter refuse with `nested_run`; implement without the local acknowledgement → `consent_required`, with it →
-  runs; review needs no acknowledgement; `.metaswarm/external-tools.local.yaml` is gitignored after `/setup`.
+- **Isolation and consent**: `METASWARM_ADAPTER_RUN=1` makes the hooks emit `{}`, `reviewers` return empty lists and
+  every adapter refuse with `nested_run`; implement without an acknowledgement → `consent_required`, with it → runs,
+  also from a linked worktree; an acknowledgement for another repo or an older `risk_version` does not count; a
+  tracked `.metaswarm/consent.yaml` → `consent_required`; `consent`, `--revoke` and `--list` behave as specified and
+  write mode 600 under a mode 700 directory; `/setup` writes it only after a yes; review needs no acknowledgement;
+  the pre-run refusal order.
+- **Implement hardening**: an agent that plants `.git/hooks/pre-commit` or sets `core.hooksPath` → `scope_violation`
+  and the hook never runs; uncommitted out-of-scope files are reverted with a warning; `claude` review cannot read a
+  file under a fake `HOME` outside the worktree.
+- **Host-neutral tests**: every new and existing adapter suite unsets `ANTIGRAVITY_*`, `CLAUDECODE`, `CODEX_*`,
+  `METASWARM_HOST` and `METASWARM_ADAPTER_RUN` and passes `--host` explicitly, so the suites pass when run from
+  inside Claude Code, Codex or `agy`.
+- **Fixtures**: one recorded `claude -p` envelope per mapped `error_type` where it can be provoked, each synthesized
+  one marked as such; `agy` and `claude` health, `log_session` and `raw_log` never contain an account email or key.
+- **Logs**: the new adapters create `~/.claude/sessions` mode 700 and their summary and per-run raw files mode 600.
+- **WU1 findings**: WU1 writes `tests/fixtures/agy/runtime-findings.json` (tool names, isolation flag, allow-list
+  support, wildcard and chaining semantics, host signals, `env -i` login, command timeout, Codex sandbox and
+  network) and later suites read it, so the branch each WU takes is pinned by tests.
 - **Review allow list**: a fake `agy` whose registry lists an unpinned tool, or whose version is above the tested
   range → `unpinned_tools`; both adapters' verdicts validate against `review-verdict.schema.json`.
 - **Routing upgrade path**: an old `["codex","gemini","claude"]` config with `antigravity.enabled: true` routes to
@@ -610,8 +666,10 @@ metaswarm-agents.sh` because plugin `bin/` is on the agent's PATH (verified).
   runs a short session checking the hook, rule, a wrapper skill, a generated `metaswarm-<role>` agent loading from
   `antigravity/agents/`, `/setup`'s plugin-root resolution, a read-only reviewer refusing a write, and
   `metaswarm-agents.sh` via `command -v`; runs `antigravity.sh health|implement|review` and `claude.sh
-  health|implement|review` against a scratch repo on `/Volumes/Mini`, passing `--host` explicitly so the result does
-  not depend on the CLI that launched the script; **end to end**: an `agy` session acting as orchestrator runs
+  health|implement|review` against a scratch repo on `/Volumes/Mini`, with `ANTIGRAVITY_*`, `CLAUDECODE` and
+  `CODEX_*` cleared and `--host` passed explicitly so the result does not depend on the CLI that launched the script;
+  inside `agy`, a skill (`/review-design` on a scratch doc) dispatches a `metaswarm-<role>` reviewer through
+  `invoke_subagent` with the snapshot bracket around it and the compare result recorded; **end to end**: an `agy` session acting as orchestrator runs
   `metaswarm-host.sh reviewers` and a cross-family adapter review (`codex.sh` or `claude.sh`) through its own
   command tool and gets a schema-valid verdict back within the adapter timeout, and, when `codex` is installed, a
   `codex exec` session does the same with `antigravity.sh` or `claude.sh` (WU1 records `agy`'s command timeout and
@@ -628,7 +686,8 @@ metaswarm-agents.sh` because plugin `bin/` is on the agent's PATH (verified).
   the user is offered moving Part 3 to 0.99.4 (decision request), with Parts 1, 2 and 4 shipping in 0.99.3.
 - **Failure criteria.** Any row of the live proof that fails blocks the tag. The user then gets a decision request:
   fix and re-prove, or move the failing part (Part 1, 2, 3 or 4) to 0.99.4 with its docs; nothing ships unproven.
-- **Documentation (C11)** is its own work unit, reviewed like code: the github.io page `docs/index.html`, README,
+- **Documentation (C11)** is its own work unit, reviewed like code: the github.io page `docs/index.html` (the
+  install block, the supported-hosts list, the external-tools/cross-model section and a new "Who uses what" table), README,
   INSTALL, GETTING_STARTED, USAGE, `templates/external-tools-setup.md`, new `docs/README.antigravity.md` (install,
   host detection, adapters, the accepted risk, the `brain/` conversation history and how to clear it), the "Who uses
   what" table, and an "Upgrading to 0.99.3" section (Gemini CLI → `agy`, `escalation_order` and the `claude`/`host`
@@ -641,7 +700,10 @@ metaswarm-agents.sh` because plugin `bin/` is on the agent's PATH (verified).
   `reason`/`warnings` and an optional run-envelope `warnings`; `codex.sh` now refuses under a Codex host and
   `gemini.sh` under an Antigravity or Gemini CLI host (same family), so a Codex-host user gets host-only review until
   they enable `antigravity` or `claude` (said in "Upgrading to 0.99.3"); coding adapters need a per-user
-  acknowledgement; new gitignored `.metaswarm/external-tools.local.yaml`.
+  acknowledgement stored in `~/.config/metaswarm/consent.yaml`; a `models.yaml` with `antigravity:` keys fails to
+  parse on metaswarm 0.99.2 and older (mixed-version teams upgrade together).
+- **Coverage note**: new logic in `lib/sync-resources.js` and `lib/platform-detect.js` is covered by behavioural
+  suites, as today; `tests/lib/coverage-gate.sh` line coverage stays limited to its current files.
 - **After release**: re-run `tests/live/prove-antigravity.sh` on each new `agy` minor version (a recurring
   follow-up task), and raise the tested-range maximum only after it passes.
 
@@ -694,6 +756,10 @@ metaswarm-agents.sh` because plugin `bin/` is on the agent's PATH (verified).
   `warnings` keys. — source: agent-proposed (design gate round 1)
 - A19. Adapter runs are isolated by an `agy` flag if one exists, and always by `METASWARM_ADAPTER_RUN=1` with the
   `nested_run` refusal. — source: agent-proposed (design gate occurrence 2)
+- A21. Consent is stored outside the repo in `~/.config/metaswarm/consent.yaml`, keyed by the repo's common git
+  directory, with a `risk_version`, a revoke command, and a refusal when a consent file is tracked by git (moved
+  from the gitignored in-repo file after design gate occurrence 3: that file could be committed by upgraders and is
+  not present in linked worktrees). — source: agent-proposed
 - A20. New adapters check scope against the pre-run base SHA before committing; `codex.sh`/`gemini.sh` keep today's
   path in 0.99.3 and their defect is filed separately. — source: agent-proposed (design gate occurrence 2)
 
@@ -730,9 +796,8 @@ metaswarm-agents.sh` because plugin `bin/` is on the agent's PATH (verified).
   and `GEMINI.md` name theirs; `/setup` on `agy` adds an Antigravity section to the shared `AGENTS.md`; host
   detection is routing only, never a security control. — confirmed by the user: "2A"
 - C14. An `implement` run of the `antigravity` or `claude` adapter needs each person's own acknowledgement on their
-  machine (gitignored `.metaswarm/external-tools.local.yaml`, written by `/setup` after the risk statement, or by
-  `metaswarm-agents.sh consent`); without it the run refuses with `consent_required`; reviews need only the committed
-  `enabled` flag. — confirmed by the user: "1A" (second clarification; option text: "each person says yes once on
+  machine, given after the risk statement; without it the run refuses with `consent_required`; reviews need only the
+  committed `enabled` flag (where it is stored is A21). — confirmed by the user: "1A" (second clarification; option text: "each person says yes once on
   their own machine")
 - C15. Reviewer isolation: adapter reviews through `agy` use only listed read tools (allow list, or refusal when
   `agy` shows an unpinned tool or a version above the tested range), MCP off where supported; the change check covers
@@ -749,5 +814,5 @@ metaswarm-agents.sh` because plugin `bin/` is on the agent's PATH (verified).
 - Wording of the always-on rule, wrapper skills and `antigravity-tools.md`, within the content listed.
 - Work-unit split (suggested: WU1 runtime checks + host resolver; WU2 `antigravity.sh` + models; WU3 `claude.sh`;
   WU4 routing in SKILL.md/templates; WU5 plugin packaging, generated agents/skills/rule; WU6 hooks; WU7 setup/status/
-  installer, consent + `ms-dkl.1`; WU8 live proof script; WU9 documentation pass and release notes (C11)). WU1 also
+  installer, consent (`metaswarm-host.sh consent`) + `ms-dkl.1`; WU8 live proof script; WU9 documentation pass and release notes (C11)). WU1 also
   ships `bin/metaswarm-snapshot.sh` and the shared verdict schema, which WU2, WU3 and WU5 use.
