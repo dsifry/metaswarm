@@ -2,8 +2,8 @@
 
 - Issue: #137 (epic bead `ms-dkl`, child bug `ms-dkl.1`)
 - Release: 0.99.3 (on `main`, untagged; the marketplace still lists 0.99.1)
-- Date: 2026-12-10 (revisions 2-6: 2026-12-11)
-- Status: revision 6, after design review gate occurrence 4 round 1 (escalation answered "1A": revise; Clarify answers so far: "1B 2A", "12A", "1A 2A", "1B")
+- Date: 2026-12-10 (revisions 2-7: 2026-12-11)
+- Status: revision 7, after design review gate occurrence 4 round 2 (escalation answered "1A"; round 2 answered "don't overengineer this", C17; Clarify answers so far: "1B 2A", "12A", "1A 2A", "1B")
 
 ## 1. Intent and why
 
@@ -59,6 +59,8 @@ never labelled cross-model.
 - `agy` Agent Plugins 1.1.0 "portable" hooks (`UserPromptSubmit`): flag-gated, not used.
 - A project-level `.agents/agents/` emitter for per-project `agy` agent overrides. Follow-up if asked.
 - Moving the external-tools session log out of `~/.claude/sessions/` (follow-up).
+- An `agy`-specific path in `/update` (C17: an edge case, follow-up). In 0.99.3 `agy` users upgrade by re-running
+  `agy plugin install https://github.com/dsifry/metaswarm`, as `docs/README.antigravity.md` says.
 
 **Anti-goals (a failure even if it technically works)**
 
@@ -309,7 +311,10 @@ second clarification):
 - CLI: `metaswarm-snapshot.sh` prints one opaque line (a hash plus the base SHA and branch) and exits 0;
   `metaswarm-snapshot.sh --compare <line>` exits 0 when unchanged, 1 when changed (printing one summary line of
   what changed, e.g. "HEAD moved", "2 files changed", ".git/hooks changed") and 2 on an error (not a git repo,
-  malformed line). It hashes `.git/config` first and runs every git command with `-c core.fsmonitor=false
+  malformed line). **Only exit 0 counts as unchanged.** Exit 1, exit 2, a missing or garbled "before" line, or a
+  "before" snapshot that failed means the review is not counted (`scope_violation`, with the cause in `message`); the
+  orchestrator re-runs that review once with a fresh bracket, then reports it. A test covers exit 2 and a missing
+  line. It hashes `.git/config` first and runs every git command with `-c core.fsmonitor=false
   -c core.hooksPath=/dev/null`, so a planted hook or fsmonitor never runs during the check;
 - concurrency: a snapshot pair brackets a batch of read-only agents that share the tree with no writer running
   (e.g. the 6 design reviewers launched together); a change fails the whole batch and is reported as such. A writing
@@ -491,10 +496,13 @@ runs. Entry: `{"<common-dir>": {"antigravity": {"date", "risk_version"}, "claude
   > command as you, with your `HOME`: it can use your stored `git`/`gh` logins, push, comment on PRs, install
   > packages and write outside the worktree. metaswarm checks changes inside the worktree only. (Risk statement
   > version 1.)
-  > **Option A: Allow** — Pros: cheaper cross-model coding. Cons: the risk above, on this machine, for this repo.
-  > **Option B: Not now** (Recommended until you have read the statement) — Pros: nothing runs. Cons: coding stays
-  > on the host and the other adapters; I ask again next session.
-  > Reply `1 A` or `1 B`. With no answer, nothing is granted.
+  > **Option A: Not now** (Recommended) — Pros: nothing runs. Cons: coding stays on the host and the other adapters;
+  > I ask again next session.
+  > Why recommended: this grants any-shell access as you; choose Allow only after reading the statement.
+  > **Option B: Allow** — Pros: cross-model coding with `agy`. Cons: the risk above, on this machine, for this repo.
+  > Reply with a letter. With no answer, nothing is granted.
+  The safe option is always Option A and "Allow" is never A (a test pins this), so a habitual "A" never grants
+  consent.
 - The same command also works by hand: run in a terminal without `--accept`, it prints the statement and asks the
   user to type the tool name. With no terminal and no `--accept` it exits 2 with a message, never waits.
 - `metaswarm-host.sh consent <tool> --revoke` removes the entry; `metaswarm-host.sh consent --list` prints one JSON
@@ -565,7 +573,12 @@ New and changed files (all at the repo root, which is the plugin root):
      (Part 1; on PATH from the plugin `bin/`) before each read-only agent and `--compare` after it returns; any
      change in its scope — tracked or untracked files, `.git/config`/hooks, HEAD, branch or stash — fails that review
      (`scope_violation`) and is reported, never counted (C9's "any change", implemented without a clean-tree
-     assumption; `bd` writes under `.beads/` are allowed, C15). The exact names are taken from a runtime check in the first work unit (the spike showed
+     assumption; `bd` writes under `.beads/` are allowed, C15). **Who tells the orchestrator to do it:** the
+     always-on rule (item 5) and `skills/start/references/antigravity-tools.md` carry the bracket steps: (1) run
+     `metaswarm-snapshot.sh` and keep the line in context; (2) dispatch the read-only agent or batch; (3) run
+     `metaswarm-snapshot.sh --compare <line>`; (4) only exit 0 lets the review count. The dispatch points in
+     `design-review-gate`, `plan-review-gate` and `orchestrated-execution` (adversarial review) each get one line
+     pointing at those steps when the host is `antigravity`. A content test checks all five files. The exact names are taken from a runtime check in the first work unit (the spike showed
      `read_file` works and `grep_search` is silently absent); every name in the list must appear in a test-pinned
      allowlist of names verified on 1.5.28. Other roles omit `tools:` (inherit) unless that check shows omission
      means "no tools".
@@ -655,7 +668,8 @@ metaswarm-agents.sh` because plugin `bin/` is on the agent's PATH (verified).
   `agy` patch releases do not trigger `unpinned_tools`). Adapters call it (`consent <tool> --check`, `family`,
   `agy-range`, `config`) and never copy these values. `codex.sh` and `gemini.sh` gain the same-family refusal
   through one `_common.sh` helper, `refuse_if_same_family <tool>`, which calls `metaswarm-host.sh family` and
-  emits the same `same_family` envelope and `message` as the new adapters. `codex.sh` and `gemini.sh` also export `METASWARM_ADAPTER_RUN=1` to their child CLI (a
+  emits the same `same_family` envelope and `message` as the new adapters. If that lookup fails, the old adapters
+  behave as today with a warning (like an `unknown` host), so existing Codex reviews never start refusing. `codex.sh` and `gemini.sh` also export `METASWARM_ADAPTER_RUN=1` to their child CLI (a
   one-line change that does not alter their classification).
 - **Family map**: `claude` → anthropic, `codex` → openai, `antigravity` → google, `gemini` → google.
 - **Rules**: an adapter whose family equals the host's reports `unavailable` ("same family as host") in health and
@@ -936,6 +950,12 @@ metaswarm-agents.sh` because plugin `bin/` is on the agent's PATH (verified).
   grants consent (`consent <tool> --accept --risk-version N`) only after the user explicitly answers yes; instruction
   files forbid granting it otherwise, and "keep going" never counts. — confirmed by the user: "1B" (third
   clarification; option text: "a yes in chat counts")
+
+- C17. Delivery scope after design gate occurrence 4 round 2: fix the snapshot's fail-closed handling (the one real
+  blocker), the consent sample order and the snapshot instruction carriers; an `agy` path in `/update` is an edge case
+  and a follow-up; don't overengineer. — confirmed by the user: "don't overengineer this. the only real blocker appears
+  ti be the security issue - the others should be accepted (i.e. we should do them) except for #4 which is an edge
+  case."
 
 ## 10. Left to the builder
 
