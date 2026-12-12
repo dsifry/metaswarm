@@ -387,7 +387,7 @@ metaswarm can delegate work to Codex (OpenAI), Antigravity (`agy`) and Claude Co
 
 2. **Authenticate** each tool:
    - Codex: set `OPENAI_API_KEY` in your `.env`
-   - Antigravity and Claude: sign in with `agy` or `claude` once; both ship `enabled: false`, so set `adapters.antigravity.enabled: true` (or `claude`) in `.metaswarm/external-tools.yaml`
+   - Antigravity and Claude: sign in with `agy` or `claude` once
    - Coding with `agy` or `claude` can run any shell command as you, so it also needs your own consent. Read [docs/README.antigravity.md](docs/README.antigravity.md#accepted-risk-coding-adapters-run-any-shell-command) first
    - See [`templates/external-tools-setup.md`](templates/external-tools-setup.md) for full details
 
@@ -395,6 +395,7 @@ metaswarm can delegate work to Codex (OpenAI), Antigravity (`agy`) and Claude Co
    ```bash
    mkdir -p .metaswarm && cp templates/external-tools.yaml .metaswarm/
    ```
+   Antigravity and Claude ship `enabled: false`; to use them, set `adapters.antigravity.enabled: true` (or `claude`) in the copied `.metaswarm/external-tools.yaml`.
 
 4. **Verify** everything works:
    ```text
