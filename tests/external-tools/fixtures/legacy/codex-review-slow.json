@@ -1,0 +1,22 @@
+{
+  "schema_version": "1",
+  "tool": "codex",
+  "command": "review",
+  "model": "codex-default",
+  "attempt": 1,
+  "exit_code": 124,
+  "branch": "",
+  "git_sha": "",
+  "files_changed": [],
+  "diff_stats": {
+    "additions": 0,
+    "deletions": 0
+  },
+  "duration_seconds": 0,
+  "cost": {
+    "input_tokens": 0,
+    "output_tokens": 0
+  },
+  "raw_log": "",
+  "error_type": "timeout"
+}

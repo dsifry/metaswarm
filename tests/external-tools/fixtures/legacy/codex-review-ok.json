@@ -1,0 +1,22 @@
+{
+  "schema_version": "1",
+  "tool": "codex",
+  "command": "review",
+  "model": "codex-default",
+  "attempt": 1,
+  "exit_code": 0,
+  "branch": "t5-main",
+  "git_sha": "SHA",
+  "files_changed": [],
+  "diff_stats": {
+    "additions": 0,
+    "deletions": 0
+  },
+  "duration_seconds": 0,
+  "cost": {
+    "input_tokens": 3,
+    "output_tokens": 4
+  },
+  "raw_log": "{\"usage\":{\"input_tokens\":3,\"output_tokens\":4},\"usageMetadata\":{\"promptTokenCount\":5,\"candidatesTokenCount\":6}}",
+  "error_type": null
+}

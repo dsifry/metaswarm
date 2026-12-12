@@ -7,9 +7,14 @@
 #   review     Review code changes (read-only sandbox) against a rubric/spec
 #
 # Usage:
-#   codex.sh health [--role <role>]
-#   codex.sh implement --worktree <path> --prompt-file <path> [--attempt N] [--timeout S] [--context-dir <dir>] [--role <role>]
-#   codex.sh review   --worktree <path> --rubric-file <path> --spec-file <path> [--attempt N] [--timeout S] [--role <role>]
+#   codex.sh health [--role <role>] [--host <host>]
+#   codex.sh implement --worktree <path> --prompt-file <path> [--attempt N] [--timeout S] [--context-dir <dir>] [--role <role>] [--host <host>]
+#   codex.sh review   --worktree <path> --rubric-file <path> --spec-file <path> [--attempt N] [--timeout S] [--role <role>] [--host <host>]
+#
+# --host <claude|codex|antigravity|gemini> names the orchestrating CLI (see bin/metaswarm-host.sh).
+# Under a host of the same model family (a Codex host) health reports "unavailable" with
+# reason "same family as host", and implement/review refuse with error_type "same_family".
+# implement/review also refuse with "nested_run" when called from inside an adapter run.
 
 set -euo pipefail
 
@@ -58,9 +63,21 @@ cmd_health() {
   local status="ready"
   local version="unknown"
   local auth_valid=false
+  local reason=""
+
+  # Same model family as the host: this adapter is not a cross-model reviewer here. A lookup
+  # that fails leaves health as it was before 0.99.3, with a warning on stderr.
+  family_check "$TOOL_NAME"
+  print_warnings_stderr
+  if [[ "$XT_FAMILY_CHECK" == "same" ]]; then reason="same family as host"; fi
 
   # Check if codex binary exists
   if ! command -v "$TOOL_CMD" >/dev/null 2>&1; then
+    if [[ -n "$reason" ]]; then
+      printf '{"tool":"%s","status":"unavailable","version":"not_installed","auth_valid":false,"model":"%s","reason":"%s"}\n' \
+        "$TOOL_NAME" "$model" "$reason"
+      return 0
+    fi
     printf '{"tool":"%s","status":"unavailable","version":"not_installed","auth_valid":false,"model":"%s"}\n' \
       "$TOOL_NAME" "$model"
     return 0
@@ -81,6 +98,9 @@ cmd_health() {
   if [[ "$auth_valid" == "false" ]]; then
     status="unavailable"
   fi
+  if [[ -n "$reason" ]]; then
+    status="unavailable"
+  fi
 
   # Emit JSON — use jq if available for proper escaping, else manual
   if command -v jq >/dev/null 2>&1; then
@@ -90,7 +110,12 @@ cmd_health() {
       --arg version "$version" \
       --argjson auth_valid "$auth_valid" \
       --arg model "$model" \
-      '{tool: $tool, status: $status, version: $version, auth_valid: $auth_valid, model: $model}'
+      --arg reason "$reason" \
+      '{tool: $tool, status: $status, version: $version, auth_valid: $auth_valid, model: $model}
+       + (if $reason == "" then {} else {reason: $reason} end)'
+  elif [[ -n "$reason" ]]; then
+    printf '{"tool":"%s","status":"%s","version":"%s","auth_valid":%s,"model":"%s","reason":"%s"}\n' \
+      "$TOOL_NAME" "$status" "$version" "$auth_valid" "$model" "$reason"
   else
     printf '{"tool":"%s","status":"%s","version":"%s","auth_valid":%s,"model":"%s"}\n' \
       "$TOOL_NAME" "$status" "$version" "$auth_valid" "$model"
@@ -102,6 +127,11 @@ cmd_health() {
 # ===========================================================================
 cmd_implement() {
   parse_args "$@"
+  # Refusals come first, before anything is resolved or run: a nested call from inside an
+  # adapter run, then an adapter of the host's own model family.
+  refuse_if_nested "$TOOL_NAME" "implement" "$DEFAULT_MODEL" "$XT_ATTEMPT" || return 1
+  refuse_if_same_family "$TOOL_NAME" "implement" "$DEFAULT_MODEL" "$XT_ATTEMPT" || return 1
+  print_warnings_stderr
   local model cfg_model
   cfg_model="$(configured_model "$TOOL_NAME" "$XT_ROLE")" || return 1
   model="${cfg_model:-$DEFAULT_MODEL}"
@@ -149,6 +179,7 @@ cmd_implement() {
       PATH="$PATH" \
       OPENAI_API_KEY="${OPENAI_API_KEY:-}" \
       CODEX_API_KEY="${CODEX_API_KEY:-}" \
+      METASWARM_ADAPTER_RUN=1 \
       ${codex_home_env[@]+"${codex_home_env[@]}"} \
     "$TOOL_CMD" exec --full-auto --json ${model_args[@]+"${model_args[@]}"} -C "$XT_WORKTREE" "$prompt_content" \
     || exit_code=$?
@@ -158,14 +189,11 @@ cmd_implement() {
   end_time="$(date +%s)"
   local duration=$(( end_time - start_time ))
 
-  # Save raw output to LOG_DIR
-  mkdir -p "$LOG_DIR"
+  # Save raw output to LOG_DIR (private: directory 700, file 600)
   local session_id
   session_id="${TOOL_NAME}-implement-$(date +%Y%m%dT%H%M%S)-$$"
-  local raw_log_file="${LOG_DIR}/${session_id}.jsonl"
-  if [[ -f "$stdout_file" ]]; then
-    cp "$stdout_file" "$raw_log_file"
-  fi
+  local raw_log_file
+  raw_log_file="$(save_raw_log "$stdout_file" "$session_id" "jsonl")"
 
   # Handle error
   if [[ "$exit_code" -ne 0 ]]; then
@@ -262,6 +290,11 @@ cmd_implement() {
 # ===========================================================================
 cmd_review() {
   parse_args "$@"
+  # Refusals come first, before anything is resolved or run: a nested call from inside an
+  # adapter run, then an adapter of the host's own model family.
+  refuse_if_nested "$TOOL_NAME" "review" "$DEFAULT_MODEL" "$XT_ATTEMPT" || return 1
+  refuse_if_same_family "$TOOL_NAME" "review" "$DEFAULT_MODEL" "$XT_ATTEMPT" || return 1
+  print_warnings_stderr
   local model cfg_model
   cfg_model="$(configured_model "$TOOL_NAME" "$XT_ROLE")" || return 1
   model="${cfg_model:-$DEFAULT_MODEL}"
@@ -360,6 +393,7 @@ PROMPT_FOOTER
       PATH="$PATH" \
       OPENAI_API_KEY="${OPENAI_API_KEY:-}" \
       CODEX_API_KEY="${CODEX_API_KEY:-}" \
+      METASWARM_ADAPTER_RUN=1 \
       ${codex_home_env[@]+"${codex_home_env[@]}"} \
     "$TOOL_CMD" exec --sandbox read-only --json ${model_args[@]+"${model_args[@]}"} -C "$XT_WORKTREE" "$review_prompt" \
     || exit_code=$?
@@ -369,14 +403,11 @@ PROMPT_FOOTER
   end_time="$(date +%s)"
   local duration=$(( end_time - start_time ))
 
-  # Save raw output to LOG_DIR
-  mkdir -p "$LOG_DIR"
+  # Save raw output to LOG_DIR (private: directory 700, file 600)
   local session_id
   session_id="${TOOL_NAME}-review-$(date +%Y%m%dT%H%M%S)-$$"
-  local raw_log_file="${LOG_DIR}/${session_id}.jsonl"
-  if [[ -f "$stdout_file" ]]; then
-    cp "$stdout_file" "$raw_log_file"
-  fi
+  local raw_log_file
+  raw_log_file="$(save_raw_log "$stdout_file" "$session_id" "jsonl")"
 
   # Handle error
   if [[ "$exit_code" -ne 0 ]]; then
@@ -465,9 +496,11 @@ Options (implement):
   --timeout <seconds>     Timeout in seconds (default: 300)
   --context-dir <dir>     Restrict changes to this directory
   --role <role>           metaswarm role; model from .metaswarm/models.yaml
+  --host <host>           the orchestrating CLI (claude|codex|antigravity|gemini)
 
 Options (health):
   --role <role>           metaswarm role; model from .metaswarm/models.yaml
+  --host <host>           the orchestrating CLI (claude|codex|antigravity|gemini)
 
 Options (review):
   --worktree <path>       Path to the git worktree (required)
@@ -476,6 +509,7 @@ Options (review):
   --attempt <N>           Attempt number (default: 1)
   --timeout <seconds>     Timeout in seconds (default: 300)
   --role <role>           metaswarm role; model from .metaswarm/models.yaml
+  --host <host>           the orchestrating CLI (claude|codex|antigravity|gemini)
 
 Environment variables:
   OPENAI_API_KEY          OpenAI API key for authentication
