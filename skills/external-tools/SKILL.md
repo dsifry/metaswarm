@@ -54,6 +54,17 @@ budget:
 
 Models are not set here. Set them per role in `.metaswarm/models.yaml` under `roles.<role>.codex` or `roles.<role>.gemini`, and pass `--role <role>` to the adapter. The model resolves in this order: `.metaswarm/models.yaml`, then the adapter's default: for Codex, the model in `~/.codex/config.toml` (no `-m` is passed; reported as `codex-default` when unset, and a top-level `profile =` selection is ignored in that report), and `pro` for Gemini. A legacy `adapters.<tool>.model` in this file is no longer read (removed in 0.14.0); the adapter warns on stderr if one is still present.
 
+#### Antigravity tiers
+
+`antigravity.sh` picks the model per role from this built-in table unless `.metaswarm/models.yaml` sets `roles.<role>.antigravity`.
+
+| Roles | Model |
+|---|---|
+| design-reviewer, plan-reviewer, adversarial-reviewer, supercoder, debugger, security-coder | `gemini-4-carbon-high` |
+| coder | `gemini-4-neon-high` |
+| mechanical-coder | `gemini-4-hydrogen-medium` |
+| every other role, and no `--role` | `gemini-4-neon-high` |
+
 ### Fallback Behavior
 
 - **Both tools available**: Full cross-model delegation and review

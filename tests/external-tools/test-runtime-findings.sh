@@ -145,7 +145,7 @@ check "e_dedup_key is non-null and equal for the turn start and the wake after s
 check "e_dedup_key differs on the next user turn" "$?"
 
 echo "== fixtures exist"
-AGY_FIX="success.json denied.json model-error.json auth-error.json print-timeout.stderr print-timeout.exit
+AGY_FIX="success.json denied.json model-error.json model-error.exit auth-error.json auth-error.exit print-timeout.stderr print-timeout.exit
 flag-misuse.stderr flag-misuse.exit empty-response.json usage-ok.json usage-signed-out.json models.txt
 stream-success.jsonl review-success.json hook-sessionstart.json hook-sessionstart-subagent.json
 hook-preinvocation.json hook-preinvocation-subagent.json hook-preinvocation-wake.json"
@@ -158,6 +158,11 @@ check "claude has at least one error-<error_type>.json" "$?"
 check "agy/print-timeout.exit is 3" "$?"
 [ "$(tr -d '[:space:]' < "$FIX/agy/flag-misuse.exit" 2>/dev/null)" = 2 ]
 check "agy/flag-misuse.exit is 2" "$?"
+# The real agy exits 1 with the ERROR envelope on stdout for an auth failure and an unknown model.
+for f in auth-error model-error; do
+  [ "$(tr -d '[:space:]' < "$FIX/agy/$f.exit" 2>/dev/null)" = 1 ]
+  check "agy/$f.exit is 1" "$?"
+done
 jq -e '.structured_output | type == "object"' "$FIX/agy/review-success.json" >/dev/null 2>&1
 check "agy/review-success.json carries structured_output" "$?"
 CVP="$(jq -r .claude_verdict_path "$FINDINGS")"
@@ -256,7 +261,41 @@ if [ -f "$HELPERS" ]; then
   RC=0; FAKE_LOG="$LOGD" FAKE_AGY_CASE=success PATH="$FD:$PATH" agy -p hi --print-timeout 30 >/dev/null 2>&1 || RC=$?
   [ "$RC" = 2 ]; check "fake agy exits 2 on a unitless --print-timeout" "$?"
   RC=0; printf 'not json\n' | FAKE_LOG="$LOGD" FAKE_AGY_CASE=success PATH="$FD:$PATH" agy -p --input-format stream-json --output-format stream-json >/dev/null 2>&1 || RC=$?
-  [ "$RC" = 2 ]; check "fake agy exits 2 when stream-json stdin is not JSON" "$?"
+  [ "$RC" = 1 ]; check "fake agy exits 1 when stream-json stdin is not JSON (as the real agy does)" "$?"
+  RC=0; FAKE_LOG="$LOGD" FAKE_AGY_CASE=success PATH="$FD:$PATH" agy -p hi --print-timeout=30 >/dev/null 2>&1 || RC=$?
+  [ "$RC" = 2 ]; check "fake agy exits 2 on a unitless --print-timeout=<n> too" "$?"
+  RC=0; FAKE_LOG="$LOGD" FAKE_AGY_CASE=success PATH="$FD:$PATH" agy -p hi --print-timeout=30s >/dev/null 2>&1 || RC=$?
+  [ "$RC" = 0 ]; check "fake agy accepts --print-timeout=<n>s" "$?"
+  RC=0; FAKE_LOG="$LOGD" FAKE_AGY_CASE=auth-error PATH="$FD:$PATH" agy -p hi >/dev/null 2>&1 || RC=$?
+  [ "$RC" = 1 ]; check "fake agy replays auth-error with exit 1" "$?"
+  # Adapters run agy under env -i, so a suite sets the fake's variables in agy.conf beside it.
+  LOGC="$TMP_BASE/fakelog-conf"
+  printf 'FAKE_LOG=%q\nFAKE_AGY_VERSION=7.7.7\n' "$LOGC" > "$FD/agy.conf"
+  [ "$(env -i PATH="$FD:/usr/bin:/bin" agy --version)" = 7.7.7 ] && [ -s "$LOGC/agy.argv" ]
+  check "fake agy reads agy.conf beside it under env -i" "$?"
+  printf 'FAKE_LOG=%q\nFAKE_AGY_MODELS=fail\n' "$LOGC" > "$FD/agy.conf"
+  RC=0; O="$(PATH="$FD:$PATH" agy models 2>/dev/null)" || RC=$?
+  [ "$RC" = 1 ] && [ -z "$O" ]; check "FAKE_AGY_MODELS=fail makes agy models exit 1 with no output" "$?"
+  printf 'only-model\tOnly\n' > "$TMP_BASE/models-alt.txt"
+  printf 'FAKE_LOG=%q\nFAKE_AGY_MODELS=%q\n' "$LOGC" "$TMP_BASE/models-alt.txt" > "$FD/agy.conf"
+  [ "$(PATH="$FD:$PATH" agy models | cut -f1)" = only-model ]; check "FAKE_AGY_MODELS=<file> replays that model list" "$?"
+  R4="$TMP_BASE/runrepo"; mkdir -p "$R4"
+  printf 'printf ran > ran.txt\n' > "$TMP_BASE/run.sh"
+  printf 'FAKE_LOG=%q\nFAKE_AGY_RUN=%q\n' "$LOGC" "$TMP_BASE/run.sh" > "$FD/agy.conf"
+  (cd "$R4" && PATH="$FD:$PATH" agy -p hi >/dev/null)
+  [ "$(cat "$R4/ran.txt" 2>/dev/null)" = ran ] && [ "$(tail -1 "$LOGC/agy.cwd")" = "$(cd "$R4" && pwd -P)" ]
+  check "FAKE_AGY_RUN runs a script in cwd and the fake logs its cwd" "$?"
+  printf '{"x":1}\n' > "$TMP_BASE/replay.json"
+  printf 'FAKE_LOG=%q\nFAKE_AGY_REPLAY_FILE=%q\nFAKE_AGY_EXIT=7\n' "$LOGC" "$TMP_BASE/replay.json" > "$FD/agy.conf"
+  RC=0; O="$(PATH="$FD:$PATH" agy -p hi)" || RC=$?
+  [ "$RC" = 7 ] && [ "$O" = '{"x":1}' ]; check "FAKE_AGY_REPLAY_FILE and FAKE_AGY_EXIT replay any file and exit code" "$?"
+  AGD="$TMP_BASE/agentdir"; mkdir -p "$AGD/.agents/agents"; printf 'tools: [read_file]\n' > "$AGD/.agents/agents/rev.md"
+  printf 'FAKE_LOG=%q\n' "$LOGC" > "$FD/agy.conf"
+  RC=0; PATH="$FD:$PATH" agy -p hi --agent rev --add-dir "$AGD" >/dev/null 2>&1 || RC=$?
+  [ "$RC" = 0 ] && [ "$(cat "$LOGC/agy.agent.md")" = 'tools: [read_file]' ]; check "fake agy copies the --agent file from --add-dir into its log" "$?"
+  RC=0; PATH="$FD:$PATH" agy -p hi --agent nosuch --add-dir "$AGD" >/dev/null 2>&1 || RC=$?
+  [ "$RC" = 1 ]; check "fake agy exits 1 on an unknown --agent (as the real agy does in -p)" "$?"
+  rm -f "$FD/agy.conf"
   RC=0; printf '{"a":1}\n' | FAKE_LOG="$LOGD" FAKE_AGY_CASE=stream-success PATH="$FD:$PATH" agy -p --input-format stream-json --output-format stream-json >/dev/null 2>&1 || RC=$?
   [ "$RC" = 0 ] && grep -q '"a":1' "$LOGD/agy.stdin"; check "fake agy accepts JSON stdin and logs it" "$?"
   [ "$(FAKE_LOG="$LOGD" FAKE_AGY_VERSION=9.9.9 PATH="$FD:$PATH" agy --version)" = 9.9.9 ]; check "fake agy --version prints FAKE_AGY_VERSION" "$?"

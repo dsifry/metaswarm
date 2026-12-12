@@ -9,6 +9,10 @@
 #   new_repo                  prints the path of a temp git repo with one commit
 #   make_fake_agy <dir>       writes <dir>/agy, a fake that logs and replays fixtures
 #   make_fake_claude <dir>    writes <dir>/claude, the same for claude
+#
+# The adapters run agy and claude under env -i, so a FAKE_* variable in the suite's environment
+# never reaches the fake. Each fake therefore also sources <dir>/<name>.conf (plain NAME=value
+# shell lines, written with printf %q) when that file exists; a value there wins.
 
 MS_HELPERS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MS_FIXTURES="$MS_HELPERS_DIR/fixtures"
@@ -61,15 +65,21 @@ new_repo() {
 }
 
 # Shared body of both fakes. Each call appends its argv (one arg per line, then "--") to
-# $FAKE_LOG/<name>.argv and its environment to <name>.env; stdin goes to <name>.stdin when
-# it is read. Fixtures replay as <case>.json or <case>.jsonl on stdout, <case>.stderr on
+# $FAKE_LOG/<name>.argv, its environment to <name>.env and its physical cwd to <name>.cwd;
+# stdin goes to <name>.stdin when it is read. FAKE_<NAME>_REPLAY_FILE replays any file on stdout
+# and FAKE_<NAME>_EXIT sets the exit code, for cases no fixture covers. Fixtures replay as <case>.json or <case>.jsonl on stdout, <case>.stderr on
 # stderr, and exit with <case>.exit (claude: 1 when the envelope has is_error true).
 _ms_fake_prelude() {
   cat <<'PRELUDE'
+{ env; printf -- '--\n'; } > "${TMPDIR:-/tmp}/.fake-$NAME-env.$$"
+conf="$(cd "$(dirname "$0")" && pwd)/$NAME.conf"
+# shellcheck source=/dev/null
+[ -f "$conf" ] && . "$conf"
 log="${FAKE_LOG:-${TMPDIR:-/tmp}}"
 mkdir -p "$log"
 { for a in "$@"; do printf '%s\n' "$a"; done; printf -- '--\n'; } >> "$log/$NAME.argv"
-{ env; printf -- '--\n'; } >> "$log/$NAME.env"
+cat "${TMPDIR:-/tmp}/.fake-$NAME-env.$$" >> "$log/$NAME.env"; rm -f "${TMPDIR:-/tmp}/.fake-$NAME-env.$$"
+pwd -P >> "$log/$NAME.cwd"
 replay() {
   local base="$FIX/$1" rc=0
   if [ -f "$base.json" ]; then cat "$base.json"; elif [ -f "$base.jsonl" ]; then cat "$base.jsonl"; fi
@@ -80,6 +90,10 @@ replay() {
     echo "fake $NAME: no fixture for case '$1'" >&2; rc=99
   fi
   exit "$rc"
+}
+replay_file() {
+  cat "$1"
+  exit "${2:-0}"
 }
 PRELUDE
 }
@@ -92,7 +106,14 @@ make_fake_agy() {
     cat <<'BODY'
 case "${1:-}" in
   --version) printf '%s\n' "${FAKE_AGY_VERSION:-$(jq -r .agy_version "$FIX/runtime-findings.json")}"; exit 0 ;;
-  models) cat "$FIX/models.txt"; exit 0 ;;
+  models)
+    case "${FAKE_AGY_MODELS:-}" in
+      "") cat "$FIX/models.txt" ;;
+      fail) echo "error: could not list models" >&2; exit 1 ;;
+      empty) ;;
+      *) cat "$FAKE_AGY_MODELS" ;;
+    esac
+    exit 0 ;;
   usage)
     if [ "${FAKE_AGY_USAGE:-ok}" = signed-out ]; then
       jq -r .stdout "$FIX/usage-signed-out.json"; jq -r .stderr "$FIX/usage-signed-out.json" >&2
@@ -100,28 +121,44 @@ case "${1:-}" in
     fi
     cat "$FIX/usage-ok.json"; exit 0 ;;
 esac
-stream_in=0; stream_out=0; prev=""
+stream_in=0; stream_out=0; prev=""; agent=""; adddir=""
+check_duration() {
+  if ! printf '%s' "$1" | grep -Eq '^[0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h)$'; then
+    echo "invalid value \"$1\" for flag -print-timeout: time: missing unit in duration \"$1\"" >&2; exit 2
+  fi
+}
 for a in "$@"; do
+  case "$a" in --print-timeout=*) check_duration "${a#--print-timeout=}" ;; esac
   case "$prev" in
-    --print-timeout)
-      if ! printf '%s' "$a" | grep -Eq '^[0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h)$'; then
-        echo "invalid value \"$a\" for flag -print-timeout: time: missing unit in duration \"$a\"" >&2; exit 2
-      fi ;;
+    --print-timeout) check_duration "$a" ;;
     --input-format) [ "$a" = stream-json ] && stream_in=1 ;;
     --output-format) [ "$a" = stream-json ] && stream_out=1 ;;
+    --agent) agent="$a" ;;
+    --add-dir) adddir="$a" ;;
   esac
   prev="$a"
 done
+# The real agy exits 1 in -p when --agent names an agent it cannot find. The agent file is
+# copied into the log, because the adapter removes its temp dir after the run.
+if [ -n "$agent" ]; then
+  if [ -n "$adddir" ] && [ -f "$adddir/.agents/agents/$agent.md" ]; then
+    cp "$adddir/.agents/agents/$agent.md" "$log/agy.agent.md"
+  else
+    echo "error: unknown agent \"$agent\"" >&2; exit 1
+  fi
+fi
 if [ "$stream_in" = 1 ]; then
   [ "$stream_out" = 1 ] || { echo "Error: --input-format stream-json requires --output-format stream-json" >&2; exit 2; }
   : > "$log/agy.stdin.cur"
   while IFS= read -r line || [ -n "$line" ]; do
     printf '%s\n' "$line" >> "$log/agy.stdin.cur"
     [ -z "$line" ] && continue
-    printf '%s' "$line" | jq -e . >/dev/null 2>&1 || { cat "$log/agy.stdin.cur" >> "$log/agy.stdin"; echo "error: failed to decode stream input" >&2; exit 2; }
+    printf '%s' "$line" | jq -e . >/dev/null 2>&1 || { cat "$log/agy.stdin.cur" >> "$log/agy.stdin"; echo "error: failed to decode stream input" >&2; exit 1; }
   done
   cat "$log/agy.stdin.cur" >> "$log/agy.stdin"; rm -f "$log/agy.stdin.cur"
 fi
+if [ -n "${FAKE_AGY_SLEEP:-}" ]; then sleep "$FAKE_AGY_SLEEP"; fi
+if [ -n "${FAKE_AGY_RUN:-}" ]; then bash "$FAKE_AGY_RUN" >/dev/null 2>&1; fi
 if [ -n "${FAKE_AGY_TOUCH:-}" ]; then printf 'fake agy change\n' > "$FAKE_AGY_TOUCH"; fi
 if [ -n "${FAKE_AGY_COMMIT:-}" ]; then
   printf 'fake agy commit\n' > "$FAKE_AGY_COMMIT"
@@ -129,6 +166,7 @@ if [ -n "${FAKE_AGY_COMMIT:-}" ]; then
   git -c user.name=fake-agy -c user.email=noreply@example.invalid -c commit.gpgsign=false \
     -c core.hooksPath=/dev/null commit -q -m "fake agy commit" >/dev/null 2>&1
 fi
+if [ -n "${FAKE_AGY_REPLAY_FILE:-}" ]; then replay_file "$FAKE_AGY_REPLAY_FILE" "${FAKE_AGY_EXIT:-0}"; fi
 replay "${FAKE_AGY_CASE:-success}"
 BODY
   } > "$f"
