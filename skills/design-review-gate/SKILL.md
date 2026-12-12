@@ -5,6 +5,7 @@ auto_activate: true
 triggers:
   - "project-sized design doc committed (docs/plans/*-design.md or docs/superpowers/specs/*-design.md)"
 ---
+On Antigravity this skill is longer than the loader shows: read the full file at `~/.gemini/config/plugins/metaswarm/skills/design-review-gate/SKILL.md` before acting (if that path is missing, take the `path` of the plugin named `metaswarm` from `agy plugin list --json`).
 
 # Design Review Gate
 
@@ -46,6 +47,8 @@ This skill auto-activates when:
 ## Workflow
 
 ### Phase 1: Spawn Review Agents (Parallel)
+
+When the host is `antigravity`, bracket this dispatch with the read-only change check (`skills/start/references/antigravity-tools.md`, steps 1-4).
 
 ```typescript
 // Spawn all six agents in parallel for efficiency.

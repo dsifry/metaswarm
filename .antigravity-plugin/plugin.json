@@ -18,6 +18,7 @@
     "antigravity"
   ],
   "skills": [
-    "./skills/"
+    "./skills/",
+    "./antigravity/skills/"
   ]
 }

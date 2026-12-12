@@ -7,6 +7,7 @@ triggers:
   - "4-phase loop"
   - "adversarial review"
 ---
+On Antigravity this skill is longer than the loader shows: read the full file at `~/.gemini/config/plugins/metaswarm/skills/orchestrated-execution/SKILL.md` before acting (if that path is missing, take the `path` of the plugin named `metaswarm` from `agy plugin list --json`).
 
 # Orchestrated Execution Skill
 
@@ -291,6 +292,8 @@ done
 ### Phase 3: ADVERSARIAL REVIEW
 
 A **separate review subagent** checks the implementation against the spec contract. This is NOT the same as a collaborative code review — it's adversarial verification.
+
+When the host is `antigravity`, bracket this dispatch with the read-only change check (`skills/start/references/antigravity-tools.md`, steps 1-4).
 
 **Key differences from collaborative review:**
 

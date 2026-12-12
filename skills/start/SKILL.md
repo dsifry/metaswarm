@@ -10,6 +10,7 @@ triggers:
   - "@metaswarm"
   - "agent-ready label"
 ---
+On Antigravity this skill is longer than the loader shows: read the full file at `~/.gemini/config/plugins/metaswarm/skills/start/SKILL.md` before acting (if that path is missing, take the `path` of the plugin named `metaswarm` from `agy plugin list --json`).
 
 # BEADS Multi-Agent Orchestration Skill
 

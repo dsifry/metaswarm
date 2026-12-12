@@ -2,6 +2,7 @@
 name: setup
 description: Interactive project setup — detects your project, configures metaswarm, writes project-local files
 ---
+On Antigravity this skill is longer than the loader shows: read the full file at `~/.gemini/config/plugins/metaswarm/skills/setup/SKILL.md` before acting (if that path is missing, take the `path` of the plugin named `metaswarm` from `agy plugin list --json`).
 
 # Setup
 
