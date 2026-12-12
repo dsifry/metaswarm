@@ -182,15 +182,46 @@ make_fake_claude() {
 case "${1:-}" in
   --version) printf '%s (Claude Code)\n' "${FAKE_CLAUDE_VERSION:-$(jq -r .claude_version "$FIX/../agy/runtime-findings.json")}"; exit 0 ;;
   auth)
-    if [ "${FAKE_CLAUDE_AUTH:-in}" = out ]; then cat "$FIX/auth-status-out.json"; exit 1; fi
-    cat "$FIX/auth-status-in.json"; exit 0 ;;
+    # FAKE_CLAUDE_AUTH: in (default) | out | garbage (exit 0, not JSON) | in-exit1 (logged-in
+    # JSON, exit 1) | a file to replay with exit 0 (a logged-in answer that holds an email).
+    case "${FAKE_CLAUDE_AUTH:-in}" in
+      in) cat "$FIX/auth-status-in.json"; exit 0 ;;
+      out) cat "$FIX/auth-status-out.json"; exit 1 ;;
+      garbage) echo "Logged in"; exit 0 ;;
+      in-exit1) cat "$FIX/auth-status-in.json"; exit 1 ;;
+      *) cat "$FAKE_CLAUDE_AUTH"; exit 0 ;;
+    esac ;;
 esac
-print=0
-for a in "$@"; do case "$a" in -p | --print) print=1 ;; esac; done
+print=0; prev=""
+for a in "$@"; do
+  case "$a" in -p | --print) print=1 ;; esac
+  # The real claude exits 1 on a --json-schema that is not JSON, or whose $schema is the
+  # 2020-12 URI (runtime-findings.json claude_json_schema_notes), and on --settings that is
+  # neither JSON nor a file.
+  if [ "$prev" = --json-schema ]; then
+    if ! printf '%s' "$a" | jq -e 'type == "object" and (has("$schema") | not)' >/dev/null 2>&1; then
+      echo "Error: --json-schema: no schema with key or ref" >&2; exit 1
+    fi
+  fi
+  if [ "$prev" = --settings ] && [ ! -f "$a" ]; then
+    printf '%s' "$a" | jq -e 'type == "object"' >/dev/null 2>&1 || { echo "Error: --settings is not valid JSON" >&2; exit 1; }
+  fi
+  prev="$a"
+done
 # The adapter sends the prompt on stdin; a suite must give the fake a stdin (a pipe or /dev/null).
 if [ "$print" = 1 ] && [ ! -t 0 ] && [ "${FAKE_NO_STDIN:-0}" != 1 ]; then
   { cat; printf '\n--\n'; } >> "$log/claude.stdin"
 fi
+if [ -n "${FAKE_CLAUDE_SLEEP:-}" ]; then sleep "$FAKE_CLAUDE_SLEEP"; fi
+if [ -n "${FAKE_CLAUDE_RUN:-}" ]; then bash "$FAKE_CLAUDE_RUN" >/dev/null 2>&1; fi
+if [ -n "${FAKE_CLAUDE_TOUCH:-}" ]; then printf 'fake claude change\n' > "$FAKE_CLAUDE_TOUCH"; fi
+if [ -n "${FAKE_CLAUDE_COMMIT:-}" ]; then
+  printf 'fake claude commit\n' > "$FAKE_CLAUDE_COMMIT"
+  git add -- "$FAKE_CLAUDE_COMMIT" >/dev/null 2>&1
+  git -c user.name=fake-claude -c user.email=noreply@example.invalid -c commit.gpgsign=false \
+    -c core.hooksPath=/dev/null commit -q -m "fake claude commit" >/dev/null 2>&1
+fi
+if [ -n "${FAKE_CLAUDE_REPLAY_FILE:-}" ]; then replay_file "$FAKE_CLAUDE_REPLAY_FILE" "${FAKE_CLAUDE_EXIT:-0}"; fi
 replay "${FAKE_CLAUDE_CASE:-success}"
 BODY
   } > "$f"

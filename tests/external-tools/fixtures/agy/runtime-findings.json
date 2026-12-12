@@ -236,6 +236,11 @@
     "claude/error-rate_limited.json": "synthesized",
     "claude/error-tool_crash.json": "recorded",
     "claude/review-success.json": "recorded",
-    "claude/success.json": "recorded"
+    "claude/success.json": "recorded",
+    "claude/error-auth_401.json": "synthesized",
+    "claude/empty-response.json": "synthesized",
+    "claude/review-denied.json": "synthesized",
+    "claude/error-tool_not_installed.stderr": "synthesized",
+    "claude/error-no_result.stderr": "synthesized"
   }
 }

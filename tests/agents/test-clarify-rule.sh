@@ -743,11 +743,6 @@ done
 # External-tool adapters.
 for a in skills/external-tools/adapters/codex.sh skills/external-tools/adapters/gemini.sh \
          skills/external-tools/adapters/antigravity.sh skills/external-tools/adapters/claude.sh; do
-  # claude.sh arrives with #137 Task 7, which removes this skip. Only that one file may be absent.
-  if [ "$a" = skills/external-tools/adapters/claude.sh ] && [ ! -f "$REPO_ROOT/$a" ]; then
-    echo "  SKIPPED: $a does not exist yet (#137 Task 7)"
-    continue
-  fi
   [ -f "$REPO_ROOT/$a" ] && pass "$a exists" || fail "$a exists"
   assert_in "$a: footer asks for the signal fields" "$(readf "$a")" "${SIG[@]}"
 done
