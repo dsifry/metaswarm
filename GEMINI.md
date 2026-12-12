@@ -65,6 +65,8 @@ Full policy, finding contract and ordered rule: `guides/delivery-scope.md`.
 
 If external AI tools are configured (`.metaswarm/external-tools.yaml`), the orchestrator can delegate implementation and review tasks to Codex and Claude (and Antigravity where its family differs) for cost savings and cross-model adversarial review. The host is the Gemini CLI: set `METASWARM_HOST=gemini` and pass `--host gemini` to every `metaswarm-host.sh` and adapter call, since each shell call starts fresh. Run `metaswarm-host.sh reviewers --host gemini` to see which adapters are usable.
 
+Consent for the `antigravity` and `claude` coding adapters is each person's own, per repository and per risk statement version: it is granted only after the user explicitly answers yes to the risk decision request (Option A is always "Not now"), and standing instructions such as "keep going" or "use your judgment" never count. On `consent_required`, skip the adapter, fall back to the next implementer and ask once per session. The decision request and its steps are in the `external-tools` skill, section Consent.
+
 ## Platform Notes
 
 Gemini CLI has limited sub-agent support. When sub-agents are unavailable:

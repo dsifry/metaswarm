@@ -32,6 +32,9 @@ function mkdirp(dir) {
 }
 
 const METASWARM_MARKER = '## metaswarm';
+// Heading of the Antigravity section in a project AGENTS.md (templates/AGENTS-antigravity-append.md).
+// Plain "Antigravity" is not distinct: templates/AGENTS.md names the Antigravity adapter.
+const ANTIGRAVITY_MARKER = 'metaswarm on Antigravity';
 
 // --- Platform-specific install functions ---
 
@@ -122,6 +125,20 @@ function installGemini() {
   }
 }
 
+function installAntigravity() {
+  console.log('\n  Installing for Antigravity (agy)...\n');
+  try {
+    console.log('  Running: agy plugin install https://github.com/dsifry/metaswarm');
+    execSync('agy plugin install https://github.com/dsifry/metaswarm', { stdio: 'inherit' });
+    info('Antigravity plugin installed');
+    console.log('  Next: In your project, run /setup');
+  } catch (e) {
+    warn(`Antigravity install failed: ${e.message}`);
+    console.log('  Try manually:');
+    console.log('    agy plugin install https://github.com/dsifry/metaswarm');
+  }
+}
+
 // --- Project-level setup ---
 
 function setupProject(platformFlag) {
@@ -132,7 +149,7 @@ function setupProject(platformFlag) {
 
   if (platformFlag === 'all') {
     // Explicit --all: target all platforms regardless of install status
-    targetPlatforms.push('claude', 'codex', 'gemini');
+    targetPlatforms.push('claude', 'codex', 'gemini', 'antigravity');
   } else if (!platformFlag) {
     // No flag: auto-detect which are installed
     for (const [key, p] of Object.entries(platforms)) {
@@ -162,13 +179,27 @@ function setupProject(platformFlag) {
       } else {
         warn(`${instrFile} template not found`);
       }
-    } else {
+    } else if (plat !== 'antigravity') {
       const existing = fs.readFileSync(instrPath, 'utf-8');
       if (existing.includes(METASWARM_MARKER) || existing.includes('metaswarm')) {
         skip(`${instrFile} (metaswarm reference already present)`);
       } else if (fs.existsSync(appendTemplate)) {
         fs.appendFileSync(instrPath, '\n' + fs.readFileSync(appendTemplate, 'utf-8'));
         info(`${instrFile} (appended metaswarm section)`);
+      }
+    }
+
+    // Antigravity shares AGENTS.md with Codex: add its own section unless that section is there,
+    // even when the file already mentions metaswarm.
+    if (plat === 'antigravity' && fs.existsSync(instrPath)) {
+      const agTemplate = path.join(templateDir, 'AGENTS-antigravity-append.md');
+      if (fs.readFileSync(instrPath, 'utf-8').includes(ANTIGRAVITY_MARKER)) {
+        skip(`${instrFile} (Antigravity section already present)`);
+      } else if (fs.existsSync(agTemplate)) {
+        fs.appendFileSync(instrPath, fs.readFileSync(agTemplate, 'utf-8'));
+        info(`${instrFile} (appended Antigravity section)`);
+      } else {
+        warn('AGENTS-antigravity-append.md template not found');
       }
     }
   }
@@ -208,12 +239,14 @@ Init flags:
   --claude            Install for Claude Code only
   --codex             Install for Codex CLI only
   --gemini            Install for Gemini CLI only
+  --antigravity       Install for Antigravity (agy) only
   (no flag)           Auto-detect installed CLIs and install for all
 
 Setup flags:
   --claude            Write CLAUDE.md only
   --codex             Write AGENTS.md only
   --gemini            Write GEMINI.md only
+  --antigravity       Add the Antigravity section to AGENTS.md
   --all               Write instruction files for all platforms
   (no flag)           Auto-detect installed CLIs
 
@@ -235,7 +268,7 @@ async function initCommand(args) {
   console.log('');
 
   // Determine which platforms to install for
-  const explicit = flags.has('--claude') || flags.has('--codex') || flags.has('--gemini');
+  const explicit = flags.has('--claude') || flags.has('--codex') || flags.has('--gemini') || flags.has('--antigravity');
 
   if (flags.has('--claude') || (!explicit && platforms.claude.installed)) {
     installClaude();
@@ -249,11 +282,15 @@ async function initCommand(args) {
     installGemini();
   }
 
+  if (flags.has('--antigravity') || (!explicit && platforms.antigravity.installed)) {
+    installAntigravity();
+  }
+
   if (!explicit) {
     const installed = Object.values(platforms).filter(p => p.installed);
     if (installed.length === 0) {
       console.log('\n  No supported CLI tools detected.');
-      console.log('  Install one of: claude, codex, gemini');
+      console.log('  Install one of: claude, codex, gemini, agy');
       console.log('  Then re-run: npx metaswarm init\n');
     }
   }
@@ -290,6 +327,7 @@ if (cmd === 'init') {
   if (flags.has('--claude')) platformFlag = 'claude';
   else if (flags.has('--codex')) platformFlag = 'codex';
   else if (flags.has('--gemini')) platformFlag = 'gemini';
+  else if (flags.has('--antigravity')) platformFlag = 'antigravity';
   else if (flags.has('--all')) platformFlag = 'all';
   setupProject(platformFlag);
 } else if (cmd === 'detect') {

@@ -3,13 +3,14 @@
 # Writes the 3 mandatory setup files that the agent keeps skipping.
 # Called by the setup skill after detection and user questions.
 #
-# Usage: setup-mandatory-files.sh <project-dir> <coverage-threshold> <coverage-command> [--platform claude|codex|gemini|all] [--reconfigure]
+# Usage: setup-mandatory-files.sh <project-dir> <coverage-threshold> <coverage-command> [--platform claude|codex|gemini|antigravity|all] [--reconfigure]
 #
 # Arguments:
 #   project-dir       - Project root directory
 #   coverage-threshold - Coverage percentage (e.g., 100)
 #   coverage-command   - Coverage enforcement command (e.g., "pytest --cov --cov-fail-under=100")
-#   --platform        - Target platform(s): claude (default), codex, gemini, or all
+#   --platform        - Target platform(s): claude (default), codex, gemini, antigravity, or all.
+#                       antigravity shares AGENTS.md with codex and adds its own section to it.
 #   --reconfigure     - Explicit setup re-run: update an existing .coverage-thresholds.json
 #                       to the new threshold (other settings kept). Without it an existing
 #                       file is never changed (the session hook's self-heal omits it).
@@ -20,7 +21,7 @@
 
 set -euo pipefail
 
-PROJECT_DIR="${1:?Usage: setup-mandatory-files.sh <project-dir> <coverage-threshold> <coverage-command> [--platform claude|codex|gemini|all]}"
+PROJECT_DIR="${1:?Usage: setup-mandatory-files.sh <project-dir> <coverage-threshold> <coverage-command> [--platform claude|codex|gemini|antigravity|all]}"
 COVERAGE_THRESHOLD="${2:?Missing coverage threshold}"
 COVERAGE_COMMAND="${3:?Missing coverage command}"
 
@@ -32,7 +33,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --platform)
       if [ $# -lt 2 ]; then
-        echo "Error: --platform requires a value (claude, codex, gemini, or all)" >&2
+        echo "Error: --platform requires a value (claude, codex, gemini, antigravity, or all)" >&2
         exit 1
       fi
       PLATFORM="$2"; shift 2 ;;
@@ -54,13 +55,36 @@ warnings=()
 errors=()
 
 # Helper: write instruction file for a given platform
-# Args: $1=platform, $2=filename, $3=append_template, $4=full_template
+# Args: $1=platform, $2=filename, $3=append_template, $4=full_template, $5=marker (optional)
+# Without a marker: a file that already mentions metaswarm is left alone. With a marker (a section
+# that shares the file with another platform's section, e.g. Antigravity in AGENTS.md): the full
+# template is written when the file is missing, and the append template is added whenever the file
+# lacks the marker, even if it already mentions metaswarm.
 write_instruction_file() {
-  local fname="$2" append_tmpl="$3" full_tmpl="$4"
+  local fname="$2" append_tmpl="$3" full_tmpl="$4" marker="${5:-}"
   local target="$PROJECT_DIR/$fname"
 
   if [ ! -f "$append_tmpl" ]; then
     errors+=("${fname} append template not found at $append_tmpl")
+    return
+  fi
+
+  if [ -n "$marker" ]; then
+    if [ ! -f "$target" ]; then
+      if [ -f "$full_tmpl" ]; then
+        cp "$full_tmpl" "$target"
+        created+=("${fname} (written from template)")
+      else
+        errors+=("${fname} template not found at $full_tmpl")
+        return
+      fi
+    fi
+    if grep -qF -- "$marker" "$target" 2>/dev/null; then
+      skipped+=("${fname} (already has the $1 section)")
+    else
+      cat "$append_tmpl" >> "$target"
+      created+=("${fname} (appended $1 section)")
+    fi
     return
   fi
 
@@ -81,6 +105,13 @@ write_instruction_file() {
   fi
 }
 
+# Heading of the Antigravity section (AGENTS-antigravity-append.md). Plain "Antigravity" is not
+# distinct: the AGENTS.md template names the Antigravity adapter.
+ANTIGRAVITY_MARKER="metaswarm on Antigravity"
+write_antigravity_section() {
+  write_instruction_file "Antigravity" "AGENTS.md" "$TEMPLATE_DIR/AGENTS-antigravity-append.md" "$TEMPLATE_DIR/AGENTS.md" "$ANTIGRAVITY_MARKER"
+}
+
 # --- File 1: Instruction file(s) based on platform ---
 case "$PLATFORM" in
   claude)
@@ -92,13 +123,17 @@ case "$PLATFORM" in
   gemini)
     write_instruction_file "gemini" "GEMINI.md" "$TEMPLATE_DIR/GEMINI-append.md" "$TEMPLATE_DIR/GEMINI.md"
     ;;
+  antigravity)
+    write_antigravity_section
+    ;;
   all)
     write_instruction_file "claude" "CLAUDE.md" "$TEMPLATE_DIR/CLAUDE-append.md" "$TEMPLATE_DIR/CLAUDE.md"
     write_instruction_file "codex" "AGENTS.md" "$TEMPLATE_DIR/AGENTS-append.md" "$TEMPLATE_DIR/AGENTS.md"
     write_instruction_file "gemini" "GEMINI.md" "$TEMPLATE_DIR/GEMINI-append.md" "$TEMPLATE_DIR/GEMINI.md"
+    write_antigravity_section
     ;;
   *)
-    errors+=("Unknown platform: $PLATFORM (expected: claude, codex, gemini, or all)")
+    errors+=("Unknown platform: $PLATFORM (expected: claude, codex, gemini, antigravity, or all)")
     ;;
 esac
 

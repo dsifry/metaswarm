@@ -138,6 +138,8 @@ SITES=(
   rubrics/deep-research-rubric.md skills/brainstorming-extension/rubrics/deep-research-rubric.md
   skills/start/rubrics/deep-research-rubric.md
   antigravity/rules/metaswarm.md templates/antigravity-rule-head.md skills/setup/templates/antigravity-rule-head.md
+  templates/AGENTS-antigravity-append.md skills/setup/templates/AGENTS-antigravity-append.md
+  skills/external-tools/SKILL.md
 )
 for f in "${SITES[@]}"; do
   if [ -f "$f" ] && grep -qF 'Decision requests' "$f" && grep -qF 'delivery-scope.md' "$f"; then pass "$f references Decision requests"
@@ -155,7 +157,6 @@ EXEMPT=(
   "GETTING_STARTED.md: describes the gates; asks nothing"
   "guides/agent-coordination.md: a table row naming the retry limit; the orchestrator owns the ask"
   "commands/metaswarm-update-version.md: tells the user to run /update; no choice offered"
-  "skills/external-tools/SKILL.md: auth errors tell the user to fix credentials; no choice offered"
   "templates/todo-management.md: a note format for BEADS, not an ask"
   "skills/setup/templates/todo-management.md: copy of templates/todo-management.md"
   "antigravity/agents/: generated copies of agents/*.md, which Test 5 already covers in their originals"

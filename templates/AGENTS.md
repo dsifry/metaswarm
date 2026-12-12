@@ -133,6 +133,8 @@ Full policy, finding contract and ordered rule: `guides/delivery-scope.md` in th
 
 If external AI tools are configured (`.metaswarm/external-tools.yaml`), the orchestrator can delegate implementation and review tasks to Codex, Antigravity and Claude for cost savings and cross-model adversarial review. An adapter of the host's own family is never used. Run `metaswarm-host.sh` to see the host, and `metaswarm-host.sh reviewers` for the usable adapters. Pass `--host <h>` only when it reports `unknown`.
 
+Consent for the `antigravity` and `claude` coding adapters is each person's own, per repository and per risk statement version: it is granted only after the user explicitly answers yes to the risk decision request (Option A is always "Not now"), and standing instructions such as "keep going" or "use your judgment" never count. On `consent_required`, skip the adapter, fall back to the next implementer and ask once per session. The decision request and its steps are in the `external-tools` skill, section Consent.
+
 ## Guides
 
 Development patterns and standards are documented in `guides/`:

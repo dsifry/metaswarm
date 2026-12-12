@@ -65,8 +65,10 @@ check "rule cites Decision requests in delivery-scope.md" $?
 grep -qF 'agy plugin list --json' "$RULE" 2>/dev/null && grep -qF 'CLAUDE_PLUGIN_ROOT' "$RULE" \
   && grep -qF 'command -v metaswarm-agents.sh' "$RULE" && grep -qF '~/.gemini/config/plugins/metaswarm' "$RULE"
 check "rule gives the plugin-root resolution order (design Part 3 item 9)" $?
-grep -qF 'T12-CONSENT-PLACEHOLDER' "$HEAD_SRC" 2>/dev/null && grep -qF 'T12-CONSENT-PLACEHOLDER' "$RULE"
-check "rule head carries the marked consent placeholder T12 fills" $?
+# T12 filled the placeholder T10 left: the consent section replaces it in the head and in the rule.
+! grep -qF 'T12-CONSENT-PLACEHOLDER' "$HEAD_SRC" 2>/dev/null && ! grep -qF 'T12-CONSENT-PLACEHOLDER' "$RULE" \
+  && grep -q '^## Consent for coding adapters' "$HEAD_SRC" && grep -q '^## Consent for coding adapters' "$RULE"
+check "rule head and rule carry the consent section in place of the T12 placeholder" $?
 [ -f "$HEAD_SRC" ] && cmp -s "$HEAD_SRC" "$ROOT/skills/setup/templates/antigravity-rule-head.md"
 check "templates/antigravity-rule-head.md has its skills/setup/templates mirror" $?
 

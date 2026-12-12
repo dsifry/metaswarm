@@ -96,6 +96,33 @@ else
   fail "setup did not create .coverage-thresholds.json"
 fi
 
+# 8b. Antigravity (agy): detected through a fake agy on PATH; setup adds its section to the shared AGENTS.md
+FAKE_BIN="$TMP_DIR/fakebin"
+mkdir -p "$FAKE_BIN"
+printf '#!/bin/sh\nexit 0\n' > "$FAKE_BIN/agy"
+chmod +x "$FAKE_BIN/agy"
+NODE_BIN="$(command -v node)"
+if PATH="$FAKE_BIN" "$NODE_BIN" "$ROOT/cli/metaswarm.js" detect 2>&1 | grep -q "Antigravity (agy): installed"; then
+  pass "detect reports Antigravity with a fake agy on PATH"
+else
+  fail "detect did not report Antigravity with a fake agy on PATH"
+fi
+if PATH="/nonexistent" "$NODE_BIN" "$ROOT/cli/metaswarm.js" detect 2>&1 | grep -q "Antigravity (agy): not found"; then
+  pass "detect reports Antigravity not found without agy"
+else
+  fail "detect did not report Antigravity as not found without agy"
+fi
+AG_DIR="$TMP_DIR/agy-project"
+mkdir -p "$AG_DIR"
+cat "$ROOT/templates/AGENTS-append.md" > "$AG_DIR/AGENTS.md"
+(cd "$AG_DIR" && PATH="$FAKE_BIN" "$NODE_BIN" "$ROOT/cli/metaswarm.js" setup --antigravity >/dev/null 2>&1)
+(cd "$AG_DIR" && PATH="$FAKE_BIN" "$NODE_BIN" "$ROOT/cli/metaswarm.js" setup --antigravity >/dev/null 2>&1)
+if [ "$(grep -c '^## metaswarm on Antigravity' "$AG_DIR/AGENTS.md")" = 1 ] && grep -q 'Codex discovers skills' "$AG_DIR/AGENTS.md"; then
+  pass "setup --antigravity adds one Antigravity section to an existing Codex AGENTS.md (run twice)"
+else
+  fail "setup --antigravity did not add exactly one Antigravity section, or lost the Codex text"
+fi
+
 # 9. Version sync across manifests
 versions_match=true
 first_ver=""

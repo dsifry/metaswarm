@@ -8,6 +8,7 @@ triggers:
   - "delegate to gemini"
   - "cross-model review"
 ---
+On Antigravity this skill is longer than the loader shows: read the full file at `~/.gemini/config/plugins/metaswarm/skills/external-tools/SKILL.md` before acting (if that path is missing, take the `path` of the plugin named `metaswarm` from `agy plugin list --json`).
 
 # External Tools Skill
 
@@ -383,7 +384,33 @@ When `agy` is newer than the tested range, `health` reports `ready` with a warni
 
 ## Consent
 
-`antigravity` and `claude` implement runs need each person's own acknowledgement of the accepted risk (they can run any shell command). Review runs do not. When `reviewers` lists the adapter under `excluded` with reason `consent`, ask once per session, before the first implement unit: read the text with `consent --statement --json` (`metaswarm-host.sh consent <tool> --statement --json`), put it in a decision request whose option A is not to allow it (the safe default), and run the absolute `consent <tool> --accept --risk-version N` command from `excluded[].message` only after an explicit yes. Consent is never taken from a standing instruction: never on "keep going". Until then fall back to the next coder.
+`antigravity` and `claude` implement runs need each person's own acknowledgement of the accepted risk (they can run any shell command). Review runs do not. Consent for the `antigravity` and `claude` coding adapters is each person's own, per repository and per risk statement version: it is granted only after the user explicitly answers yes to the risk decision request (Option A is always "Not now"), and standing instructions such as "keep going" or "use your judgment" never count. On `consent_required`, skip the adapter, fall back to the next implementer and ask once per session. Consent is never taken from a standing instruction: never on "keep going".
+
+When `reviewers` lists the adapter under `excluded` with reason `consent`, ask once per session, before the first implement unit, and again only if the user asks. Until the user has answered, fall back to the next coder and do not retry the adapter. The ask is a decision request (format: Decision requests in the metaswarm plugin's `guides/delivery-scope.md`); read the text with `consent --statement --json`, never from memory:
+
+1. Run `"$MS_BIN/metaswarm-host.sh" consent <tool> --statement --json`. It prints `{"tool","risk_version","statement"}`; `risk_version` is `<N>`. If it exits non-zero or prints nothing, do not ask and do not accept: say that consent could not be read, and use the next implementer.
+2. Show the decision request below as its own message, with the `statement` in full. An answer given before the statement was shown never counts, and neither does an answer to a different question.
+3. Only when the reply to that request is an explicit B (or "Allow"): run `"$MS_BIN/metaswarm-host.sh" consent <tool> --accept --risk-version <N>`, then `"$MS_BIN/metaswarm-host.sh" consent <tool> --check`, which must exit 0 before the adapter is used for coding. Any other reply (A, no answer, an unclear answer, a dismissed prompt, a standing instruction) grants nothing: use the next implementer, and do not ask again this session unless the user brings it up.
+
+> **Decision 1: Allow the `<tool>` adapter to write code on this machine?**
+> <the `statement` from `consent <tool> --statement --json`, in full> (Risk statement version <N>.)
+>
+> **Option A: Not now** (Recommended)
+> Nothing is granted, and `<tool>` writes no code here.
+> - Pros: nothing runs as you; coding stays on the host and the other adapters.
+> - Cons: no cross-model coding with `<tool>`; the question comes back next session.
+> - Why recommended: the other option gives a coding agent any shell command as you; choose it only after reading the statement.
+>
+> **Option B: Allow**
+> Records your own acknowledgement for this repository on this machine, for risk statement version <N>.
+> - Pros: cross-model coding with `<tool>`.
+> - Cons: the risk in the statement: any shell command as you, with effects outside the worktree that metaswarm cannot see.
+>
+> Reply with a letter. If there's no answer: nothing is granted.
+
+`"$MS_BIN/metaswarm-host.sh" consent <tool> --revoke` withdraws the acknowledgement at any time.
+
+`excluded[].message` carries the same `--accept` command with its absolute path. `/setup` asks the same request when the user enables an adapter for coding.
 
 ---
 
