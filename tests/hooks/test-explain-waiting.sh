@@ -3,6 +3,7 @@
 # Tests for hooks/explain-waiting.sh (UserPromptSubmit hook: "E" explains what is waiting on the human)
 
 set -uo pipefail
+unset METASWARM_ADAPTER_RUN
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
