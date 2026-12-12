@@ -77,6 +77,14 @@ jqcheck "omitted_tools_default lists the default set when omitted_tools_means is
   '(.omitted_tools_means != "default_set") or (.omitted_tools_default | type == "array" and length > 0 and all(type == "string"))'
 jqcheck "review_agent_tools holds review_read_tools plus finish" \
   '(.review_agent_tools | type == "array") and (.review_read_tools - .review_agent_tools | length == 0) and (.review_agent_tools | index("finish") != null)'
+jqcheck "writer_agent_tools is a string array with a write tool and run_command, no search_web or browser/network tool" \
+  '.writer_agent_tools | type == "array" and all(type == "string") and index("run_command") != null
+   and (map(select(. == "write_to_file" or . == "replace_file_content")) | length > 0)
+   and (map(select(test("search_web|browser|url|fetch|http|mcp"; "i"))) | length == 0)'
+jqcheck "writer_agent_tools holds no alias (write_file, edit_file, view_file) that agy rejects as a name conflict" \
+  '.writer_agent_tools | (index("write_file") == null) and (index("edit_file") == null) and (index("view_file") == null)'
+jqcheck "writer_agent_tools_notes is a string naming the agy version probed" \
+  '.agy_version as $v | .writer_agent_tools_notes | type == "string" and contains($v)'
 jqcheck "e_dedup_user_inputs is a jq string" '.hook_inputs.e_dedup_user_inputs | type == "string" and length > 0'
 jqcheck "allow_wildcard_syntax is a string" '.allow_wildcard_syntax | type == "string" and length > 0'
 jqcheck "agy_allow_blocks_chaining is boolean" '.agy_allow_blocks_chaining | type == "boolean"'
@@ -104,7 +112,7 @@ echo "== tool-name network rule"
 # WU1 recorded a note showing it is local-only. review_read_tools never holds a shell tool.
 NET_RE='url|fetch|web|search_web|browser|http|mcp'
 BAD="$(jq -r --arg re "$NET_RE" '.local_only_notes as $n
-  | (.review_read_tools + .readonly_agent_tools)[] | select(test($re; "i") and ($n[.] == null))' "$FINDINGS")"
+  | (.review_read_tools + .readonly_agent_tools + .writer_agent_tools)[] | select(test($re; "i") and ($n[.] == null))' "$FINDINGS")"
 [ -z "$BAD" ] && pass "no unnoted network-like name in review_read_tools or readonly_agent_tools" \
   || fail "network-like tool names without a local_only_notes entry: $BAD"
 BAD="$(jq -r '.review_read_tools[] | select(test("command|shell"; "i"))' "$FINDINGS")"

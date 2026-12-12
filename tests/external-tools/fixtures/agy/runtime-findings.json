@@ -242,5 +242,15 @@
     "claude/review-denied.json": "synthesized",
     "claude/error-tool_not_installed.stderr": "synthesized",
     "claude/error-no_result.stderr": "synthesized"
-  }
+  },
+  "writer_agent_tools": [
+    "read_file",
+    "write_to_file",
+    "replace_file_content",
+    "multi_replace_file_content",
+    "run_command",
+    "invoke_subagent",
+    "finish"
+  ],
+  "writer_agent_tools_notes": "Probed on agy 1.5.29 (2026-12-12) with agy -p --agent <name> --add-dir <scratch> on /Volumes/Mini, stdin stream-json, --mode accept-edits, scoped --settings. tools: [read_file, write_to_file, replace_file_content, multi_replace_file_content, run_command, invoke_subagent, manage_task, finish] loaded; write_to_file created a file (stream step shows it as write_file), replace_file_content edited one (shown as edit_file), run_command ran `touch ran.txt` once permissions.allow had command(touch ran.txt) (command(touch *) and a shell redirect in the command were denied), invoke_subagent started a subagent. Listing write_file, edit_file or view_file next to the canonical names fails the run: tool name conflict, because they are aliases of write_to_file, replace_file_content and read_file. search_web and the browser_* tools are left out; manage_task is not needed. The init tools list is the registry, not the agent set."
 }

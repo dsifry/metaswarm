@@ -100,7 +100,7 @@ fi
 versions_match=true
 first_ver=""
 
-for manifest in "$ROOT/package.json" "$ROOT/.claude-plugin/plugin.json" "$ROOT/gemini-extension.json"; do
+for manifest in "$ROOT/package.json" "$ROOT/.claude-plugin/plugin.json" "$ROOT/.antigravity-plugin/plugin.json" "$ROOT/gemini-extension.json"; do
   if [ -f "$manifest" ]; then
     ver=$(node -e "console.log(JSON.parse(require('fs').readFileSync('$manifest','utf-8')).version)")
     if [ -n "$first_ver" ] && [ "$ver" != "$first_ver" ]; then
