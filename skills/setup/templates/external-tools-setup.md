@@ -6,19 +6,25 @@ metaswarm's cross-model delegation and adversarial review system.
 ## Overview
 
 metaswarm can delegate implementation and review tasks to external AI models,
-enabling cost savings and cross-model adversarial review. Two tools are
-supported in v1:
+enabling cost savings and cross-model adversarial review. Four tools have
+adapters:
 
 | Tool | Cost | Best For |
 |------|------|----------|
 | **OpenAI Codex CLI** | ChatGPT Plus ($20/mo), Pro ($200/mo), or API key (pay-per-token) | Fast implementation with structured JSON output, strong at single-file TypeScript/Python tasks |
-| **Google Gemini CLI** | Free with Google login (1,000 req/day, 60/min on Gemini 2.5 Pro) or API key (free tier: 250 req/day, Flash only) | Cost-effective review and implementation, large context window, zero-cost entry point |
+| **Antigravity (`agy`)** | Your Google/Antigravity login | Cross-model review and implementation from a Claude or Codex host. Disabled by default. |
+| **Claude Code (`claude -p`)** | Your Claude subscription login | Cross-model review and implementation from a Codex, Antigravity or Gemini host. Disabled by default. |
+| **Google Gemini CLI** (deprecated) | Google login on consumer plans is retired; API key or enterprise only | Kept for API-key and enterprise users. Disabled by default; prefer `agy`. |
 
-You can install **one or both**. metaswarm adapts automatically based on what is
+An adapter of the host's own family is never used, so the writer is always
+reviewed by a different family. Run `metaswarm-host.sh` (in the plugin's `bin/`)
+to see your host, and `metaswarm-host.sh reviewers` to see what is routed.
+
+You can install any of them. metaswarm adapts automatically based on what is
 available:
 
-- **Both installed**: Full escalation chain (Model A -> Model B -> Claude -> You). Cross-model adversarial review with three different models.
-- **One installed**: Reduced chain (Model A -> Claude -> You). Cross-model review with two models.
+- **Several installed**: The chain follows `escalation_order` (default `["codex", "antigravity", "host"]`), skipping any adapter of the host's own family and any adapter that is disabled, not consented or not ready. Each tool is tried in turn, then the host's own subagents take over. The list actually routed is shown by `metaswarm-host.sh reviewers`, which is authoritative.
+- **One installed**: The chain is that tool, then the host's own subagents. Cross-model review uses two families when the host is a different family.
 - **Neither installed**: Pure metaswarm behavior, unchanged. No external tools are invoked.
 
 ---
@@ -84,7 +90,11 @@ codex exec "print hello world in python" --ephemeral
 
 ---
 
-## 2. Install Google Gemini CLI
+## 2. Install Google Gemini CLI (deprecated)
+
+The Gemini CLI adapter is deprecated and disabled by default; `/setup` does not
+enable it. Use Antigravity (section 2a) unless you have a Gemini API key or an
+enterprise plan.
 
 ### Install
 
@@ -101,16 +111,12 @@ gemini --version
 
 ### Authentication (choose one)
 
-**Option A: Google Account Login (recommended -- free, high limits)**
+**Option A: Google Account Login (retired for consumer plans; deprecated, not recommended)**
 
-```bash
-gemini
-# On first run, select "Login with Google" and complete the browser OAuth flow.
-# This gives you access to Gemini 2.5 Pro with:
-#   - 1,000 requests/day
-#   - 60 requests/minute
-# No API key needed. No credit card needed.
-```
+Google login for the Gemini CLI on consumer plans is retired, so this option no longer
+works for most users. The Gemini CLI adapter is deprecated: prefer Antigravity (`agy`),
+which is the Google-side tool metaswarm now uses. Use Option B only if you still have
+an API key or enterprise access.
 
 **Option B: API Key**
 
@@ -122,7 +128,7 @@ export GEMINI_API_KEY="AIza-your-key-here"
 # Note: The free API key tier is more limited than Google login:
 #   - 250 requests/day (vs 1,000 with login)
 #   - Flash model only (vs Pro with login)
-# For most users, Option A (Google login) is the better choice.
+# Google login (Option A) is retired for consumer plans, so this key is the remaining path.
 ```
 
 ### Smoke test
@@ -144,6 +150,40 @@ gemini "print hello world in python" --output-format json | jq .response
 
 ---
 
+## 2a. Install Antigravity (`agy`) and Claude Code
+
+Install `agy` and sign in, then check it:
+
+```bash
+agy --version        # tested: 1.5.22 up to the 1.5 line
+```
+
+Claude Code works as an adapter too (`claude -p` on your subscription login;
+`ANTHROPIC_API_KEY` is never passed):
+
+```bash
+claude --version     # tested: 2.1.302 up to the 2.1 line
+```
+
+Both adapters ship `enabled: false`. Reviews need only `enabled: true` in
+`.metaswarm/external-tools.yaml`. **Implement runs can run any shell command as
+you**, with your `HOME`, so they also need your own consent, stored in
+`~/.config/metaswarm/consent.json` and never committed. Read the full risk
+statement in `docs/README.antigravity.md` (section "Accepted risk") before
+you grant it. Run the commands by the full path of the plugin's `bin/`:
+
+```bash
+metaswarm-host.sh consent antigravity --statement
+metaswarm-host.sh consent antigravity --accept --risk-version 1
+metaswarm-host.sh consent antigravity --revoke
+```
+
+Use the same with `claude`. A coding agent runs as you and could write the
+consent file directly; the rule stops agents that follow their instructions, not
+a determined one.
+
+---
+
 ## 3. Configure metaswarm
 
 ### Copy the config template
@@ -161,8 +201,8 @@ cp /path/to/metaswarm/templates/external-tools.yaml .metaswarm/external-tools.ya
 
 ### Key settings
 
-Models are set per role in `.metaswarm/models.yaml` (`roles.<role>.codex` or
-`roles.<role>.gemini`), not in this file. A `model:` under `adapters.<tool>` is
+Models are set per role in `.metaswarm/models.yaml` (`roles.<role>.codex`,
+`.antigravity`, `.claude` or `.gemini`), not in this file. A `model:` under `adapters.<tool>` is
 no longer read (removed in 0.14.0); the adapters print a warning if one is still present.
 Pass `--role <role>` to an adapter to use that role's model.
 
@@ -176,20 +216,30 @@ adapters:
     sandbox: none                # docker | platform | none
     auth_env_var: "OPENAI_API_KEY"
   gemini:
-    enabled: true                # Set to false to disable Gemini
+    enabled: false               # deprecated for consumer plans: use antigravity
     timeout_seconds: 300
     sandbox: none
     auth_env_var: "GEMINI_API_KEY"
+  antigravity:
+    enabled: false               # set true to allow agy reviews; implement also needs your consent
+    timeout_seconds: 300         # the only bound on an agy run: agy has no per-command limit
+    # allowed_commands: ["npm test", "npm run lint"]   # optional: narrows implement's shell
+  claude:
+    enabled: false
+    timeout_seconds: 300
 
 routing:
   # How to pick the implementer for a task:
   #   cheapest-available  — prefer the cheapest tool that passes health check
   #   round-robin         — alternate between tools
-  #   codex / gemini      — always use a specific tool
+  #   codex / antigravity — always use a specific tool
+  # Not read by routing in 0.99.3.
   default_implementer: "cheapest-available"
 
-  # Order for escalation when a tool fails after max retries
-  escalation_order: ["codex", "gemini", "claude"]
+  # Order for escalation when a tool fails after max retries.
+  # "host" is the orchestrating CLI's own subagents. "claude" is also accepted: it means
+  # "host" under a Claude host, and the claude adapter elsewhere when it is enabled.
+  escalation_order: ["codex", "antigravity", "host"]
 
 budget:
   per_task_usd: 2.00             # Max spend per task before alerting the user
@@ -209,7 +259,8 @@ Run health checks for all installed tools:
 ```bash
 # From your metaswarm installation directory:
 skills/external-tools/adapters/codex.sh health | jq .
-skills/external-tools/adapters/gemini.sh health | jq .
+skills/external-tools/adapters/antigravity.sh health | jq .   # if enabled
+skills/external-tools/adapters/claude.sh health | jq .        # if enabled
 ```
 
 **Expected output for a ready tool:**
@@ -224,17 +275,7 @@ skills/external-tools/adapters/gemini.sh health | jq .
 }
 ```
 
-```json
-{
-  "tool": "gemini",
-  "status": "ready",
-  "version": "0.28.2",
-  "auth_valid": true,
-  "model": "pro"
-}
-```
-
-Both should show `"status": "ready"`. If a tool shows `"status": "unavailable"`,
+Each enabled tool should show `"status": "ready"`. If a tool shows `"status": "unavailable"`,
 check the `auth_valid` field and revisit the authentication steps above.
 
 You can also run the full verification script:
@@ -268,11 +309,18 @@ When the orchestrator receives a work unit, it:
 
 After implementation, the output is reviewed by **different** models:
 
-| Writer | Reviewer 1 | Reviewer 2 |
-|--------|------------|------------|
-| Codex | Gemini | Claude |
-| Gemini | Codex | Claude |
-| Claude | Codex | Gemini |
+Reviewers come from `metaswarm-host.sh reviewers`. Adapters usable per host with
+every adapter enabled (and, for coding, consented):
+
+| Host | Adapters | Then |
+|------|----------|------|
+| Claude Code | `codex`, `antigravity`, `gemini` | the host's own subagents |
+| Codex | `antigravity`, `gemini`, `claude` | the host's own subagents |
+| Antigravity | `codex`, `claude` | the host's own subagents |
+| Gemini CLI | `codex`, `claude` | the host's own subagents |
+
+On a Codex host, `codex` refuses as the same family, so you get host-only review
+until you enable `antigravity` or `claude`.
 
 The writer never reviews its own output. This catches model-specific blind spots
 that same-model review would miss.
@@ -283,14 +331,16 @@ If a tool fails after retries, the orchestrator escalates to the next tool in
 the chain:
 
 ```
-Cheapest tool (2 attempts)
-  -> Other tool (2 attempts)
-    -> Claude (1 attempt)
+First tool in escalation_order (2 attempts)
+  -> Next tool in escalation_order (2 attempts)
+    -> host (the host's own subagents, 1 attempt)
       -> Alert user with all branches, findings, and CI results
 ```
 
-Worst case: 5 attempts before you are asked to intervene. With one external tool,
-the chain is shorter (3 attempts max).
+The order is `escalation_order` (default `codex`, `antigravity`, `host`). Adapters of the
+host's own family and adapters that are disabled or not consented are skipped.
+`metaswarm-host.sh reviewers` shows the list actually routed. With one external tool
+the chain is shorter.
 
 ### What you do NOT need to do
 
@@ -298,8 +348,8 @@ the chain is shorter (3 attempts max).
 - You do not need to write prompt files -- context packaging is automatic.
 - You do not need to merge branches -- the orchestrator handles worktree
   lifecycle and branch management.
-- You do not need to monitor costs -- budget circuit breakers are enforced
-  automatically per the config.
+- You do not need to monitor costs, but note that the `budget` block is not read by
+  routing in 0.99.3: no budget circuit breaker is enforced automatically from it.
 
 ---
 

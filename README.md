@@ -1,6 +1,6 @@
 # metaswarm
 
-A self-improving multi-agent orchestration framework for [Claude Code](https://docs.anthropic.com/en/docs/claude-code), Gemini CLI, and Codex CLI. Coordinate 31 AI agents and 15 orchestration skills through a complete software development lifecycle, from issue to merged PR, with recursive orchestration, parallel review gates, and a git-native knowledge base.
+A self-improving multi-agent orchestration framework for [Claude Code](https://docs.anthropic.com/en/docs/claude-code), Antigravity (`agy`), Gemini CLI, and Codex CLI. Coordinate 31 AI agents and 15 orchestration skills through a complete software development lifecycle, from issue to merged PR, with recursive orchestration, parallel review gates, and a git-native knowledge base.
 
 ## What Is This?
 
@@ -14,7 +14,7 @@ metaswarm is an extraction of a production-tested agentic orchestration system. 
 - **Git-native task tracking**: Uses [BEADS](https://github.com/steveyegge/beads) (`bd` CLI) for issue/task management and dependencies; metaswarm's own `/prime` command handles knowledge priming
 - **Knowledge base**: JSONL-based fact store for patterns, gotchas, decisions, and anti-patterns — agents prime from this before every task
 - **Quality rubrics**: Standardized review criteria for code, architecture, security, testing, planning, UX, release engineering, and adversarial spec compliance
-- **External AI tool delegation**: Optionally delegate implementation and review tasks to OpenAI Codex CLI and Google Gemini CLI for cost savings and cross-model adversarial review
+- **External AI tool delegation**: Optionally delegate implementation and review tasks to OpenAI Codex CLI, Antigravity (`agy`) and Claude Code (the Gemini CLI adapter is deprecated) for cost savings and cross-model adversarial review
 - **Visual review**: Playwright-based screenshot capture for reviewing web UIs, presentations, and rendered pages
 - **PR lifecycle automation**: Autonomous CI monitoring, review comment handling, and thread resolution
 - **Workflow enforcement**: Mandatory quality gate intercepts at every handoff point — agents cannot skip design review, plan review, knowledge capture, or the instruction review
@@ -48,7 +48,7 @@ Your prompt (spec with DoD items) or GitHub Issue
         ▼
   Orchestrated Execution Loop (per work unit):
     IMPLEMENT → VALIDATE → ADVERSARIAL REVIEW → COMMIT
-    (Optionally delegates IMPLEMENT to Codex/Gemini CLI)
+    (Optionally delegates IMPLEMENT to Codex, Antigravity or Claude)
     (Cross-model REVIEW: writer always reviewed by different model)
         │
         ▼
@@ -91,7 +91,7 @@ metaswarm/
 │   ├── brainstorming-extension/
 │   ├── create-issue/
 │   ├── handoff/              # Session handoff doc for a fresh agent
-│   ├── external-tools/       # Cross-model AI delegation (Codex, Gemini CLI)
+│   ├── external-tools/       # Cross-model AI delegation (Codex, Antigravity, Claude)
 │   └── visual-review/        # Playwright-based screenshot review
 ├── commands/                  # Slash commands
 │   ├── *.md                  # Claude Code commands (16 files)
@@ -123,6 +123,14 @@ claude plugin install metaswarm
 
 Then run `/setup` in Claude Code.
 
+### Antigravity (`agy`)
+
+```bash
+agy plugin install https://github.com/dsifry/metaswarm
+```
+
+Then run `/setup` in your project. See [docs/README.antigravity.md](docs/README.antigravity.md).
+
 ### Gemini CLI
 
 ```bash
@@ -151,7 +159,7 @@ npx metaswarm init
 
 ### Start building
 
-Run `/start-task` (Claude/Gemini) or `$start` (Codex) and describe what you want in plain English. No issue required.
+Run `/start-task` (Claude/Gemini/Antigravity) or `$start` (Codex) and describe what you want in plain English. No issue required.
 
 ```text
 /start-task Add a webhook system with retry logic, signature verification,
@@ -234,12 +242,13 @@ This means the knowledge base can grow to hundreds or thousands of entries witho
 | Platform | Install Method | Commands |
 |---|---|---|
 | [Claude Code](https://docs.anthropic.com/en/docs/claude-code) | Plugin marketplace | `/start-task`, `/setup`, etc. |
+| Antigravity (`agy`) | Plugin (`agy plugin install`) | `/start-task`, `/setup`, etc. |
 | [Gemini CLI](https://github.com/google-gemini/gemini-cli) | Extension (`gemini extensions install`) | `/metaswarm:start-task`, etc. |
 | [Codex CLI](https://github.com/openai/codex) | Plugin marketplace | `$start`, `$setup`, etc. |
 
 ## Requirements
 
-- One of: Claude Code, Gemini CLI, or Codex CLI
+- One of: Claude Code, Antigravity (`agy`), Gemini CLI, or Codex CLI
 - Node.js 18+ (for automation scripts; contributing to metaswarm itself needs Node.js 22.8+ for the coverage gate)
 - [BEADS](https://github.com/steveyegge/beads) CLI (`bd`) — for task tracking (recommended). Minimum versions: bd ≥ 1.0.4 (tested with 1.3.4); the beads plugin version matching your bd; Dolt ≥ 2.4.0 only for server mode (`bd init --server`)
 - GitHub CLI (`gh`) — for PR automation (recommended)

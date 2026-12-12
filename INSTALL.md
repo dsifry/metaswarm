@@ -1,6 +1,6 @@
 # Installation
 
-metaswarm works with Claude Code, Gemini CLI, and Codex CLI. Install for one platform or all three.
+metaswarm works with Claude Code, Antigravity (`agy`), Gemini CLI, and Codex CLI. Install for one platform or all of them.
 
 ## Claude Code (Plugin Marketplace)
 
@@ -14,6 +14,14 @@ Then in Claude Code:
 ```text
 /setup
 ```
+
+## Antigravity (Plugin)
+
+```bash
+agy plugin install https://github.com/dsifry/metaswarm
+```
+
+Then in `agy`, run `/setup` in your project. Upgrade by running the same install command again. See [docs/README.antigravity.md](docs/README.antigravity.md).
 
 ## Gemini CLI (Extension)
 
@@ -57,6 +65,7 @@ Or target a specific platform:
 npx metaswarm init --claude
 npx metaswarm init --codex
 npx metaswarm init --gemini
+npx metaswarm init --antigravity
 ```
 
 After installing, set up your project:
@@ -77,7 +86,7 @@ npx metaswarm setup
 
 ## Prerequisites
 
-1. **One of**: Claude Code, Gemini CLI, or Codex CLI
+1. **One of**: Claude Code, Antigravity (`agy`), Gemini CLI, or Codex CLI
 2. **BEADS CLI** (`bd`) — Git-native issue tracking (recommended)
    Minimum versions: bd ≥ 1.0.4 (tested with 1.3.4); the beads plugin version matching your bd; Dolt ≥ 2.4.0 only for server mode (`bd init --server`).
    ```bash
@@ -124,13 +133,16 @@ claude plugin install superpowers@claude-plugins-official
 
 ## Optional: External AI Tools
 
-metaswarm can delegate implementation and review tasks to **Codex CLI** (OpenAI) and **Gemini CLI** (Google) for cost savings and cross-model adversarial review. This is entirely optional — metaswarm works fine without any external tools.
+metaswarm can delegate implementation and review tasks to **Codex CLI** (OpenAI), **Antigravity** (`agy`, Google) and **Claude Code** (`claude -p`) for cost savings and cross-model adversarial review. This is entirely optional — metaswarm works fine without any external tools.
 
 **Quick setup:**
 
 ```bash
-npm i -g @openai/codex @google/gemini-cli
+npm i -g @openai/codex
+# Antigravity: install agy from Google; Claude Code: install claude
 ```
+
+`antigravity` and `claude` ship disabled. Enable one per project in `.metaswarm/external-tools.yaml` (`adapters.antigravity.enabled: true`). Reviews need only that flag; implement runs also need your own consent, because they can run any shell command as you. Read [docs/README.antigravity.md](docs/README.antigravity.md) first. The Gemini CLI adapter (`@google/gemini-cli`) is deprecated for consumer plans.
 
 After installing, see [`templates/external-tools-setup.md`](templates/external-tools-setup.md) for the full configuration guide (authentication, model selection, budget controls, and routing options).
 
