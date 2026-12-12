@@ -210,7 +210,7 @@ See `orchestrated-execution` skill for the complete pattern, including work unit
 
 ## External AI Tools (Optional)
 
-When external AI CLI tools are configured (`.metaswarm/external-tools.yaml`), the orchestrator can delegate implementation and review tasks to OpenAI Codex CLI and Google Gemini CLI. This enables cost savings through cheaper models and cross-model adversarial review that eliminates single-model blind spots.
+When external AI CLI tools are configured (`.metaswarm/external-tools.yaml`), the orchestrator can delegate implementation and review tasks to Codex, Antigravity or Claude (whichever are of a different model family than the host). This enables cost savings through cheaper models and cross-model adversarial review that eliminates single-model blind spots.
 
 ### How It Integrates
 
@@ -218,18 +218,12 @@ External tools slot directly into the existing 4-phase execution loop:
 
 - **Phase 1 (IMPLEMENT)**: The orchestrator may delegate to an external tool instead of spawning a Claude subagent. The tool works in an isolated git worktree.
 - **Phase 2 (VALIDATE)**: Unchanged — the orchestrator independently runs all quality gates regardless of who implemented.
-- **Phase 3 (ADVERSARIAL REVIEW)**: Cross-model review — the writer is always reviewed by a different model (e.g., Codex writes, Gemini + Claude review).
+- **Phase 3 (ADVERSARIAL REVIEW)**: Cross-model review — the writer is always reviewed by a different model (e.g., Codex writes, Antigravity or Claude reviews).
 - **Phase 4 (COMMIT)**: Unchanged — merge worktree branch after all phases pass.
 
 ### Escalation Chain
 
-The orchestrator adapts based on tool availability:
-
-| Available Tools | Escalation Chain | Max Attempts |
-|---|---|---|
-| Both Codex + Gemini | A(2) → B(2) → Claude(1) → user | 5 |
-| One tool only | Tool(2) → Claude(1) → user | 3 |
-| No tools | Claude → user (existing behavior) | unchanged |
+The order and availability of adapters come from `skills/external-tools/SKILL.md` and `metaswarm-host.sh reviewers`, which apply the host, the family rule, consent and version ranges. Each adapter gets two attempts, then the next in that order; the host's own agents come last, then the user. With no other family available, the host's own reviewers run and the report says cross-model review was unavailable.
 
 Each escalated model receives the previous model's branch as a reference. See the `external-tools` skill for the full skill definition.
 

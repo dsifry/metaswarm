@@ -1,7 +1,9 @@
-description = "Check status of external AI tools (Codex CLI, Gemini CLI)"
+description = "Check status of external AI tools (Codex, Antigravity, Claude)"
 prompt = """Follow the metaswarm /external-tools-health command: read `commands/external-tools-health.md` in the metaswarm extension directory (usually ~/.gemini/extensions/metaswarm/) and carry out its steps. Set PLUGIN_ROOT to that directory first, so its snippets find bin/ and lib/ in the extension. The user wants to check external tool availability.
 
 Arguments provided by the user: {{args}}
 
-Check that Codex CLI and Gemini CLI are installed, authenticated, and responsive.
+Check that Codex, Antigravity and Claude are installed, authenticated, and responsive.
+
+This is the Gemini CLI: pass --host gemini to metaswarm-host.sh and every adapter.
 """

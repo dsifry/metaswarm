@@ -1,6 +1,6 @@
 ---
 name: external-tools
-description: Delegate implementation and review tasks to external AI CLI tools (Codex, Gemini) with cross-model adversarial review
+description: Delegate implementation and review tasks to external AI CLI tools (Codex, Antigravity, Claude) with cross-model adversarial review, routed by the host you run in
 auto_activate: false
 triggers:
   - "use external tools"
@@ -13,7 +13,7 @@ triggers:
 
 ## Purpose
 
-This skill delegates implementation and review tasks to external AI CLI tools (OpenAI Codex CLI, Google Gemini CLI), enabling cost savings through cheaper models and cross-model adversarial review that eliminates single-model blind spots. Three core principles govern every interaction: **one job per invocation** (an external tool implements OR reviews, never self-validates), **minimal permissions** (sandboxed execution scoped to the task's working directory with only the tool's own API key), and **the orchestrator verifies independently** (external tools report facts only, the orchestrator judges pass/fail).
+This skill delegates implementation and review tasks to external AI CLI tools (OpenAI Codex CLI, Google Antigravity `agy`, Claude Code `claude -p`; the Gemini CLI adapter is deprecated), enabling cost savings and cross-model adversarial review that eliminates single-model blind spots. Which adapters are usable depends on the host (the CLI you run in): an adapter of the host's own family is never used. Three core principles govern every interaction: **one job per invocation** (an external tool implements OR reviews, never self-validates), **minimal permissions** (sandboxed execution scoped to the task's working directory with only the tool's own API key), and **the orchestrator verifies independently** (external tools report facts only, the orchestrator judges pass/fail).
 
 ---
 
@@ -24,9 +24,11 @@ This skill delegates implementation and review tasks to external AI CLI tools (O
 | Tool | Install | Auth |
 |------|---------|------|
 | OpenAI Codex CLI | `npm i -g @openai/codex` | API key or ChatGPT subscription |
-| Google Gemini CLI | `npm i -g @google/gemini-cli` | Google login (free 1K req/day) or API key |
+| Google Antigravity (`agy`, 1.5.22 or newer) | install Antigravity | run `agy` to sign in |
+| Claude Code (`claude`, 2.1.302 or newer) | install Claude Code | `claude /login` (subscription) |
+| Google Gemini CLI (deprecated) | `npm i -g @google/gemini-cli` | Google login or API key |
 
-Neither tool is strictly required. The skill adapts based on what is available (see Escalation Model below).
+`jq` is required by the new adapters. No tool is strictly required. The skill adapts based on what is available (see Escalation Model below). Never advise installing the Gemini CLI.
 
 ### Configuration
 
@@ -38,21 +40,32 @@ adapters:
     enabled: true
     timeout_seconds: 300
     sandbox: docker          # docker | platform | none
-  gemini:
-    enabled: true
+  antigravity:
+    enabled: false           # own login; implement also needs your consent
     timeout_seconds: 300
-    sandbox: docker
+    # allowed_commands: ["npm test", "npm run lint"]   # optional; unset = any command
+  claude:
+    enabled: false
+    timeout_seconds: 300
+  gemini:
+    enabled: false           # deprecated for consumer plans
 
 routing:
-  default_implementer: "cheapest-available"
-  escalation_order: ["codex", "gemini", "claude"]
+  default_implementer: "cheapest-available"   # not read by routing in 0.99.3
+  escalation_order: ["codex", "antigravity", "host"]   # `claude` also accepted
+
+snapshot:
+  watch_ignored: []
+  exempt: []
 
 budget:
-  per_task_usd: 2.00        # circuit breaker per task
-  per_session_usd: 20.00    # circuit breaker per session
+  per_task_usd: 2.00        # not read by routing in 0.99.3
+  per_session_usd: 20.00    # not read by routing in 0.99.3
 ```
 
-Models are not set here. Set them per role in `.metaswarm/models.yaml` under `roles.<role>.codex` or `roles.<role>.gemini`, and pass `--role <role>` to the adapter. The model resolves in this order: `.metaswarm/models.yaml`, then the adapter's default: for Codex, the model in `~/.codex/config.toml` (no `-m` is passed; reported as `codex-default` when unset, and a top-level `profile =` selection is ignored in that report), and `pro` for Gemini. A legacy `adapters.<tool>.model` in this file is no longer read (removed in 0.14.0); the adapter warns on stderr if one is still present.
+`routing.default_implementer` and `budget` stay in the template but routing does not read them in 0.99.3. `host` in `escalation_order` means the host's own subagents; `claude` means the host under a Claude host, and the `claude` adapter elsewhere when it is enabled. `/update` never edits this file. Models are set per role in `.metaswarm/models.yaml`.
+
+Models are not set here. Set them per role in `.metaswarm/models.yaml` under `roles.<role>.codex`, `.antigravity`, `.claude` or `.gemini`, and pass `--role <role>` to the adapter. The model resolves in this order: `.metaswarm/models.yaml`, then the adapter's default: for Codex, the model in `~/.codex/config.toml` (no `-m` is passed; reported as `codex-default` when unset, and a top-level `profile =` selection is ignored in that report), and `pro` for Gemini. A legacy `adapters.<tool>.model` in this file is no longer read (removed in 0.14.0); the adapter warns on stderr if one is still present.
 
 #### Antigravity tiers
 
@@ -67,8 +80,8 @@ Models are not set here. Set them per role in `.metaswarm/models.yaml` under `ro
 
 ### Fallback Behavior
 
-- **Both tools available**: Full cross-model delegation and review
-- **One tool available**: Reduced chain with mutual review between the tool and Claude
+- **Another family available**: cross-model delegation and review through `metaswarm-host.sh reviewers`
+- **None of another family**: the host's own reviewers run, and the report says so (see Routing Logic)
 - **No tools available**: Existing metaswarm behavior unchanged; skill is a no-op
 
 ---
@@ -77,12 +90,20 @@ Models are not set here. Set them per role in `.metaswarm/models.yaml` under `ro
 
 ### Health Check
 
+Find the adapters and the resolver once per shell (the plugin's `bin/` is on PATH; see `commands/external-tools-health.md`):
+
+```bash
+MS_BIN="$(dirname "$(command -v metaswarm-agents.sh 2>/dev/null || echo "${CLAUDE_PLUGIN_ROOT:-${PLUGIN_ROOT:-.}}/bin/metaswarm-agents.sh")")"
+AD="$MS_BIN/../skills/external-tools/adapters"
+```
+
 ```bash
 # Check if Codex is installed, authenticated, and reachable
-adapters/codex.sh health
+bash "$AD/codex.sh" health
 
-# Check Gemini, reporting the model for the coder role
-adapters/gemini.sh health --role coder
+# Check Antigravity or Claude, reporting the model for the coder role
+bash "$AD/antigravity.sh" health --role coder
+bash "$AD/claude.sh" health --role coder
 ```
 
 Returns JSON with `status: "ready|degraded|unavailable"`. `--role <role>` (also accepted by `implement` and `review`) selects the model from `.metaswarm/models.yaml` `roles.<role>.<tool>`; an unknown role exits non-zero. Without `--role`, the output keys are unchanged and `model` is the adapter's default (Codex: the model in `~/.codex/config.toml`, or `codex-default` when unset; the report ignores a top-level `profile =` selection). A legacy `adapters.<tool>.model` is no longer read (removed in 0.14.0), only warned about. The resolved model is passed to the CLI (`codex exec -m`, `gemini --model`). If `metaswarm-agents.sh` cannot be found, `--role` is ignored with a warning.
@@ -90,7 +111,7 @@ Returns JSON with `status: "ready|degraded|unavailable"`. `--role <role>` (also 
 ### Implement
 
 ```bash
-adapters/codex.sh implement \
+bash "$AD/codex.sh" implement \
   --worktree "/tmp/ext-codex-task-42" \
   --prompt-file "/private/tmp/xt-abc123/prompt.md" \
   --role coder \
@@ -101,7 +122,7 @@ adapters/codex.sh implement \
 ### Review
 
 ```bash
-adapters/gemini.sh review \
+bash "$AD/antigravity.sh" review \
   --worktree "/tmp/ext-codex-task-42" \
   --rubric-file "./rubrics/external-tool-review-rubric.md" \
   --spec-file "/private/tmp/xt-abc123/spec.md" \
@@ -110,6 +131,8 @@ adapters/gemini.sh review \
 ```
 
 For a security work unit (one that meets any `security-coder` condition in the coder-selection rubric, whichever tier built it, or touches a security boundary), also append the contents of `rubrics/security-implementation-rubric.md` to the spec file and require the S1-S8 verdict block in the review; an external review without it is incomplete.
+
+`agy_command_timeout_seconds` in `tests/external-tools/fixtures/agy/runtime-findings.json` is 0: agy has no per-command timeout, so the adapter `--timeout` is the only bound.
 
 All commands return a uniform JSON envelope with facts only (exit code, files changed, cost, duration). The orchestrator interprets results -- adapters never self-judge.
 
@@ -122,11 +145,14 @@ All commands return a uniform JSON envelope with facts only (exit code, files ch
 Before dispatching any task, the orchestrator runs health checks to determine which tools are available:
 
 ```bash
-# Run health checks for all configured adapters
-for adapter in adapters/*.sh; do
-  result=$("$adapter" health)
-  # Parse status: ready | degraded | unavailable
-done
+# Which adapters may be used on this host, in order, and why others are out
+"$MS_BIN/metaswarm-host.sh" reviewers
+```
+
+`reviewers` prints one JSON line `{"review":[...],"implement":[...],"excluded":[...],"warnings":[...],"host":...}`. It applies the family rule, `enabled`, consent and version ranges using cheap checks only (binary on PATH, version, `jq`); it never runs adapter `health`. Each `excluded` entry has `tool`, `command`, `reason` and a `message` that says how to fix it. Then run `health` for the adapters it lists:
+
+```bash
+for a in codex antigravity claude; do bash "$AD/$a.sh" health; done   # status: ready | degraded | unavailable
 ```
 
 Health is checked **per task dispatch**, not just at session start. Auth tokens can expire mid-session, network conditions change, and rate limits reset. A tool that was `ready` five minutes ago may now be `unavailable`.
@@ -165,13 +191,16 @@ This phase is identical whether the implementer was an external tool or Claude. 
 
 The key advantage of external tools: the writer is always reviewed by a **different model**.
 
-| Implementer | Reviewer 1 | Reviewer 2 |
-|-------------|-----------|-----------|
-| Codex | Gemini (via adapter) | Claude (via Task) |
-| Gemini | Codex (via adapter) | Claude (via Task) |
-| Claude | Codex (via adapter) | Gemini (via adapter) |
+Reviewers come from the host's `review` list. Adapters usable per host with all four adapters enabled and consented, in the default order from `templates/external-tools.yaml` (`codex`, `antigravity`, `host`; adapters not listed follow, then `host`). `metaswarm-host.sh reviewers --host <h>` is authoritative:
 
-Claude (via Task) reviewers are spawned as fresh `roleType("adversarial-reviewer")` instances.
+| Host | Adapters | Then |
+|---|---|---|
+| `claude` | `codex`, `antigravity`, `gemini` | `host` |
+| `codex` | `antigravity`, `gemini`, `claude` | `host` |
+| `antigravity` | `codex`, `claude` | `host` |
+| `gemini` | `codex`, `claude` | `host` |
+
+`host` means the orchestrating CLI's own subagents. On a Claude host, Claude (via Task) reviewers are spawned as fresh `roleType("adversarial-reviewer")` instances.
 
 Review is invoked via the adapter's `review` command. The orchestrator reads the reviewer's raw log and evaluates it independently -- the adapter never returns a pass/fail verdict.
 
@@ -248,31 +277,12 @@ No change to the current workflow. The skill is a no-op.
 
 ## Routing Logic
 
-The orchestrator selects the implementer for each task using cheapest-available selection:
+Order and availability come from `"$MS_BIN/metaswarm-host.sh" reviewers`, not from this text. Use `.implement` to pick a coder and `.review` to pick reviewers, in the order given. Two rules apply on top:
 
-```python
-available_tools = [t for t in adapters if t.health() == "ready"]
+1. When choosing reviewers from the `review` list, skip any adapter whose family equals the implementer's family, so writer and reviewer are never the same family.
+2. When no adapter of another family remains (the list is effectively only `host`), say "cross-model review unavailable: no other family" in the report and run the host's own reviewers. That review is never labelled cross-model.
 
-if len(available_tools) == 2:
-    implementer = cheapest(available_tools)
-    reviewers = [other_tool, claude]
-    escalation = [implementer, other_tool, claude, user]
-elif len(available_tools) == 1:
-    implementer = available_tools[0]
-    reviewers = [implementer, claude]  # mutual review
-    escalation = [implementer, claude, user]
-else:
-    # pure metaswarm, no change
-    implementer = claude
-    reviewers = [claude_fresh_task]
-    escalation = [claude, user]
-```
-
-**Selection criteria for `cheapest()`**:
-
-1. Pick the tool with lower estimated cost per invocation (based on model pricing and average token usage from session logs)
-2. On tie, prefer the tool with higher historical success rate for this task type
-3. If no historical data, prefer Gemini (free tier) over Codex
+An `excluded` entry means the adapter is not routed to; show its `message` to the user. `routing.default_implementer` and `budget` are not read by routing in 0.99.3.
 
 ---
 
@@ -336,6 +346,16 @@ When an adapter returns `exit_code != 0`, the `error_type` field determines the 
 | `cost_limit_exceeded` | Would exceed budget | Skip adapter, alert user about budget status |
 | `tool_crash` | Unexpected exit | Retry once, then skip adapter |
 | `output_parse_error` | Malformed JSON output | Log raw output for debugging, treat as failure |
+| `same_family` | Adapter is the host's own family | Skip adapter, no retry (deterministic) |
+| `usage_error` | Bad arguments to the CLI | Skip, no retry; report as a metaswarm bug |
+| `permission_denied` | Implement run was denied its actions and changed nothing | Skip, no retry |
+| `scope_violation` | Review changed the tree, or implement left its scope | Discard the result, skip the adapter for this work unit, report it |
+| `nested_run` | Called from inside an adapter run (`METASWARM_ADAPTER_RUN=1`) | Skip, no retry |
+| `unpinned_tools` | Review: `agy` lists tools not pinned, or is above the tested range | Skip, no retry; report the tool names and version |
+| `consent_required` | Implement without your per-user acknowledgement | Skip for this run, fall back to the next coder, and ask for consent (see Consent) |
+| `model_unavailable` | The model id is not offered | Retry once with the fallback tier |
+| `empty_response` | Exit 0 with no result and no change | Retry once, then skip |
+| `config_error` | A config value is unreadable, or `allowed_commands` cannot be enforced | Skip, no retry; report the key and the problem |
 
 **General rules:**
 
@@ -343,6 +363,27 @@ When an adapter returns `exit_code != 0`, the `error_type` field determines the 
 - All errors are logged to `~/.claude/sessions/` for self-reflection
 - Auth errors always escalate to the user -- the orchestrator cannot fix credentials
 - Network and rate-limit errors get transient-failure treatment (backoff + retry)
+- Read the envelope's `.verdict` first (a review's structured verdict); fall back to the `raw_log` text when it is absent
+- Implement success is keyed on the deliverable: an in-scope change counts even when the tool's final text is empty. No change and no result is `empty_response`
+
+## Health and run envelope additions
+
+The new adapters add optional keys; existing consumers ignore them:
+
+- `reason`: why `health` says `unavailable` (for example "same family as host", "not signed in: run `claude /login`"). It never contains a key or an account email.
+- `warnings`: an array. `health` uses it for a newer-than-tested version or an ignored `ANTHROPIC_API_KEY`; a run uses it for recorded denied actions.
+- `message`: a one-line human explanation on an error envelope (for `same_family` it names the host and the usable adapters).
+- `verdict`: a review's structured verdict, copied unchanged from the tool (shared schema `skills/external-tools/review-verdict.schema.json`).
+
+When `agy` is newer than the tested range, `health` reports `ready` with a warning and only review refuses (`unpinned_tools`); implement still runs. Under `acceptEdits`, Claude Code auto-approves some file commands (for example `touch`) whatever `allowed_commands` says: the scope check after the run is the boundary, not the allow list.
+
+## Read-only change check
+
+`bin/metaswarm-snapshot.sh` brackets every read-only run (adapter reviews, and read-only agents inside `agy`). One rule: take the "before" line once, before the reviewer starts; it is never replaced. A review counts only when `metaswarm-snapshot.sh --compare <line>` exits 0. Exit 1 (a real change) fails the review with `scope_violation`; show the summary and do not re-run, because the tree is no longer the one under review. Only exit 2 (a check error with the tree untouched) gets one automatic re-run, compared against the original line; with no original line the review fails. If the summary names `.git/config` or `.git/hooks`, inspect them before running git in that repo. The check detects changes; it does not prevent them. Keep the "before" line in your own context, never in a file the reviewer can write.
+
+## Consent
+
+`antigravity` and `claude` implement runs need each person's own acknowledgement of the accepted risk (they can run any shell command). Review runs do not. When `reviewers` lists the adapter under `excluded` with reason `consent`, ask once per session, before the first implement unit: read the text with `consent --statement --json` (`metaswarm-host.sh consent <tool> --statement --json`), put it in a decision request whose option A is not to allow it (the safe default), and run the absolute `consent <tool> --accept --risk-version N` command from `excluded[].message` only after an explicit yes. Consent is never taken from a standing instruction: never on "keep going". Until then fall back to the next coder.
 
 ---
 

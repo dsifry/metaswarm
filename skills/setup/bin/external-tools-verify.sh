@@ -2,6 +2,8 @@
 # external-tools-verify.sh — End-to-end verification for the external-tools skill
 #
 # Tests adapter scripts, shared helpers, config templates, and documentation.
+# The antigravity and claude adapters are covered by tests/external-tools/test-*-adapter.sh,
+# not by this self-test.
 # Prints PASS/FAIL per check with a final summary and exit code.
 #
 # Usage: bin/external-tools-verify.sh

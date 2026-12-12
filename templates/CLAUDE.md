@@ -36,7 +36,7 @@ This triggers the full orchestration pipeline: Research → Plan → Plan Review
 | `/handle-pr-comments` | Handle PR review comments |
 | `/brainstorm` | Refine an idea before implementation |
 | `/create-issue` | Create a well-structured GitHub Issue |
-| `/external-tools-health` | Check status of external AI tools (Codex, Gemini) |
+| `/external-tools-health` | Check status of external AI tools (Codex, Antigravity, Claude) |
 | `/setup` | Interactive guided setup — detects project, configures metaswarm |
 | `/update` | Update metaswarm to latest version |
 | `/metaswarm:status` | Run diagnostic checks on your installation (plain `/status` is Claude Code's built-in) |
@@ -209,8 +209,8 @@ Approved plans, project context, and execution state are persisted to `.beads/` 
 ## External Tools (Optional)
 
 If external AI tools are configured (`.metaswarm/external-tools.yaml`), the orchestrator
-can delegate implementation and review tasks to Codex CLI and Gemini CLI for cost savings
-and cross-model adversarial review. See `templates/external-tools-setup.md` for setup.
+can delegate implementation and review tasks to Codex and Antigravity (and the Claude adapter on other hosts) for cost savings
+and cross-model adversarial review. The host is `claude`, so the `claude` adapter is never used here. Run `metaswarm-host.sh reviewers` to see which adapters are usable. See `templates/external-tools-setup.md` for setup.
 
 ## Team Mode
 

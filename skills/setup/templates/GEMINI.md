@@ -122,7 +122,7 @@ Full policy, finding contract and ordered rule: `guides/delivery-scope.md` in th
 
 ## External Tools (Optional)
 
-If external AI tools are configured (`.metaswarm/external-tools.yaml`), the orchestrator can delegate implementation and review tasks to Codex CLI and Gemini CLI for cost savings and cross-model adversarial review.
+If external AI tools are configured (`.metaswarm/external-tools.yaml`), the orchestrator can delegate implementation and review tasks to Codex and Claude (and Antigravity where its family differs) for cost savings and cross-model adversarial review. The host is the Gemini CLI: set `METASWARM_HOST=gemini` and pass `--host gemini` to every `metaswarm-host.sh` and adapter call, since each shell call starts fresh. Run `metaswarm-host.sh reviewers --host gemini` to see which adapters are usable.
 
 ## Guides
 
