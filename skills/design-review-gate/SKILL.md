@@ -199,6 +199,7 @@ Rules:
 - Do not mark `needs_user` when the design's Confirmed section already answers the question. `theme` goes on every finding; the other signal fields go on each blocker.
 - `protects:` is required for critical and major findings. A critical or major finding without `protects` is advisory (`blocker: no`).
 - Verdict: NEEDS_REVISION only if at least one finding has `blocker: yes`; otherwise APPROVED.
+- If the design documents or depends on an outside service's behaviour (vendor processes, platform settings, plan limits, certificate rules, settings names, lifetimes, error messages), mark each such claim CONFIRMED, WRONG or UNVERIFIABLE against the official docs, with a source URL. A WRONG claim a reader would act on is a major finding (protects: the reader following the instruction). UNVERIFIABLE (the source could not be opened; never WRONG from memory) is not a blocker by itself: list it in `suggestions` for the orchestrator.
 - Minor/nit findings are recorded as follow-ups, not blockers. Put notes that are not findings in `suggestions` and `questions`.
 ````
 

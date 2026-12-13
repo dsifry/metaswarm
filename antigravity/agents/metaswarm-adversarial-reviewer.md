@@ -403,6 +403,16 @@ FAIL only if at least one finding below has `blocker: yes`.
 | 1 | <item text> | PASS | impl: `file:line`, test: `file:line` |
 | 2 | <item text> | FAIL | Expected: <X>, Found: <Y> at `file:line` |
 
+### External Claims
+
+| Claim | Mark | Source URL |
+| --- | --- | --- |
+| <claim about an outside service, with `file:line`> | CONFIRMED | <official docs URL> |
+| <claim> | WRONG | <official docs URL> |
+| <claim> | UNVERIFIABLE | — |
+
+(Omit this section when the change makes no such claims.) Mark is CONFIRMED | WRONG | UNVERIFIABLE.
+
 ### Findings
 
 1. - title: DoD #2 not met

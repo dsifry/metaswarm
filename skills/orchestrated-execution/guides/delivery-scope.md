@@ -8,7 +8,7 @@ Optimize for getting testable software to users and accelerating learning.
 
 **Block delivery only for:**
 
-- a credible normal-usage failure
+- a credible normal-usage failure (including a wrong instruction a user would follow, such as a doc that misstates an outside service's behaviour)
 - a missing or contradictory requirement
 - a broken key happy path
 - an important error or recovery-path failure
@@ -67,6 +67,7 @@ Every review finding carries six core fields (the signal fields below are added 
 - **Title and description.** `title` is a single line of about 80 characters or fewer that names the finding. `description` is 1-3 sentences on what is wrong and why it matters. `evidence` stays the proof.
 - **Long titles.** A title over ~80 characters is advisory, not malformed: the orchestrator may truncate it for tables, but never re-requests or escalates a finding over title length.
 - **Verdict.** FAIL only if there is at least one `blocker: yes` finding; otherwise PASS. The design gate keeps APPROVED/NEEDS_REVISION, and NEEDS_REVISION follows the same rule as FAIL.
+- **UNVERIFIABLE external claims.** A claim about an outside service that a reviewer marked UNVERIFIABLE (for example, no web access) never blocks by itself; a reviewer that could not open the official source marks UNVERIFIABLE, never WRONG from memory. Before the commit the orchestrator checks it against the official docs, or files a follow-up.
 - **Findings without `protects` are advisory.** A critical or major finding that cannot name the credible user scenario or explicit requirement it protects is advisory, not a blocker. It becomes a follow-up.
 - **Mapping from existing check tables.** Rubric tables keep their wording and are read as:
   - "BLOCKING if …" checks produce critical or major findings. They block only with `protects`. A rubric entry is not itself a requirement: `protects` names a DoD item, the spec, a credible user scenario, or a written project standard (CLAUDE.md, coding standards, lint or tsconfig settings).
