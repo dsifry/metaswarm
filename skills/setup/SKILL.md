@@ -207,6 +207,10 @@ Go (`go vet`) and Rust (`cargo check`) have built-in type checking — note but 
 | `.pre-commit-config.yaml` | pre-commit |
 | `.lefthook.yml` | Lefthook |
 
+### 1.9.1 Helper CLIs
+
+Begin the call with the `PLUGIN_ROOT` resolution block from Phase 3 Step 1, then: `MSH="$PLUGIN_ROOT/bin/metaswarm-host.sh"; "$MSH"` (JSON with `host` and `family`). Each adapter has one CLI binary: `codex` is the binary of adapter `codex`, `agy` of adapter `antigravity`, `claude` of adapter `claude`. For each, check `command -v codex`, `command -v agy` and `command -v claude` and, when one is found, call `"$MSH" family <adapter>` with the ADAPTER name (never `family agy`: `family` accepts adapter names only and exits 2 on a binary name). A helper is installed and of another family when its binary is found and its family differs from the host's. A failed check drops only that helper (say which and why); the others are still checked. If the host call itself fails, record `none` and say so. Phase 2 question 2 and section 5.1 use this result.
+
 ### 1.10 Present Results
 
 After all detection, present findings:
@@ -223,6 +227,7 @@ I detected the following about your project:
   Type checker:    {type_checker or "None detected"}
   CI:              {ci or "None detected"}
   Git hooks:       {git_hooks or "None detected"}
+  Helpers:         {other-family CLIs installed, or "none"}
 ```
 
 ---
@@ -237,7 +242,7 @@ Use AskUserQuestion to ask ONLY questions relevant based on detection. 3-5 quest
 
 **Ask only if relevant:**
 
-2. **External AI tools** — Ask only for non-trivial projects: "Set up external AI tools (Codex/Antigravity/Claude) for cross-model review and cost savings on implementation?" Options: "Yes" / "No"
+2. **External AI tools** — Ask whenever a helper CLI (`codex`, `agy` or `claude`) of another family than the host is installed, regardless of project size. If none is installed, do not ask; the summary says 1 harness. "Set up external AI tools (Codex/Antigravity/Claude) for cross-model review and cost savings on implementation?" Options: "Yes" / "No"
 
 3. **Visual review** — Ask only if a web framework was detected (Next.js, Nuxt, React, Vue, Angular, SvelteKit, Django, Flask): "Enable visual screenshot review for UI changes?" Options: "Yes" / "No"
 
@@ -469,10 +474,10 @@ Each shell call starts fresh. Begin every call in this step with the `PLUGIN_ROO
 MSH="$PLUGIN_ROOT/bin/metaswarm-host.sh"; AD="$PLUGIN_ROOT/skills/external-tools/adapters"
 ```
 
-1. Check which CLIs are installed via Bash (`command -v codex`, `command -v agy`, `command -v claude`), and verify each with `--version`. For one that is missing, tell the user how to install it. The Gemini CLI adapter (`gemini`) is deprecated: leave it as the template has it (`enabled: false`) unless the user names it.
+1. Reuse the Phase 1.9.1 detection, and confirm each CLI is installed via Bash (`command -v codex`, `command -v agy`, `command -v claude`), and verify each with `--version`. For one that is missing, tell the user how to install it. The Gemini CLI adapter (`gemini`) is deprecated: leave it as the template has it (`enabled: false`) unless the user names it.
 2. Find the host and the families. `"$MSH"` prints one JSON line with `host` and `family`; `"$MSH" family <tool>` prints the tool's family. Never offer a same-family adapter: skip, without a question, every tool whose family equals the host's, because it would refuse every run. If either call exits non-zero or prints nothing, offer no adapter, leave every `enabled` value as it is, and report the error.
-3. `codex` has no question: set `adapters.codex.enabled: true` when it is installed and its family differs from the host's, `false` otherwise.
-4. For each of `antigravity` and `claude` that is installed, of a different family than the host, and logged in (`bash "$AD/<tool>.sh" health` prints `"status":"ready"`; any other status, an error or no output means it is not offered, and say why), show one decision request per adapter (format: Decision requests in the metaswarm plugin's `guides/delivery-scope.md`). Both ship `enabled: false`; nothing changes without an answer.
+3. `codex` has no question: set `adapters.codex.enabled: true` when it is installed, its family differs from the host's and `bash "$AD/codex.sh" health` reports `status` `ready` (it runs `codex login status` first); otherwise `false`, and say why (missing, same family or not signed in).
+4. For each of `antigravity` and `claude` that is installed, of a different family than the host, and logged in (`bash "$AD/<tool>.sh" health` reports `status` `ready`; any other status, an error or no output means it is not offered, and say why), show one decision request per adapter (format: Decision requests in the metaswarm plugin's `guides/delivery-scope.md`). Both ship `enabled: false`; nothing changes without an answer.
 
 **Decision 1: Enable the `<tool>` adapter for this project?**
 `.metaswarm/external-tools.yaml` is committed, so `enabled` applies to everyone on the repository. It uses each person's own `<tool>` login.
@@ -598,6 +603,7 @@ Setup complete! Here's what was configured:
   Git hooks:       {hooks or "None"}
   External tools:  {Enabled/Disabled}
   Visual review:   {Enabled/Disabled}
+  Harnesses:       You're running with {N} harness(es): orchestrator {host}; helpers: {name (review|review and coding), ...|none}.
 
 Mandatory files:
   ✔ {instruction file} — {written new / appended metaswarm section / already had it}
@@ -613,6 +619,8 @@ You're all set! Run the platform's start command to begin working.
 **Restart note**: if `.claude/agents/` did not exist before Phase 3 and `generate` created it, tell the user to restart the session (Claude Code only watches agent directories that existed at session start). Until then the plugin's default phase models apply.
 
 **Command naming**: When recommending metaswarm skills to the user, use `$name` forms (`$start`, `$setup`, `$status`, `$pr-shepherd`) unless the active platform has already created and selected its own command shims.
+
+**Harnesses label rule**: begin the call with the `PLUGIN_ROOT` resolution block and the `MSH=` line from 5.1, then run `"$MSH" reviewers` (JSON with `host`, `review`, `implement`, `excluded`, `warnings`; "host" in a list means the orchestrator itself, not a helper). Helpers are the adapters in `.review` other than "host"; each is "review and coding" when it is also in `.implement`, else "review". N = 1 + the number of helpers ("harness" when 1, "harnesses" otherwise). The orchestrator is the display name for `host`: Claude Code (claude), Codex (codex), Antigravity (antigravity). If the call fails, print N = 1 with the orchestrator from 1.9.1 and no helpers, and say the routing check failed.
 
 Offer 1-2 relevant tips based on configuration:
 - If external tools enabled: "Use `$external-tools` to check tool status."

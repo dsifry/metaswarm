@@ -13,7 +13,7 @@ The steps are the same for every orchestrator.
 2. **Step 2: install and sign in to any helper CLIs you want.** Skip this to run with one harness.
 3. **Step 3: run `/setup`** in your project (`$setup` in Codex). It detects which helpers are installed, of another family and signed in, and walks you through enabling each one. `/external-tools-health` checks the result later.
 
-To go from 1 harness to 2 or 3, install another helper CLI, sign in, and run `/setup` again. On a re-run, choose to re-run setup, and answer yes when it asks about external AI tools: the helper steps below run only after that yes (on a very small project `/setup` may not ask; then add the helper later with `/setup` again once the project grows, or follow [external-tools-setup.md](../templates/external-tools-setup.md)).
+To go from 1 harness to 2 or 3, install another helper CLI, sign in, and run `/setup` again. On a re-run, choose to re-run setup, and answer yes when it asks about external AI tools: the helper steps below run only after that yes. `/setup` asks whenever a helper CLI of another family is installed, whatever the project size, and ends with one line such as "You're running with 2 harnesses: orchestrator Claude Code; helpers: codex (review and coding)." With no helper installed it does not ask and says 1 harness.
 
 ## 1, 2 or 3 harnesses
 
@@ -35,15 +35,15 @@ To see what is routed on your machine, run `metaswarm-host.sh reviewers` (in the
 
 ## What `/setup` does for helpers
 
-When you say yes to external tools, `/setup` does this (`skills/setup/SKILL.md`, section 5.1).
+When you say yes to external tools (`/setup` asks whenever a helper CLI of another family is installed), `/setup` does this (`skills/setup/SKILL.md`, section 5.1).
 
 1. Checks which of `codex`, `agy` and `claude` are installed, and tells you how to install a missing one.
 2. Finds your orchestrator and its family, and skips every helper of the same family without asking.
-3. Turns on `codex` if it is installed and of another family. No question.
+3. Turns on `codex` if it is installed, of another family and signed in (`codex login`). No question; if it is not signed in, `codex` stays off and `/setup` says why.
 4. For `antigravity` and `claude`, if installed, of another family and signed in, asks one question each: not now (default), review only, or review and coding.
 5. If you pick review and coding, shows the risk statement and asks for your explicit consent.
 
-`antigravity` and `claude` ship `enabled: false` in `templates/external-tools.yaml`, and so does the deprecated Gemini CLI adapter. Only `codex` ships enabled, so `/setup` turns it on without a question and it runs on your OpenAI login. Nothing runs on your `agy` or `claude` login until you answer.
+`antigravity` and `claude` ship `enabled: false` in `templates/external-tools.yaml`, and so does the deprecated Gemini CLI adapter. Only `codex` ships enabled, so `/setup` turns it on without a question when you are signed in to it, and it runs on your OpenAI login. Nothing runs on your `agy` or `claude` login until you answer.
 
 Coding with `antigravity` or `claude` can run any shell command as you, so it needs your own consent. Read [the accepted risk](README.antigravity.md#accepted-risk-coding-adapters-run-any-shell-command) first. Consent is yours alone, per repository, and `metaswarm-host.sh consent <tool> --revoke` withdraws it.
 
@@ -69,7 +69,7 @@ Helpers you can add: `claude`, `codex`.
 
 ## Install and sign in to a helper
 
-- `codex`: `npm i -g @openai/codex`, then set `OPENAI_API_KEY` or sign in.
+- `codex`: `npm i -g @openai/codex`, then run `codex login` once to sign in with your ChatGPT account.
 - `antigravity`: install `agy` from Google, then run `agy` once to sign in.
 - `claude`: install Claude Code, then run `claude` once to sign in.
 

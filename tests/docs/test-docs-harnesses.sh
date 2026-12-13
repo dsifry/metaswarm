@@ -62,6 +62,11 @@ for f in INSTALL.md docs/README.codex.md docs/README.antigravity.md templates/ex
   has "$G" "$(basename "$f")"; check "guide links $f" $?
 done
 
+echo "== helper offer (T16) =="
+has "$G" 'signed in \(`codex login`\)'; check "codex needs sign-in (codex login)" $?
+has "$G" "You're running with"; check "shows the harness summary line" $?
+has "$G" 'very small project' && r=1 || r=0; check "no project-size caveat" $r
+
 echo "== pointers =="
 for f in README.md GETTING_STARTED.md INSTALL.md; do
   grep -q '(docs/harnesses\.md)' "$ROOT/$f"; check "$f links docs/harnesses.md" $?
