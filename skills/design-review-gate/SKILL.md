@@ -53,8 +53,8 @@ Use `pm`, `architect`, `designer`, `security`, `ux`, or `cto` and the current
 round starting at 1, for example `design_review_security_r1` followed by
 `design_review_security_r2` on re-review. If the parent already used a name,
 keep the round and append the first unused suffix (`_2`, `_3`, ...), for example
-`design_review_security_r1_2`. Use only known names, with no extra tool calls.
-Keep Team Mode names unchanged.
+`design_review_security_r1_2`. Determine suffixes from previously assigned names
+without additional tool calls. Keep Team Mode names unchanged.
 Hosts without task names use the existing calls below.
 
 ```typescript

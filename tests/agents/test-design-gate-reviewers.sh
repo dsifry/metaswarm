@@ -72,7 +72,7 @@ assert_in "Fresh reviewers get functional names each round" "$PH1" \
 assert_in "Named delegation covers all six reviewers" "$PH1" \
   '`pm`, `architect`, `designer`, `security`, `ux`, or `cto`'
 assert_in "Handle known collisions without extra calls" "$PH1" \
-  'design_review_security_r1_2' 'no extra tool calls'
+  'design_review_security_r1_2' 'previously assigned names' 'without additional tool calls'
 assert_in "Preserve team names and unsupported hosts" "$PH1" \
   'Keep Team Mode names' 'Hosts without task names'
 assert_in "Phase 1 has the UX review Task" "$PH1" \
