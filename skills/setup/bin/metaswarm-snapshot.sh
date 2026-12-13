@@ -17,7 +17,8 @@
 #
 # What is compared (whole worktree, wherever it is run from):
 #   files     git status --porcelain=v1 -z (tracked and untracked, not ignored), the content of
-#             every modified and untracked file, and every file under each snapshot.watch_ignored
+#             every modified and untracked file, the index entry (staged blob) of every path with
+#             a staged change, and every file under each snapshot.watch_ignored
 #             path. Ignored files are not checked anywhere else. A tracked file that carries an
 #             index flag which hides it from git status (assume-unchanged, skip-worktree) is
 #             recorded with the flag and its content. .beads/ and snapshot.exempt paths are never
@@ -485,7 +486,7 @@ files_visit() {
 # file and per file inside a gitlink, the content hashes of the regular files among them, then
 # the watched ignored paths. Run from the worktree root.
 files_manifest() {
-  local e p ok=0
+  local e p ok=0 staged=()
   REG=()
   for e in ${EXEMPT[@]+"${EXEMPT[@]}"}; do printf 'X %q\n' "$e"; done
   for e in ${WATCH[@]+"${WATCH[@]}"}; do printf 'I %q\n' "$e"; done
@@ -496,8 +497,23 @@ files_manifest() {
     if is_exempt "$p"; then continue; fi
     printf 'S %q ' "$e"
     entry_record "./${p%/}" || return 1
+    case "${e:0:1}" in ' ' | '?') ;; *) staged+=("${p%/}") ;; esac
   done < <(git_status)
   [ "$ok" = 1 ] || return 1
+  # The index entry (mode, staged blob, stage) of every path with a staged change: a partially
+  # staged file (MM) can get new staged content while its working-tree bytes and its status
+  # stay the same. ls-files only reads the index. The whole index is read (no pathspec on the
+  # command line, so a huge staged set cannot overflow the argument limit); .beads and exempt
+  # paths are skipped.
+  if [ "${#staged[@]}" -gt 0 ]; then
+    ok=0
+    while IFS= read -r -d '' e; do
+      if [ "$e" = '!ok' ]; then ok=1; continue; fi
+      is_exempt "${e#*$'\t'}" && continue
+      printf 'T %q\n' "$e"
+    done < <(sgit ls-files -s -z 2>/dev/null && printf '!ok\0')
+    [ "$ok" = 1 ] || return 1
+  fi
   scan_repo "" files_visit || return 1
   if [ "${#REG[@]}" -gt 0 ]; then
     printf '%s\0' "${REG[@]}" | hash_files || return 1
@@ -543,13 +559,13 @@ load_settings() {
     HOSTSH="$(command -v metaswarm-host.sh 2>/dev/null)" || HOSTSH=""
   fi
   [ -n "$HOSTSH" ] || die "metaswarm-host.sh not found beside this script or on PATH, so the snapshot settings cannot be read"
-  # The main checkout, as metaswarm-host.sh locates it: every linked worktree reads the same file.
-  if [ "$2" = "$3" ]; then
-    main="$1"
-  elif [ "$(basename "$3")" = .git ]; then
+  # The same rule as metaswarm-host.sh default_config_path: a linked worktree of a normal
+  # repository reads the main checkout's file; anything else (main checkout, submodule, linked
+  # worktree of a bare or separate-git-dir repository) reads this checkout's own.
+  if [ "$2" != "$3" ] && [ "$(basename "$3")" = .git ]; then
     main="$(dirname "$3")"
   else
-    die "cannot locate the main checkout of this repository, so the snapshot settings cannot be read"
+    main="$1"
   fi
   CFG="$main/.metaswarm/external-tools.yaml"
   EXEMPT=()

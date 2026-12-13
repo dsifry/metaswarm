@@ -279,16 +279,16 @@ ms_config_path() {
   common="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || return 1
   if [[ -z "$common" || "$common" != /* || "$common" == *$'\n'* ]]; then return 1; fi
   gitdir="$(git rev-parse --path-format=absolute --git-dir 2>/dev/null)" || return 1
-  # The same rule as metaswarm-host.sh default_config_path. Not a linked worktree (git dir ==
-  # common dir): this checkout's top level, which is also right inside a submodule, whose common
-  # dir is <parent>/.git/modules/<sub>. A linked worktree: the parent of the common .git dir.
-  # Anything else fails, so a narrowed allowed_commands is never silently read as "unset".
-  if [[ "$gitdir" == "$common" ]]; then
-    root="$(git rev-parse --show-toplevel 2>/dev/null)" || return 1
-  elif [[ "$(basename "$common")" == .git ]]; then
+  # The same rule as metaswarm-host.sh default_config_path. A linked worktree whose common dir
+  # is a .git directory: the parent of that directory (the main checkout). Anything else: this
+  # checkout's top level, which is right for a main checkout, a submodule (common dir
+  # <parent>/.git/modules/<sub>) and a linked worktree of a bare repository or of a repository
+  # with a separate git dir (there is no main checkout to find; the worktree holds the committed
+  # config). No top level fails, so a narrowed allowed_commands is never silently read as "unset".
+  if [[ "$gitdir" != "$common" && "$(basename "$common")" == .git ]]; then
     root="$(dirname "$common")"
   else
-    return 1
+    root="$(git rev-parse --show-toplevel 2>/dev/null)" || return 1
   fi
   if [[ -z "$root" || "$root" != /* || "$root" == *$'\n'* ]]; then return 1; fi
   printf '%s\n' "$root/.metaswarm/external-tools.yaml"
@@ -1530,7 +1530,9 @@ scope_violation_cleanup() {
     export GIT_CONFIG_KEY_1=core.fsmonitor GIT_CONFIG_VALUE_1=false
     common="$(git -C "$wt" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || exit 0
     if [[ -z "$common" || "$common" != /* ]]; then exit 0; fi
-    cleanup_worktree "$(dirname "$common")" "$wt"
+    # Run from the common git dir itself: it works for every layout (normal, bare, submodule,
+    # separate git dir), where its parent is only the main checkout in the normal one.
+    cleanup_worktree "$common" "$wt"
   ) || true
   return 0
 }

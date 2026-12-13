@@ -627,6 +627,37 @@ CM_DIR="$MAIN/subm" cm 'ms_config_value adapters.antigravity.allowed_commands'
 check "allowed_commands is still read (so still enforced) inside a submodule" "$?"
 CM_DIR="$TMP_BASE/linked-wt" cm 'ms_config_path'
 [ "$OUT" = "$MAIN_PHYS/.metaswarm/external-tools.yaml" ]; check "ms_config_path from a linked worktree still names the main checkout's file with a submodule present" "$?"
+# Layouts whose common git dir is not named .git: a linked worktree of a bare repository and a
+# repository with a separate git dir (and its linked worktree). There is no main checkout to
+# find, so the config is the worktree's own. In every layout (with the earlier ones) the adapter
+# path and metaswarm-host.sh's default path name the same file: each row writes a unique value
+# there and both reads must return it.
+BARE_SRC="$(t5_repo)"
+git clone -q --bare "$BARE_SRC" "$TMP_BASE/cfg-bare.git"
+git -C "$TMP_BASE/cfg-bare.git" worktree add -q "$TMP_BASE/cfg-bare-wt" t5-main
+git init -q --separate-git-dir "$TMP_BASE/cfg-sep.gitdir" "$TMP_BASE/cfg-sep"
+git -C "$TMP_BASE/cfg-sep" -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m seed
+git -C "$TMP_BASE/cfg-sep" worktree add -q -b sep-wt "$TMP_BASE/cfg-sep-wt" HEAD
+PLAIN="$(t5_repo)"
+PLAIN_PHYS="$(cd -P "$PLAIN" && pwd -P)"
+T_PHYS="$(cd -P "$TMP_BASE" && pwd -P)"
+n=500
+for row in "$TMP_BASE/cfg-bare-wt|$T_PHYS/cfg-bare-wt|linked worktree of a bare repository" \
+  "$TMP_BASE/cfg-sep|$T_PHYS/cfg-sep|repository with a separate git dir" \
+  "$TMP_BASE/cfg-sep-wt|$T_PHYS/cfg-sep-wt|linked worktree of a repository with a separate git dir" \
+  "$MAIN/subm|$MAIN_PHYS/subm|submodule" \
+  "$TMP_BASE/linked-wt|$MAIN_PHYS|linked worktree of a normal repository" \
+  "$PLAIN|$PLAIN_PHYS|plain repository"; do
+  dir="${row%%|*}"; rest="${row#*|}"; want="${rest%%|*}"; label="${rest#*|}"
+  n=$((n + 1))
+  mkdir -p "$want/.metaswarm"
+  [ ! -e "$want/.metaswarm/external-tools.yaml" ] || cp -p "$want/.metaswarm/external-tools.yaml" "$TMP_BASE/cfg.keep"
+  printf 'adapters:\n  codex:\n    timeout_seconds: %s\n' "$n" > "$want/.metaswarm/external-tools.yaml"
+  CM_DIR="$dir" cm 'p="$(ms_config_path)" && printf "%s|%s|%s" "$p" "$(ms_host config adapters.codex.timeout_seconds --config "$p" | jq -c .value)" "$(ms_host config adapters.codex.timeout_seconds | jq -c .value)"'
+  [ "$RC" -eq 0 ] && [ "$OUT" = "$want/.metaswarm/external-tools.yaml|$n|$n" ]
+  check "$label: ms_config_path and metaswarm-host.sh's default path name the same file (got: $OUT)" "$?"
+  if [ -e "$TMP_BASE/cfg.keep" ]; then mv "$TMP_BASE/cfg.keep" "$want/.metaswarm/external-tools.yaml"; else rm -f "$want/.metaswarm/external-tools.yaml"; fi
+done
 printf 'adapters:\n  antigravity:\n    allowed_commands: &x [a]\n' > "$MAIN/.metaswarm/external-tools.yaml"
 CM_DIR="$TMP_BASE/linked-wt" cm 'rc=0; v="$(ms_config_value adapters.antigravity.allowed_commands)" || rc=$?; printf "%s|%s" "$rc" "$v"'
 [ "${OUT%%|*}" != 0 ] && [ -z "${OUT#*|}" ]; check "ms_config_value: an unreadable config fails with no value (never 'unset')" "$?"
@@ -917,6 +948,24 @@ scope_setup
 git -C "$WT" config core.fsmonitor "touch $TMP_BASE/fsmonitor-ran2; false"
 cm 'scope_violation_cleanup "$WT"'
 [ ! -d "$WT" ] && [ ! -e "$TMP_BASE/fsmonitor-ran2" ]; check "cleanup after a .git/config violation runs no planted fsmonitor command" "$?"
+# Layouts where the common git dir's parent is not a checkout: bare repo, separate git dir.
+for kind in bare sep; do
+  N=$((N + 1))
+  SRC="$(t5_repo)"
+  if [ "$kind" = bare ]; then
+    LR="$TMP_BASE/lay$N.git"; git clone -q --bare "$SRC" "$LR"
+  else
+    LR="$TMP_BASE/lay$N"; git init -q --separate-git-dir "$TMP_BASE/lay$N.gitdir" "$LR"
+    git -C "$LR" config user.name t; git -C "$LR" config user.email t@example.invalid
+    git -C "$LR" commit -q --allow-empty -m c
+  fi
+  LWT="$TMP_BASE/laywt$N"
+  git -C "$LR" worktree add -q -b "external/test/$N" "$LWT" HEAD
+  export LWT
+  cm 'scope_violation_cleanup "$LWT"'
+  [ ! -d "$LWT" ] && ! git -C "$LR" show-ref --verify --quiet "refs/heads/external/test/$N"
+  check "cleanup removes the worktree and branch of a $kind repository" "$?"
+done
 cm 'scope_violation_cleanup "$TMP_BASE/no-such-worktree"'
 [ "$RC" -eq 0 ]; check "cleanup of a path that is not a worktree does not fail" "$?"
 

@@ -989,6 +989,25 @@ snap "$R"
 [ "$RC" = 2 ] && [ -z "$OUT" ]
 check "a submodule whose git directory cannot be read (snapshot) → exit 2" $?
 
+# A partially staged file (MM): its staged content can change while its working-tree bytes and
+# its git status stay the same, so the staged blob is part of the snapshot.
+fresh
+printf 'stage1\n' > "$R/second.txt"
+G -C "$R" add second.txt
+printf 'work\n' > "$R/second.txt"
+snap "$R"; BEFORE="$OUT"
+printf 'stage2\n' > "$R/second.txt"
+G -C "$R" add second.txt
+printf 'work\n' > "$R/second.txt"
+[ "$("$REALGIT" -C "$R" status --porcelain -- second.txt 2>/dev/null)" = "MM second.txt" ]
+check "(control) the re-staged file still reads MM with the same working-tree bytes" $?
+changed "a partially staged file re-staged with different content, working tree unchanged" '.git_meta_changed == false'
+snap "$R"; BEFORE="$OUT"
+G -C "$R" add second.txt
+G -C "$R" reset -q -- second.txt 2>/dev/null
+printf 'stage2\n' > "$R/second.txt"; G -C "$R" add second.txt; printf 'work\n' > "$R/second.txt"
+unchanged "the same staged content staged again (working tree unchanged)"
+
 # Index flags that hide an edit from git status (assume-unchanged, skip-worktree).
 for flag in assume-unchanged skip-worktree; do
   fresh
@@ -1487,6 +1506,76 @@ bad_row "security_verdict as one string" '{"verdict":"PASS","summary":"s","findi
 bad_row "security_verdict holding a non-string" '{"verdict":"PASS","summary":"s","findings":[],"security_verdict":[1]}'
 bad_row "criteria_applied as a list" '{"verdict":"PASS","summary":"s","findings":[],"criteria_applied":["x"]}'
 bad_row "the verdict as an array" '[]'
+
+echo "== main-checkout rule: the snapshot and metaswarm-host.sh read the same config in every layout"
+HOSTSH_T="$(dirname "$SNAP")/metaswarm-host.sh"
+LAY="$ROWS/layouts"
+mkdir -p "$LAY"
+CFGTXT='snapshot:
+  exempt: ["ex"]
+'
+# layout_row <name> <dir> <config root>: the config sits in <config root>; the snapshot from <dir>
+# must exempt "ex" (read that config), still see other edits, and the host must read the same file.
+layout_row() {
+  local name="$1" d="$2" root="$3"
+  mkdir -p "$d/ex"
+  printf 'a\n' > "$d/ex/f"
+  snap "$d"; local b="$OUT" rc0="$RC"
+  printf 'b\n' > "$d/ex/f"
+  snap "$d" --compare "$b" --json
+  [ "$rc0" = 0 ] && [ "$RC" = 0 ]; check "$name: the snapshot reads the config (an exempt edit is not a change)" $?
+  printf 'x\n' > "$d/other-edit.txt"
+  snap "$d" --compare "$b" --json
+  [ "$RC" = 1 ]; check "$name: a non-exempt edit is still a change" $?
+  rm -f "$d/other-edit.txt"
+  local hv
+  hv="$(cd "$d" && env PATH="$RUNPATH" "$BASH" "$HOSTSH_T" config snapshot.exempt 2>/dev/null)"
+  [ "$hv" = '{"key":"snapshot.exempt","value":["ex"]}' ] && [ -f "$root/.metaswarm/external-tools.yaml" ]
+  check "$name: metaswarm-host.sh reads the same config" $?
+}
+# 1 plain repo
+P="$LAY/plain"; G init -q "$P"
+mkdir -p "$P/.metaswarm"; printf '%s' "$CFGTXT" > "$P/.metaswarm/external-tools.yaml"
+printf 'r\n' > "$P/r.txt"; G -C "$P" add -A; G -C "$P" commit -q -m c
+layout_row "plain repo" "$P" "$P"
+# 2 normal linked worktree (config only in the main checkout, uncommitted)
+P2="$LAY/plain2"; G init -q "$P2"; printf 'r\n' > "$P2/r.txt"; G -C "$P2" add -A; G -C "$P2" commit -q -m c
+mkdir -p "$P2/.metaswarm"; printf '%s' "$CFGTXT" > "$P2/.metaswarm/external-tools.yaml"
+G -C "$P2" worktree add -q "$LAY/plain2-wt" -b wt2
+layout_row "normal linked worktree" "$LAY/plain2-wt" "$P2"
+# 3 submodule (its own config)
+SUBL="$LAY/super"; G init -q "$SUBL"
+(cd "$SUBL" && mkdir -p .metaswarm && GS submodule add -q "$INNERSRC" inner 2>/dev/null) || echo "layout submodule setup failed" >&2
+mkdir -p "$SUBL/inner/.metaswarm"; printf '%s' "$CFGTXT" > "$SUBL/inner/.metaswarm/external-tools.yaml"
+layout_row "submodule" "$SUBL/inner" "$SUBL/inner"
+# 4 bare repo + linked worktree (config committed)
+SEED="$LAY/seed"; G init -q "$SEED"; mkdir -p "$SEED/.metaswarm"; printf '%s' "$CFGTXT" > "$SEED/.metaswarm/external-tools.yaml"
+printf 'r\n' > "$SEED/r.txt"; G -C "$SEED" add -A; G -C "$SEED" commit -q -m c
+BR="$LAY/bare.git"; G clone -q --bare "$SEED" "$BR"
+G -C "$BR" worktree add -q "$LAY/bare-wt" -b wtb
+layout_row "bare repo linked worktree" "$LAY/bare-wt" "$LAY/bare-wt"
+snap "$BR"
+[ "$RC" = 2 ]; check "the bare repository itself fails closed (exit 2)" $?
+# 5/6 separate git dir repo and its linked worktree
+SD="$LAY/sepwork"; G init -q --separate-git-dir "$LAY/sep.gitdir" "$SD"
+mkdir -p "$SD/.metaswarm"; printf '%s' "$CFGTXT" > "$SD/.metaswarm/external-tools.yaml"
+printf 'r\n' > "$SD/r.txt"; G -C "$SD" add -A; G -C "$SD" commit -q -m c
+layout_row "separate git dir repo" "$SD" "$SD"
+G -C "$SD" worktree add -q "$LAY/sep-wt" -b wts
+layout_row "separate git dir linked worktree" "$LAY/sep-wt" "$LAY/sep-wt"
+
+echo "== a large staged set does not overflow the argument limit"
+BIG="$LAY/big"; G init -q "$BIG"; printf 's\n' > "$BIG/seed"; G -C "$BIG" add -A; G -C "$BIG" commit -q -m c
+mkdir -p "$BIG/many"
+( cd "$BIG/many" && i=0; while [ "$i" -lt 25000 ]; do printf 'f%d\n' "$i"; i=$((i + 1)); done | while IFS= read -r n; do : > "a-very-long-file-name-to-fill-the-argument-space-$n"; done )
+G -C "$BIG" add -A
+snap "$BIG"; BB="$OUT"
+[ "$RC" = 0 ]; check "25000 staged paths: the snapshot succeeds" $?
+printf 'one\n' > "$BIG/seed"; G -C "$BIG" add seed; printf 'two\n' > "$BIG/seed"
+snap "$BIG"; BM="$OUT"
+printf 'three\n' > "$BIG/seed"; G -C "$BIG" add seed; printf 'two\n' > "$BIG/seed"
+snap "$BIG" --compare "$BM" --json
+[ "$RC" = 1 ]; check "the staged-only change of an MM file is still detected" $?
 
 echo ""
 echo "Results: $PASS passed, $FAIL failed"

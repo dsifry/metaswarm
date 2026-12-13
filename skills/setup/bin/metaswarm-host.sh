@@ -258,13 +258,13 @@ default_config_path() {
   common="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || common=""
   if [ -z "$common" ]; then printf '%s\n' "$PWD/.metaswarm/external-tools.yaml"; return 0; fi
   gitdir="$(git rev-parse --path-format=absolute --git-dir 2>/dev/null)" || gitdir=""
-  if [ "$gitdir" = "$common" ]; then
-    # Not a linked worktree: this checkout is the main one (also right for submodules).
-    root="$(git rev-parse --show-toplevel 2>/dev/null)" || root=""
-  elif [ "$(basename "$common")" = .git ]; then
+  if [ "$gitdir" != "$common" ] && [ "$(basename "$common")" = .git ]; then
+    # A linked worktree of a normal repository: the main checkout holds the committed config.
     root="$(dirname "$common")"
   else
-    root=""
+    # The main checkout, a submodule, or a linked worktree of a bare repository or of one with a
+    # separate git dir (no main checkout to find): this checkout's top level.
+    root="$(git rev-parse --show-toplevel 2>/dev/null)" || root=""
   fi
   [ -n "$root" ] || die "cannot locate the main checkout of this repository; pass --config <path>"
   printf '%s\n' "$root/.metaswarm/external-tools.yaml"
@@ -621,11 +621,16 @@ consent_unlock() {
 # temp file in the same mode 700 directory is moved over the store, so a failure never leaves a
 # half-written file.
 consent_write() {
-  local new tmp
   consent_store_path
   mkdir -p "$CONSENT_DIR" 2>/dev/null || die "consent: cannot create the consent directory: $CONSENT_DIR"
   chmod 700 "$CONSENT_DIR" 2>/dev/null || die "consent: cannot set mode 700 on the consent directory: $CONSENT_DIR"
   consent_lock
+  consent_write_locked "$@"
+  consent_unlock
+}
+# consent_write_locked <filter> [jq options...]: the body of consent_write; the caller holds the lock.
+consent_write_locked() {
+  local new tmp
   new="$(consent_jq "$@")" || exit 2
   [ -n "$new" ] || die "consent: internal error building the consent store"
   tmp="$(umask 077 && mktemp "$CONSENT_DIR/.consent.json.XXXXXX" 2>/dev/null)" ||
@@ -634,7 +639,6 @@ consent_write() {
     rm -f "$tmp"
     die "consent: cannot write the consent store: $CONSENT_FILE"
   fi
-  consent_unlock
 }
 
 # consent_emit <tool> <granted true|false> <reason>
@@ -735,10 +739,16 @@ cmd_consent() {
     revoke)
       consent_repo_key
       consent_store_path
-      if [ -e "$CONSENT_FILE" ] || [ -L "$CONSENT_FILE" ]; then
-        consent_write 'store | if (.[$repo] | type) == "object"
-            then (.[$repo] |= del(.[$tool])) | (if .[$repo] == {} then del(.[$repo]) else . end) else . end' \
-          --arg repo "$CONSENT_REPO" --arg tool "$tool"
+      # The existence check runs under the lock, so a grant another writer is creating is
+      # waited for and then revoked. No consent directory: no writer has started, nothing to do.
+      if [ -d "$CONSENT_DIR" ]; then
+        consent_lock
+        if [ -e "$CONSENT_FILE" ] || [ -L "$CONSENT_FILE" ]; then
+          consent_write_locked 'store | if (.[$repo] | type) == "object"
+              then (.[$repo] |= del(.[$tool])) | (if .[$repo] == {} then del(.[$repo]) else . end) else . end' \
+            --arg repo "$CONSENT_REPO" --arg tool "$tool"
+        fi
+        consent_unlock
       fi
       consent_emit "$tool" false revoked ;;
     "")

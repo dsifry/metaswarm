@@ -1205,25 +1205,36 @@ echo "== consent lock"
 # OTHER, all at once; afterwards all 8 entries exist and OTHER's entry is gone.
 LOCK_REPOS=()
 for n in 1 2 3 4 5 6 7 8; do LOCK_REPOS+=("$(mk_repo "$TMP_BASE/lock-repo-$n")"); done
+# Each writer's exit code and stderr are kept, so a failure says whether a writer failed (exit 2,
+# loudly) or an entry was lost silently (every writer exit 0).
 lost=0
+why=""
 for round in 1 2 3 4 5; do
   fresh_store
   CWD="$OTHER" run_host consent antigravity --accept --risk-version 1
   pids=()
+  n=0
   for r in "${LOCK_REPOS[@]}"; do
-    ( cd "$r" && PATH="$RUNPATH" "$BASH" "$HOSTSH" consent claude --accept --risk-version 1 >/dev/null 2>&1 ) &
+    n=$((n + 1))
+    ( cd "$r" && PATH="$RUNPATH" "$BASH" "$HOSTSH" consent claude --accept --risk-version 1 >/dev/null 2>"$TMP_BASE/lock-err-$n" ) &
     pids+=("$!")
   done
-  ( cd "$OTHER" && PATH="$RUNPATH" "$BASH" "$HOSTSH" consent antigravity --revoke >/dev/null 2>&1 ) &
+  ( cd "$OTHER" && PATH="$RUNPATH" "$BASH" "$HOSTSH" consent antigravity --revoke >/dev/null 2>"$TMP_BASE/lock-err-0" ) &
   pids+=("$!")
-  for p in "${pids[@]}"; do wait "$p" || lost=1; done
-  for r in "${LOCK_REPOS[@]}"; do
-    [ "$(sj --arg k "$(repo_key "$r")" '.[$k].claude.risk_version')" = 1 ] || lost=1
+  n=0
+  for p in "${pids[@]}"; do
+    n=$((n + 1))
+    rc=0
+    wait "$p" || rc=$?
+    [ "$rc" = 0 ] || { lost=1; why="$why [round $round writer $n exit $rc: $(cat "$TMP_BASE"/lock-err-* 2>/dev/null | tr '\n' ' ')]"; }
   done
-  [ "$(sj --arg k "$(repo_key "$OTHER")" 'has($k)')" = false ] || lost=1
-  no_stray_files || lost=1
+  for r in "${LOCK_REPOS[@]}"; do
+    [ "$(sj --arg k "$(repo_key "$r")" '.[$k].claude.risk_version')" = 1 ] || { lost=1; why="$why [round $round: entry lost for $r]"; }
+  done
+  [ "$(sj --arg k "$(repo_key "$OTHER")" 'has($k)')" = false ] || { lost=1; why="$why [round $round: revoke lost]"; }
+  no_stray_files || { lost=1; why="$why [round $round: left $(find "$STORE_DIR" -mindepth 1 ! -name consent.json | tr '\n' ' ')]"; }
 done
-check "concurrent --accept and --revoke in different repositories never lose an entry (and leave no lock behind)" "$lost"
+check "concurrent --accept and --revoke in different repositories never lose an entry (and leave no lock behind)${why:+:$why}" "$lost"
 
 # A lock held by someone else: the writer waits, then fails cleanly; nothing is written and the
 # other holder's lock is left in place.
@@ -1242,6 +1253,20 @@ rmdir "$STORE_DIR/.lock"
 CWD="$REPO" run_host consent antigravity --accept --risk-version 1
 [ "$RC" = 0 ] && no_stray_files
 check "once the lock is released --accept works again" $?
+
+# --revoke with no store yet, while a writer holds the lock: revoke waits for that writer, so a
+# grant the writer is creating is still revoked (never "no store, nothing to revoke" unlocked).
+fresh_store
+mkdir -p "$STORE_DIR/.lock"
+( cd "$REPO" && PATH="$RUNPATH" "$BASH" "$HOSTSH" consent antigravity --revoke >/dev/null 2>&1 ) &
+rpid=$!
+sleep 1
+write_store "{\"$KEY\":{\"antigravity\":{\"date\":\"2026-01-01T00:00:00Z\",\"risk_version\":1}}}"
+rmdir "$STORE_DIR/.lock"
+rrc=0
+wait "$rpid" || rrc=$?
+[ "$rrc" = 0 ] && [ "$(sj --arg k "$KEY" 'has($k)')" = false ] && no_stray_files
+check "--revoke with no store and a held lock waits for the writer, then removes the grant it wrote" $?
 
 echo "== reviewers"
 
