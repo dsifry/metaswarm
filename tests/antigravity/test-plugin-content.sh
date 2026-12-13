@@ -158,6 +158,8 @@ grep -qF 'Task(' "$TOOLS" 2>/dev/null && grep -qF 'TeamCreate' "$TOOLS" && grep 
 check "maps Task(, TeamCreate, SendMessage to invoke_subagent/send_message" $?
 grep -qi 'task artifact' "$TOOLS" 2>/dev/null
 check "maps todos to a task artifact" $?
+grep -qE '^\| `WebSearch` \| `search_web`' "$TOOLS" 2>/dev/null && grep -qE '^\| `WebFetch` \| `read_url_content`' "$TOOLS"
+check "maps WebSearch to search_web and WebFetch to read_url_content" $?
 grep -qi 'send_message' "$TOOLS" 2>/dev/null && grep -qiE 'falls? back to Task Mode' "$TOOLS"
 check "Team Mode falls back to Task Mode when send_message is unavailable" $?
 ok=0

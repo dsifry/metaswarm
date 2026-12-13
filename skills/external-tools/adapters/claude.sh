@@ -160,7 +160,13 @@ cl_resolve_model() {
 cl_build_env() {
   local out line
   CL_ENV=()
-  out="$(env_allowlist 2>/dev/null)" || return 1
+  CL_ENV_ERR=""
+  if ! out="$(env_allowlist 2>/dev/null)"; then
+    # Run it again for its message (it is deterministic), so health can report the real reason.
+    CL_ENV_ERR="$(env_allowlist 2>&1 >/dev/null | head -1 || true)"
+    CL_ENV_ERR="${CL_ENV_ERR#env_allowlist: }"
+    return 1
+  fi
   while IFS= read -r line; do
     if [[ -n "$line" ]]; then CL_ENV+=("$line"); fi
   done <<< "$out"
@@ -562,7 +568,12 @@ cmd_health() {
     add_warning "ANTHROPIC_API_KEY is set in this environment: the subscription is used and ANTHROPIC_API_KEY is ignored (the adapter never passes it to claude)"
   fi
 
-  if command -v "$TOOL_CMD" >/dev/null 2>&1 && cl_build_env; then
+  local installed=0 env_ok=0
+  if command -v "$TOOL_CMD" >/dev/null 2>&1; then
+    installed=1
+    if cl_build_env; then env_ok=1; fi
+  fi
+  if [[ "$env_ok" -eq 1 ]]; then
     CL_TMP="$(create_secure_tmp)"
     cl_range_check
     if [[ -n "$CL_INSTALLED" ]]; then
@@ -591,6 +602,10 @@ cmd_health() {
         add_warning "coding (implement) is off until the user consents; reviews work. $(cl_consent_message)"
       fi
     fi
+  elif [[ "$installed" -eq 1 ]]; then
+    # Installed, but the env -i allowlist could not be built: say so, never "not found".
+    version="unknown"
+    if [[ -z "$reason" ]]; then reason="could not build the run environment: ${CL_ENV_ERR:-unknown error}"; fi
   elif [[ -z "$reason" ]]; then
     reason="claude not found on PATH"
   fi

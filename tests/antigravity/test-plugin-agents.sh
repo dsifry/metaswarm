@@ -59,6 +59,15 @@ check "every generated agent has name metaswarm-<role>, copied description and t
 # without tools: a default set with search_web and no write tool, so every generated agent lists tools).
 want_ro="$(jq -r '.readonly_agent_tools | join(",")' "$FINDINGS")"
 want_wr="$(jq -r '.writer_agent_tools | join(",")' "$FINDINGS")"
+# The research roles' instructions require web research: they also get agy's two web tools
+# (agy's names for WebSearch and WebFetch), both in the findings' tool registry.
+RESEARCH_ROLES="deep-researcher deep-researcher-second"
+WEB_TOOLS="search_web read_url_content"
+is_research() { case " $RESEARCH_ROLES " in *" $1 "*) return 0;; esac; return 1; }
+want_rs="$want_ro,search_web,read_url_content"
+bad=""
+for t in $WEB_TOOLS; do jq -e --arg t "$t" '[.. | strings] | index($t) != null' "$FINDINGS" >/dev/null || bad="$bad $t"; done
+[ -z "$bad" ]; check "search_web and read_url_content are in agy's tool registry (runtime findings):$bad" $?
 tools_of() { fm "$1" | awk '/^tools:/{on=1; next} on && /^ *- /{sub(/^ *- */,""); printf "%s%s", (c++?",":""), $0; next} on{exit}'; }
 bad=""; n_ro=0; n_wr=0; n_missing=0
 for f in "$ROOT"/agents/*.md; do
@@ -66,24 +75,31 @@ for f in "$ROOT"/agents/*.md; do
   fm "$g" | grep -q '^tools:' || { n_missing=$((n_missing + 1)); bad="$bad $r(no tools:)"; continue; }
   got="$(tools_of "$g")"
   if grep -q '^disallowedTools:' "$f"; then
-    n_ro=$((n_ro + 1)); [ "$got" = "$want_ro" ] || bad="$bad $r(tools=$got)"
+    n_ro=$((n_ro + 1))
+    if is_research "$r"; then [ "$got" = "$want_rs" ] || bad="$bad $r(tools=$got)"
+    else [ "$got" = "$want_ro" ] || bad="$bad $r(tools=$got)"; fi
   else
     n_wr=$((n_wr + 1)); [ "$got" = "$want_wr" ] || bad="$bad $r(tools=$got)"
   fi
 done; [ -z "$bad" ] && [ "$n_ro" -eq 8 ] && [ "$n_wr" -eq 23 ]
-check "every generated agent has tools:; the 8 read-only roles carry readonly_agent_tools, the 23 others writer_agent_tools:$bad" $?
+check "every generated agent has tools:; the 8 read-only roles carry readonly_agent_tools (the research roles plus search_web and read_url_content), the 23 others writer_agent_tools:$bad" $?
 
-# No generated agent lists search_web, a browser tool or any name outside readonly_agent_tools plus writer_agent_tools
+# No generated agent lists a browser tool or any name outside readonly_agent_tools plus writer_agent_tools;
+# search_web and read_url_content only in the research roles.
 allow="$(jq -r '[.readonly_agent_tools[], .writer_agent_tools[]] | unique | .[]' "$FINDINGS")"
 bad=""; [ "$n_gen" -eq 31 ] || bad=" (no generated files)"
 for g in "$ROOT"/antigravity/agents/*.md; do
   [ -f "$g" ] || continue
   for t in $(fm "$g" | awk '/^tools:/{on=1; next} on && /^ *- /{sub(/^ *- */,""); print; next} on{exit}'); do
-    printf '%s\n' "$allow" | grep -qx "$t" || bad="$bad $(basename "$g"):$t"
-    case "$t" in search_web|browser_*) bad="$bad $(basename "$g"):$t(forbidden)";; esac
+    r="$(basename "$g" .md)"; r="${r#metaswarm-}"
+    case "$t" in
+      search_web|read_url_content) is_research "$r" || bad="$bad $(basename "$g"):$t(forbidden)" ;;
+      browser_*) bad="$bad $(basename "$g"):$t(forbidden)" ;;
+      *) printf '%s\n' "$allow" | grep -qx "$t" || bad="$bad $(basename "$g"):$t" ;;
+    esac
   done
 done; [ -z "$bad" ]
-check "no generated agent lists search_web, a browser tool or a name outside the findings tool lists:$bad" $?
+check "no generated agent lists a browser tool or a name outside the findings tool lists; search_web and read_url_content only in the research roles:$bad" $?
 
 # No generated file carries disallowedTools or effort, and each has the generated-by header and the original body
 bad=""

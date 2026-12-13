@@ -229,6 +229,13 @@ check 'health with no agy on PATH → unavailable, version:"not_installed"' $?
 je '.tool == "antigravity" and .auth_valid == false and (.reason | type) == "string" and (.reason | length) > 0'
 check "not installed: tool, auth_valid false and a reason" $?
 
+# agy installed, but the env -i allowlist cannot be built (a proxy value holding a newline): the
+# reason says so; it never claims agy is missing.
+HTTPS_PROXY=$'http://proxy.invalid:8080\nX=1' run_ad "$R" health --host claude
+je '.status == "unavailable" and (.reason | startswith("could not build the run environment: ")) and (.reason | test("HTTPS_PROXY")) and (.reason | test("not found") | not) and .version != "not_installed"'
+check "health: agy installed but the run environment cannot be built → that reason, not 'not found on PATH'" $?
+[ "$(calls_of -p)" = 0 ] && [ "$(calls_of usage)" = 0 ]; check "health: no agy call when the run environment cannot be built" $?
+
 run_ad "$R" health --host claude
 je '.tool == "antigravity" and .status == "ready" and .auth_valid == true and .model == "gemini-4-neon-high"'
 check "health: ready, signed in, default model gemini-4-neon-high" $?

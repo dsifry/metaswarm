@@ -262,8 +262,8 @@ family_check() {
 
 # ---------------------------------------------------------------------------
 # ms_config_path
-#   Prints the caller's .metaswarm/external-tools.yaml in the MAIN checkout (the parent of the
-#   common git directory), so a run started in a linked worktree still reads the committed
+#   Prints the caller's .metaswarm/external-tools.yaml in the MAIN checkout (a linked worktree
+#   resolves to its main checkout; a submodule to itself), so a run in a worktree reads the committed
 #   config. Run it before any cd into the adapter worktree, and pass the result to every
 #   ms_host config|reviewers call as --config. Returns 1 and prints nothing outside a git work
 #   tree. The file itself may be missing: that means "nothing configured".
@@ -275,10 +275,23 @@ family_check() {
 #   unreadable config is never taken for an unset key.
 # ---------------------------------------------------------------------------
 ms_config_path() {
-  local common
+  local common gitdir root
   common="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || return 1
   if [[ -z "$common" || "$common" != /* || "$common" == *$'\n'* ]]; then return 1; fi
-  printf '%s\n' "$(dirname "$common")/.metaswarm/external-tools.yaml"
+  gitdir="$(git rev-parse --path-format=absolute --git-dir 2>/dev/null)" || return 1
+  # The same rule as metaswarm-host.sh default_config_path. Not a linked worktree (git dir ==
+  # common dir): this checkout's top level, which is also right inside a submodule, whose common
+  # dir is <parent>/.git/modules/<sub>. A linked worktree: the parent of the common .git dir.
+  # Anything else fails, so a narrowed allowed_commands is never silently read as "unset".
+  if [[ "$gitdir" == "$common" ]]; then
+    root="$(git rev-parse --show-toplevel 2>/dev/null)" || return 1
+  elif [[ "$(basename "$common")" == .git ]]; then
+    root="$(dirname "$common")"
+  else
+    return 1
+  fi
+  if [[ -z "$root" || "$root" != /* || "$root" == *$'\n'* ]]; then return 1; fi
+  printf '%s\n' "$root/.metaswarm/external-tools.yaml"
 }
 
 ms_config_value() {
@@ -1436,7 +1449,8 @@ base_scope_check() {
 # commit_adapter_changes <worktree> <author> <message>
 #   Stages everything except .beads/ and commits it, only when something is staged. Runs git
 #   with core.hooksPath=/dev/null and core.fsmonitor=false, so no hook (planted or not) runs in
-#   the adapter's own commit. Call it only after base_scope_check said ok.
+#   the adapter's own commit. Call it only after base_scope_check said ok. <author> is
+#   "Name <email>"; when git has no committer identity it is also the committer of this commit.
 #   Returns 0 when there was nothing to commit or the commit was made, 1 on a git failure.
 # ---------------------------------------------------------------------------
 commit_adapter_changes() {
@@ -1451,7 +1465,16 @@ commit_adapter_changes() {
   xt_git "$wt" diff --cached --quiet || rc=$?
   if [[ "$rc" -eq 0 ]]; then return 0; fi
   if [[ "$rc" -ne 1 ]]; then return 1; fi
-  xt_git "$wt" commit -q --author="$author" -m "$message" >/dev/null || return 1
+  # --author sets only the author; git still needs a committer. With no identity anywhere (CI,
+  # containers, a sandboxed HOME) that commit fails, so the tool's own identity is passed for
+  # this one commit (never written to any config). A configured identity stays the committer.
+  local ident=()
+  if ! xt_git "$wt" var GIT_COMMITTER_IDENT >/dev/null 2>&1; then
+    local a_name="${author%% <*}" a_email="${author##*<}"
+    a_email="${a_email%>}"
+    ident=(-c "user.name=$a_name" -c "user.email=$a_email")
+  fi
+  xt_git "$wt" ${ident[@]+"${ident[@]}"} commit -q --author="$author" -m "$message" >/dev/null || return 1
 }
 
 # ---------------------------------------------------------------------------

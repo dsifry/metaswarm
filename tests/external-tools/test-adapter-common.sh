@@ -613,6 +613,20 @@ CM_DIR="$MAIN/src/deep" cm 'ms_config_path'
 mkdir -p "$TMP_BASE/norepo"
 CM_DIR="$TMP_BASE/norepo" cm 'rc=0; p="$(ms_config_path)" || rc=$?; printf "%s|%s" "$rc" "$p"'
 [ "${OUT%%|*}" != 0 ] && [ -z "${OUT#*|}" ]; check "ms_config_path outside a git repo fails and prints nothing" "$?"
+# Inside an initialized submodule the common git dir is <parent>/.git/modules/<sub>, whose parent
+# is not a checkout: the config is the submodule's own (as metaswarm-host.sh default_config_path).
+SUB_SRC="$(t5_repo)"
+git -C "$MAIN" -c protocol.file.allow=always submodule add -q "$SUB_SRC" subm >/dev/null 2>&1
+mkdir -p "$MAIN/subm/.metaswarm"
+printf 'adapters:\n  antigravity:\n    allowed_commands: ["make check"]\n' > "$MAIN/subm/.metaswarm/external-tools.yaml"
+CM_DIR="$MAIN/subm" cm 'ms_config_path'
+[ "$RC" -eq 0 ] && [ "$OUT" = "$MAIN_PHYS/subm/.metaswarm/external-tools.yaml" ]
+check "ms_config_path inside a submodule names the submodule's own file (got: $OUT)" "$?"
+CM_DIR="$MAIN/subm" cm 'ms_config_value adapters.antigravity.allowed_commands'
+[ "$RC" -eq 0 ] && [ "$(printf '%s' "$OUT" | jq -c .)" = '["make check"]' ]
+check "allowed_commands is still read (so still enforced) inside a submodule" "$?"
+CM_DIR="$TMP_BASE/linked-wt" cm 'ms_config_path'
+[ "$OUT" = "$MAIN_PHYS/.metaswarm/external-tools.yaml" ]; check "ms_config_path from a linked worktree still names the main checkout's file with a submodule present" "$?"
 printf 'adapters:\n  antigravity:\n    allowed_commands: &x [a]\n' > "$MAIN/.metaswarm/external-tools.yaml"
 CM_DIR="$TMP_BASE/linked-wt" cm 'rc=0; v="$(ms_config_value adapters.antigravity.allowed_commands)" || rc=$?; printf "%s|%s" "$rc" "$v"'
 [ "${OUT%%|*}" != 0 ] && [ -z "${OUT#*|}" ]; check "ms_config_value: an unreadable config fails with no value (never 'unset')" "$?"
@@ -730,6 +744,26 @@ cm 'changed_files_since "$WT" "$BASE_SHA" | jq -c sort'
 cm 'diff_stats_since "$WT" "$BASE_SHA" | jq -c .'
 [ "$OUT" = '{"additions":3,"deletions":0}' ]; check "diff_stats_since <base> counts both commits" "$?"
 [ -z "$(git -C "$WT" log --format= --name-only "$BASE_SHA"..HEAD -- .beads)" ] && [ -f "$WT/.beads/y" ]; check ".beads/ is never committed by commit_adapter_changes" "$?"
+[ "$(git -C "$WT" log -1 --format='%cn <%ce>')" = "metaswarm-test <noreply@example.invalid>" ]
+check "with a configured identity the committer stays that identity (the tool is only the author)" "$?"
+
+echo "Test: commit_adapter_changes with no git identity anywhere (CI, containers, a sandboxed HOME)"
+NOID="$(mktemp -d "$TMP_BASE/noid.XXXXXX")"
+mkdir -p "$NOID/home" "$NOID/xdg"
+git -C "$NOID" init -q
+printf 'seed\n' > "$NOID/seed.txt"; git -C "$NOID" add seed.txt
+git -C "$NOID" -c user.name=seed -c user.email=seed@example.invalid -c commit.gpgsign=false commit -q -m seed
+printf 'work\n' > "$NOID/work.txt"
+NOID_BEFORE="$(git -C "$NOID" rev-parse HEAD)"
+# useConfigOnly makes git refuse to guess user@host, so this fails on macOS as on Linux CI.
+noid_env='export HOME="$NOID/home" XDG_CONFIG_HOME="$NOID/xdg" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=user.useConfigOnly GIT_CONFIG_VALUE_0=true; unset GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL EMAIL;'
+NOID="$NOID" cm "$noid_env"' commit_adapter_changes "$NOID" "Antigravity CLI <noreply@google.com>" "feat: antigravity implement (attempt 1)"'
+[ "$RC" -eq 0 ] && [ "$(git -C "$NOID" rev-parse HEAD~1)" = "$NOID_BEFORE" ]
+check "no identity anywhere: commit_adapter_changes still commits (rc 0, HEAD advanced by one) (rc=$RC: $ERR)" "$?"
+[ "$(git -C "$NOID" log -1 --format='%an <%ae>|%cn <%ce>')" = "Antigravity CLI <noreply@google.com>|Antigravity CLI <noreply@google.com>" ]
+check "no identity anywhere: the tool is both author and committer" "$?"
+[ -z "$(git -C "$NOID" config --local --get user.name)" ]; check "no identity anywhere: no identity is written into the repository config" "$?"
+
 HEAD_NOW="$(git -C "$WT" rev-parse HEAD)"
 cm 'commit_adapter_changes "$WT" "Antigravity CLI <noreply@google.com>" "again"'
 [ "$RC" -eq 0 ] && [ "$(git -C "$WT" rev-parse HEAD)" = "$HEAD_NOW" ]; check "commit_adapter_changes makes no commit when nothing is staged" "$?"

@@ -151,7 +151,13 @@ agy_resolve_model() {
 agy_build_env() {
   local out line
   AGY_ENV=()
-  out="$(env_allowlist 2>/dev/null)" || return 1
+  AGY_ENV_ERR=""
+  if ! out="$(env_allowlist 2>/dev/null)"; then
+    # Run it again for its message (it is deterministic), so health can report the real reason.
+    AGY_ENV_ERR="$(env_allowlist 2>&1 >/dev/null | head -1 || true)"
+    AGY_ENV_ERR="${AGY_ENV_ERR#env_allowlist: }"
+    return 1
+  fi
   while IFS= read -r line; do
     if [[ -n "$line" ]]; then AGY_ENV+=("$line"); fi
   done <<< "$out"
@@ -621,7 +627,12 @@ cmd_health() {
     fi
   fi
 
-  if command -v "$TOOL_CMD" >/dev/null 2>&1 && agy_build_env; then
+  local installed=0 env_ok=0
+  if command -v "$TOOL_CMD" >/dev/null 2>&1; then
+    installed=1
+    if agy_build_env; then env_ok=1; fi
+  fi
+  if [[ "$env_ok" -eq 1 ]]; then
     AGY_TMP="$(create_secure_tmp)"
     agy_range_check
     if [[ -n "$AGY_INSTALLED" ]]; then
@@ -650,6 +661,10 @@ cmd_health() {
         add_warning "coding (implement) is off until the user consents; reviews work. $(agy_consent_message)"
       fi
     fi
+  elif [[ "$installed" -eq 1 ]]; then
+    # Installed, but the env -i allowlist could not be built: say so, never "not found".
+    version="unknown"
+    if [[ -z "$reason" ]]; then reason="could not build the run environment: ${AGY_ENV_ERR:-unknown error}"; fi
   elif [[ -z "$reason" ]]; then
     reason="agy not found on PATH"
   fi

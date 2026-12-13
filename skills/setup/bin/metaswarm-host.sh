@@ -592,22 +592,49 @@ consent_jq() {
     die "consent: the consent store is malformed, so nothing is granted and it is not rewritten; fix or remove it: $CONSENT_FILE"
 }
 
+# consent_lock / consent_unlock: one writer at a time for the shared store. The lock is the
+# directory $CONSENT_DIR/.lock (mkdir is atomic everywhere; macOS has no flock). A writer retries
+# for about 5 s, then fails with exit 2 and writes nothing. A stale lock (a writer killed with
+# SIGKILL) is never removed automatically, because a slow live writer cannot be told apart from a
+# dead one; the error names the directory to remove. The EXIT trap removes only a lock we took.
+consent_lock() {
+  local tries=0
+  CONSENT_LOCK="$CONSENT_DIR/.lock"
+  until mkdir "$CONSENT_LOCK" 2>/dev/null; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 50 ] || die "consent: the consent store is locked by another metaswarm process; if none is running, remove the stale lock: $CONSENT_LOCK"
+    sleep 0.1
+  done
+  trap consent_lock_remove EXIT
+  trap 'exit 2' HUP INT TERM
+}
+# The lock directory is always empty; rm -r (not rmdir) only because rm is in every tool set.
+consent_lock_remove() { rm -rf -- "${CONSENT_LOCK:?}" 2>/dev/null; }
+consent_unlock() {
+  consent_lock_remove
+  trap - EXIT HUP INT TERM
+}
+
 # consent_write <filter> [jq options...]: replaces the store with "<filter>" applied to the
-# validated store. The new content is computed first; then a mode 600 temp file in the same
-# mode 700 directory is moved over the store, so a failure never leaves a half-written file.
+# validated store. The lock is held from before the read until after the move, so concurrent
+# sessions never lose each other's changes. The new content is computed first; then a mode 600
+# temp file in the same mode 700 directory is moved over the store, so a failure never leaves a
+# half-written file.
 consent_write() {
   local new tmp
-  new="$(consent_jq "$@")" || exit 2
-  [ -n "$new" ] || die "consent: internal error building the consent store"
   consent_store_path
   mkdir -p "$CONSENT_DIR" 2>/dev/null || die "consent: cannot create the consent directory: $CONSENT_DIR"
   chmod 700 "$CONSENT_DIR" 2>/dev/null || die "consent: cannot set mode 700 on the consent directory: $CONSENT_DIR"
+  consent_lock
+  new="$(consent_jq "$@")" || exit 2
+  [ -n "$new" ] || die "consent: internal error building the consent store"
   tmp="$(umask 077 && mktemp "$CONSENT_DIR/.consent.json.XXXXXX" 2>/dev/null)" ||
     die "consent: cannot write in the consent directory: $CONSENT_DIR"
   if ! printf '%s\n' "$new" > "$tmp" || ! chmod 600 "$tmp" || ! mv -f "$tmp" "$CONSENT_FILE" 2>/dev/null; then
     rm -f "$tmp"
     die "consent: cannot write the consent store: $CONSENT_FILE"
   fi
+  consent_unlock
 }
 
 # consent_emit <tool> <granted true|false> <reason>

@@ -14,7 +14,7 @@ Check the status of external AI tools (Codex, Antigravity, Claude; Gemini is dep
 
 ## Steps
 
-1. **Locate the adapters.** Outside Antigravity the plugin's `bin/` is on PATH (inside it, the snippet uses the plugin directory); `PLUGIN_ROOT`/`CLAUDE_PLUGIN_ROOT` often isn't set:
+1. **Locate the adapters.** Each bash block below runs in a fresh shell, so each one sets `MS_BIN` itself. Outside Antigravity the plugin's `bin/` is on PATH (inside it, the snippet uses the plugin directory); `PLUGIN_ROOT`/`CLAUDE_PLUGIN_ROOT` often isn't set:
    ```bash
    MS_BIN="${ANTIGRAVITY_AGENT:+${PLUGIN_ROOT:-$HOME/.gemini/config/plugins/metaswarm}/bin}"; MS_BIN="${MS_BIN:-$(dirname "$(command -v metaswarm-agents.sh 2>/dev/null || echo "${CLAUDE_PLUGIN_ROOT:-${PLUGIN_ROOT:-.}}/bin/metaswarm-agents.sh")")}"
    AD="$MS_BIN/../skills/external-tools/adapters"
@@ -22,6 +22,8 @@ Check the status of external AI tools (Codex, Antigravity, Claude; Gemini is dep
 
 2. **Run each adapter's health check.** Each prints one JSON object with `"tool"`, `"status"` (`ready` or `unavailable`), `"version"` (`not_installed` if the CLI is missing), `"auth_valid"` and `"model"`. The new adapters also print `"reason"` (why it is `unavailable`) and `"warnings"` (for example a version newer than tested); show both:
    ```bash
+   MS_BIN="${ANTIGRAVITY_AGENT:+${PLUGIN_ROOT:-$HOME/.gemini/config/plugins/metaswarm}/bin}"; MS_BIN="${MS_BIN:-$(dirname "$(command -v metaswarm-agents.sh 2>/dev/null || echo "${CLAUDE_PLUGIN_ROOT:-${PLUGIN_ROOT:-.}}/bin/metaswarm-agents.sh")")}"
+   AD="$MS_BIN/../skills/external-tools/adapters"
    bash "$AD/codex.sh" health || echo '{"tool":"codex","status":"error","version":"unknown","auth_valid":"unknown","model":"unknown"}'
    bash "$AD/gemini.sh" health || echo '{"tool":"gemini","status":"error","version":"unknown","auth_valid":"unknown","model":"unknown"}'
    bash "$AD/antigravity.sh" health || echo '{"tool":"antigravity","status":"error","version":"unknown","auth_valid":"unknown","model":"unknown"}'
@@ -42,6 +44,7 @@ Check the status of external AI tools (Codex, Antigravity, Claude; Gemini is dep
 
 5. **Show the routing.** Print what `metaswarm-host.sh reviewers` returns, which is what will actually be used on this host:
    ```bash
+   MS_BIN="${ANTIGRAVITY_AGENT:+${PLUGIN_ROOT:-$HOME/.gemini/config/plugins/metaswarm}/bin}"; MS_BIN="${MS_BIN:-$(dirname "$(command -v metaswarm-agents.sh 2>/dev/null || echo "${CLAUDE_PLUGIN_ROOT:-${PLUGIN_ROOT:-.}}/bin/metaswarm-agents.sh")")}"
    "$MS_BIN/metaswarm-host.sh" reviewers
    ```
    Show the host, the `review` and `implement` lists, every `excluded` entry (tool, command, reason, message) and any `warnings`. An adapter that is healthy but absent from `review` is excluded for a reason; report it.

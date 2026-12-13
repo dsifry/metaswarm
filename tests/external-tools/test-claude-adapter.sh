@@ -258,6 +258,13 @@ check "health: ready, signed in, model inherit (no --role)" $?
 [ "$(j .version)" = "$(findings .claude_version)" ]; check "health: version is the installed claude version" $?
 [ "$(j 'keys | join(" ")')" = "auth_valid model status tool version" ]; check "health ready with consent and no API key: exactly the five existing keys" $?
 
+# claude installed, but the env -i allowlist cannot be built (a proxy value holding a newline):
+# the reason says so; it never claims claude is missing.
+HTTPS_PROXY=$'http://proxy.invalid:8080\nX=1' run_ad "$R" health --host codex
+je '.status == "unavailable" and (.reason | startswith("could not build the run environment: ")) and (.reason | test("HTTPS_PROXY")) and (.reason | test("not found") | not) and .version != "not_installed"'
+check "health: claude installed but the run environment cannot be built → that reason, not 'not found on PATH'" $?
+[ "$(calls_of -p)" = 0 ] && [ "$(calls_of auth)" = 0 ]; check "health: no claude call when the run environment cannot be built" $?
+
 run_ad "$R" health --host codex
 [ "$(calls_of -p)" = 0 ]; check "health never starts a claude -p run" $?
 [ "$(calls_of auth)" = 1 ]; check "health checks the login with claude auth status" $?

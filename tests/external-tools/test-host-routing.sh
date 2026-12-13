@@ -1198,6 +1198,51 @@ ERR="$(cat "$TMP_BASE/err")"
   ! printf '%s' "$ERR" | grep -q "linkbin"
 check "run by bare name through a symlink: the message still prints the absolute physical path" $?
 
+echo "== consent lock"
+
+# Concurrent writers to the one shared store: every read-modify-write holds the lock, so no
+# accept and no revoke is lost. Each round: 8 accepts in 8 repositories and one revoke in
+# OTHER, all at once; afterwards all 8 entries exist and OTHER's entry is gone.
+LOCK_REPOS=()
+for n in 1 2 3 4 5 6 7 8; do LOCK_REPOS+=("$(mk_repo "$TMP_BASE/lock-repo-$n")"); done
+lost=0
+for round in 1 2 3 4 5; do
+  fresh_store
+  CWD="$OTHER" run_host consent antigravity --accept --risk-version 1
+  pids=()
+  for r in "${LOCK_REPOS[@]}"; do
+    ( cd "$r" && PATH="$RUNPATH" "$BASH" "$HOSTSH" consent claude --accept --risk-version 1 >/dev/null 2>&1 ) &
+    pids+=("$!")
+  done
+  ( cd "$OTHER" && PATH="$RUNPATH" "$BASH" "$HOSTSH" consent antigravity --revoke >/dev/null 2>&1 ) &
+  pids+=("$!")
+  for p in "${pids[@]}"; do wait "$p" || lost=1; done
+  for r in "${LOCK_REPOS[@]}"; do
+    [ "$(sj --arg k "$(repo_key "$r")" '.[$k].claude.risk_version')" = 1 ] || lost=1
+  done
+  [ "$(sj --arg k "$(repo_key "$OTHER")" 'has($k)')" = false ] || lost=1
+  no_stray_files || lost=1
+done
+check "concurrent --accept and --revoke in different repositories never lose an entry (and leave no lock behind)" "$lost"
+
+# A lock held by someone else: the writer waits, then fails cleanly; nothing is written and the
+# other holder's lock is left in place.
+fresh_store
+CWD="$REPO" run_host consent claude --accept --risk-version 1
+cp "$STORE" "$TMP_BASE/store.before"
+mkdir "$STORE_DIR/.lock"
+CWD="$REPO" run_host consent antigravity --accept --risk-version 1
+[ "$RC" = 2 ] && [ -z "$OUT" ] && printf '%s' "$ERR" | grep -q 'lock' && printf '%s' "$ERR" | grep -qF "$STORE_DIR/.lock" &&
+  cmp -s "$STORE" "$TMP_BASE/store.before" && [ -d "$STORE_DIR/.lock" ]
+check "a held lock: --accept exits 2 with a message naming the lock; the store is unchanged and the lock stays" $?
+CWD="$REPO" run_host consent claude --revoke
+[ "$RC" = 2 ] && cmp -s "$STORE" "$TMP_BASE/store.before"
+check "a held lock: --revoke exits 2 and the store is unchanged" $?
+rmdir "$STORE_DIR/.lock"
+CWD="$REPO" run_host consent antigravity --accept --risk-version 1
+[ "$RC" = 0 ] && no_stray_files
+check "once the lock is released --accept works again" $?
+
 echo "== reviewers"
 
 # Trivial codex and gemini binaries: reviewers only checks that an adapter's CLI is on PATH.

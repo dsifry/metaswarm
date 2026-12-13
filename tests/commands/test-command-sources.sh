@@ -54,6 +54,20 @@ for adapter in codex gemini; do
 done
 has "$F" "For a \`\"status\":\"error\"\` row" && pass "$F step 4 gives adapter errors their own remedy" || fail "$F step 4 gives adapter errors their own remedy"
 has "$F" "adapter error" && pass "$F reports an adapter error as such" || fail "$F reports an adapter error as such"
+# Each fenced bash block runs in a fresh shell: a block that uses $MS_BIN (or $AD, the adapters
+# directory built from it) must set it itself, MS_BIN with the agy-first one-liner.
+for cf in "$REPO_ROOT"/commands/*.md; do
+  bad="$(awk '
+    /^ *```bash/ { inb = 1; um = 0; sm = 0; ua = 0; sa = 0; start = NR; next }
+    inb && /^ *```/ { if ((um && !sm) || (ua && !sa)) printf " block@%d", start; inb = 0; next }
+    inb && /^ *MS_BIN="\$\{ANTIGRAVITY_AGENT:\+/ { sm = 1 }
+    inb && /^ *AD=/ { sa = 1 }
+    inb && /\$MS_BIN|\$\{MS_BIN/ && !/^ *MS_BIN=/ { um = 1 }
+    inb && /\$AD\/|\$\{AD\}/ { ua = 1 }
+  ' "$cf")"
+  rel="${cf#"$REPO_ROOT"/}"
+  [ -z "$bad" ] && pass "$rel: every bash block that uses \$MS_BIN or \$AD sets it" || fail "$rel: every bash block that uses \$MS_BIN or \$AD sets it:$bad"
+done
 if has "$F" "bash bin/external-tools-verify.sh"; then
   fail "$F does not run the repo self-test as a health check"
 else

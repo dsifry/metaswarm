@@ -10,13 +10,15 @@ This file maps Claude Code tool names to Antigravity (`agy`) equivalents. Use th
 | Todo list (`TodoWrite`) | A task artifact in the conversation's artifact directory |
 | `Read` / `Write` / `Edit` | `read_file` / `write_to_file` / `replace_file_content` (or `multi_replace_file_content`) |
 | `Bash` | `run_command` |
+| `WebSearch` | `search_web` (the research roles only) |
+| `WebFetch` | `read_url_content` (the research roles only) |
 | Task completion | `finish` |
 
 ## Dispatching agents
 
 Every metaswarm role is available as `metaswarm-<role>` (for example `metaswarm-coder`, `metaswarm-adversarial-reviewer`, `metaswarm-design-reviewer`). They are generated from `agents/*.md` in the plugin and are registered by the plugin's `agents.json`. Dispatch them with `invoke_subagent`, never by the plain role name: the originals in `agents/` keep Claude model names that `agy` skips.
 
-The read-only roles (the reviewers, researchers and `citation-checker`) have no write tools; the writer roles have the write tools, `run_command` and `invoke_subagent`.
+The read-only roles (the reviewers, researchers and `citation-checker`) have no write tools (`metaswarm-deep-researcher` and `metaswarm-deep-researcher-second` also have `search_web` and `read_url_content`); the writer roles have the write tools, `run_command` and `invoke_subagent`.
 
 ## Team Mode
 
