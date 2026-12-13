@@ -39,8 +39,8 @@ check "rule is under 24,000 bytes and 20,000 tokens (bytes/4); size=${sz:-none}"
 check "pinned marker equals ADAPTER_PROMPT_MARKER in _common.sh" $?
 grep -qF -- "$MARKER" "$RULE" 2>/dev/null
 check "rule contains the adapter-run marker" $?
-grep -qF 'metaswarm-snapshot.sh --compare' "$RULE" 2>/dev/null
-check "rule contains metaswarm-snapshot.sh --compare" $?
+grep -qF 'bin/metaswarm-snapshot.sh" --compare' "$RULE" 2>/dev/null
+check "rule contains \$PLUGIN_ROOT/bin/metaswarm-snapshot.sh --compare" $?
 grep -qF 'never re-taken' "$RULE" 2>/dev/null
 check "rule states the C18 one rule (never re-taken)" $?
 heading="$(grep -m1 '^## Workflow Enforcement' "$ROOT/templates/AGENTS.md")"
@@ -62,9 +62,21 @@ grep -qF 'skills/start/references/antigravity-tools.md' "$RULE" 2>/dev/null
 check "rule points at skills/start/references/antigravity-tools.md" $?
 grep -qF 'Decision requests' "$RULE" 2>/dev/null && grep -qF 'delivery-scope.md' "$RULE"
 check "rule cites Decision requests in delivery-scope.md" $?
-grep -qF 'agy plugin list --json' "$RULE" 2>/dev/null && grep -qF 'CLAUDE_PLUGIN_ROOT' "$RULE" \
-  && grep -qF 'command -v metaswarm-agents.sh' "$RULE" && grep -qF '~/.gemini/config/plugins/metaswarm' "$RULE"
-check "rule gives the plugin-root resolution order (design Part 3 item 9)" $?
+# Inside agy the plugin root is agy's own install. The live proof (agy 1.5.30) showed `command -v` finding a
+# Claude Code plugin bin/ on the PATH agy inherits, and the setup block finding the Codex cache (T17).
+FIND="$(awk '/^## Finding the plugin directory/{on=1; next} on && /^## /{exit} on{print}' "$RULE" 2>/dev/null)"
+pf="$(grep -bo '~/.gemini/config/plugins/metaswarm' <<<"$FIND" | head -1 | cut -d: -f1)"
+pl="$(grep -bo 'agy plugin list --json' <<<"$FIND" | head -1 | cut -d: -f1)"
+[ -n "$pf" ] && [ -n "$pl" ] && [ "$pf" -lt "$pl" ]
+check "rule: the plugin root is ~/.gemini/config/plugins/metaswarm, else the path from agy plugin list --json" $?
+grep -qiE '(never|do not|not)[^.]*`command -v metaswarm-' <<<"$FIND" && grep -qF 'CLAUDE_PLUGIN_ROOT' <<<"$FIND"
+check "rule: on agy, never resolve through command -v metaswarm-* or CLAUDE_PLUGIN_ROOT (they name other hosts' copies)" $?
+grep -qF '"$PLUGIN_ROOT/bin/' <<<"$FIND"
+check "rule: call metaswarm scripts by absolute path \$PLUGIN_ROOT/bin/<script>" $?
+! grep -qF 'Run `metaswarm-snapshot.sh' "$RULE" && grep -qF '"$PLUGIN_ROOT/bin/metaswarm-snapshot.sh"' "$RULE"
+check "rule: the read-only change check runs \$PLUGIN_ROOT/bin/metaswarm-snapshot.sh, never a bare PATH lookup" $?
+! grep -qF 'is on the `PATH`' "$TOOLS" && grep -qF '"$PLUGIN_ROOT/bin/metaswarm-snapshot.sh"' "$TOOLS"
+check "antigravity-tools.md: the snapshot runs from \$PLUGIN_ROOT/bin, not from PATH" $?
 # T12 filled the placeholder T10 left: the consent section replaces it in the head and in the rule.
 ! grep -qF 'T12-CONSENT-PLACEHOLDER' "$HEAD_SRC" 2>/dev/null && ! grep -qF 'T12-CONSENT-PLACEHOLDER' "$RULE" \
   && grep -q '^## Consent for coding adapters' "$HEAD_SRC" && grep -q '^## Consent for coding adapters' "$RULE"
@@ -94,8 +106,9 @@ for w in $WRAPPERS; do
   grep -qF 'agy plugin list --json' "$f" || bad="$bad $w(fallback)"
   grep -qF 'PLUGIN_ROOT' "$f" || bad="$bad $w(PLUGIN_ROOT)"
   grep -qF 'bin/ and lib/' "$f" || bad="$bad $w(bin/lib)"
+  grep -qF '`command -v metaswarm-' "$f" && grep -qF '"$PLUGIN_ROOT/bin/' "$f" || bad="$bad $w(command -v)"
 done
-[ -z "$bad" ]; check "each wrapper names commands/<name>.md, the fixed path, the agy plugin list fallback and PLUGIN_ROOT:$bad" $?
+[ -z "$bad" ]; check "each wrapper names commands/<name>.md, the fixed path, the agy plugin list fallback, PLUGIN_ROOT, and \$PLUGIN_ROOT/bin/ in place of command -v:$bad" $?
 bad=""
 for w in metaswarm-setup metaswarm-update-version; do
   grep -qi 'deprecated' "$ROOT/antigravity/skills/$w/SKILL.md" 2>/dev/null || bad="$bad $w"
@@ -190,6 +203,59 @@ check "an extra wrapper directory makes the check fail with ORPHAN" $?
 gen "$R" 2>/dev/null; rm "$R/templates/antigravity-rule-head.md"
 chk "$R"; [ $? -ne 0 ]
 check "a missing rule head source fails loudly, not silently" $?
+
+echo "Test: agy never resolves the plugin through PATH or CLAUDE_PLUGIN_ROOT (T17 review fix)"
+AGAPP="$ROOT/templates/AGENTS-antigravity-append.md"
+! grep -qF 'on the `PATH`' "$AGAPP" && ! grep -v '\$PLUGIN_ROOT/bin/' "$AGAPP" | grep -qE '`metaswarm-snapshot\.sh'
+check "AGENTS append template: no 'on the PATH', no bare metaswarm-snapshot.sh outside the \$PLUGIN_ROOT/bin/ form" $?
+grep -qF '"$PLUGIN_ROOT/bin/metaswarm-host.sh"' "$AGAPP" && grep -qF '"$PLUGIN_ROOT/bin/metaswarm-snapshot.sh"' "$AGAPP"
+check "AGENTS append template calls host and snapshot as \"\$PLUGIN_ROOT/bin/...\"" $?
+bad=0
+for f in "$ROOT"/antigravity/agents/*.md; do
+  grep -qE 'command -v metaswarm-agents\.sh|CLAUDE_PLUGIN_ROOT' "$f" && { bad=$((bad + 1)); echo "    $f"; }
+done
+[ "$bad" -eq 0 ]
+check "no antigravity/agents/*.md uses command -v metaswarm-agents.sh or CLAUDE_PLUGIN_ROOT ($bad)" $?
+
+echo "Test: no bare 'command -v metaswarm-*' lookup is reachable from agy (T17 review fix, sweep)"
+# Every lookup of a metaswarm script (command -v metaswarm-*, or command -v "$script" in the adapters) in an
+# agy-reachable file must sit on a line that also prefers agy's install (ANTIGRAVITY_AGENT), or have
+# ANTIGRAVITY_AGENT / an own-location check (SELF_DIR, the adapter's own bin/) within 20 lines above, or be a
+# line that tells the reader NOT to use it (never / do not / instead).
+bare=""
+while IFS= read -r f; do
+  [ -f "$f" ] || continue
+  hits="$(awk -v F="${f#"$ROOT"/}" '
+    { buf[NR] = $0 }
+    /command -v (metaswarm-|"\$script")/ {
+      ok = ($0 ~ /ANTIGRAVITY_AGENT|SELF_DIR/ || $0 ~ /[Nn]ever|[Dd]o not|instead/)
+      for (i = NR - 20; i < NR && !ok; i++) if (i > 0 && buf[i] ~ /ANTIGRAVITY_AGENT|SELF_DIR/) ok = 1
+      if (!ok) print F ":" NR
+    }' "$f")"
+  [ -n "$hits" ] && bare="$bare $hits"
+done < <(ls "$ROOT"/skills/*/SKILL.md "$ROOT"/skills/*/references/*.md "$ROOT"/skills/*/guides/*.md "$ROOT"/commands/*.md "$ROOT"/guides/*.md \
+  "$ROOT"/bin/*.sh "$ROOT"/skills/*/adapters/*.sh "$ROOT"/hooks/*.sh "$ROOT"/templates/*.md "$ROOT"/skills/setup/templates/*.md 2>/dev/null)
+[ -z "$bare" ]
+check "every command -v metaswarm-* lookup prefers agy's install under ANTIGRAVITY_AGENT${bare:+: $bare}" $?
+
+# Executed: the setup MA= line under env -i, with Claude's cache bin first on PATH and agy's own install on disk
+SETUP_MD="$ROOT/skills/setup/SKILL.md"
+MALINE="$(grep -m1 -E '^MA=.*ANTIGRAVITY_AGENT' "$SETUP_MD")"
+MALINE="${MALINE%% #*}"
+FH="$TMP/ma-home"
+in_agy=""; out_agy=""
+if [ -n "$MALINE" ]; then
+  mkdir -p "$FH/.claude/plugins/cache/metaswarm/0.99.1/bin" "$FH/.gemini/config/plugins/metaswarm/bin"
+  for d in "$FH/.claude/plugins/cache/metaswarm/0.99.1/bin" "$FH/.gemini/config/plugins/metaswarm/bin"; do
+    printf '#!/bin/sh\n' > "$d/metaswarm-agents.sh"; chmod +x "$d/metaswarm-agents.sh"
+  done
+  in_agy="$(env -i HOME="$FH" PATH="$FH/.claude/plugins/cache/metaswarm/0.99.1/bin:/usr/bin:/bin" ANTIGRAVITY_AGENT=1 bash -c "$MALINE"'; printf %s "$MA"')"
+  out_agy="$(env -i HOME="$FH" PATH="$FH/.claude/plugins/cache/metaswarm/0.99.1/bin:/usr/bin:/bin" bash -c "$MALINE"'; printf %s "$MA"')"
+fi
+[ "$in_agy" = "$FH/.gemini/config/plugins/metaswarm/bin/metaswarm-agents.sh" ]
+check "setup MA= line inside agy resolves agy's own copy, not the PATH copy (got: ${in_agy:-none})" $?
+[ "$out_agy" = "$FH/.claude/plugins/cache/metaswarm/0.99.1/bin/metaswarm-agents.sh" ]
+check "setup MA= line outside agy still resolves the PATH copy (got: ${out_agy:-none})" $?
 
 echo ""
 echo "Results: $PASS passed, $FAIL failed"

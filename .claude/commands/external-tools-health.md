@@ -14,9 +14,9 @@ Check the status of external AI tools (Codex, Antigravity, Claude; Gemini is dep
 
 ## Steps
 
-1. **Locate the adapters.** The plugin's `bin/` is on PATH; `PLUGIN_ROOT`/`CLAUDE_PLUGIN_ROOT` often isn't set:
+1. **Locate the adapters.** Outside Antigravity the plugin's `bin/` is on PATH (inside it, the snippet uses the plugin directory); `PLUGIN_ROOT`/`CLAUDE_PLUGIN_ROOT` often isn't set:
    ```bash
-   MS_BIN="$(dirname "$(command -v metaswarm-agents.sh 2>/dev/null || echo "${CLAUDE_PLUGIN_ROOT:-${PLUGIN_ROOT:-.}}/bin/metaswarm-agents.sh")")"
+   MS_BIN="${ANTIGRAVITY_AGENT:+${PLUGIN_ROOT:-$HOME/.gemini/config/plugins/metaswarm}/bin}"; MS_BIN="${MS_BIN:-$(dirname "$(command -v metaswarm-agents.sh 2>/dev/null || echo "${CLAUDE_PLUGIN_ROOT:-${PLUGIN_ROOT:-.}}/bin/metaswarm-agents.sh")")}"
    AD="$MS_BIN/../skills/external-tools/adapters"
    ```
 

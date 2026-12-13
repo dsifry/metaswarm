@@ -15,7 +15,7 @@ tools:
 **Spawned By**: Issue Orchestrator; brainstorming (alongside a `deep-researcher`)
 **Tools**: Codebase read, git history, library docs (Context7), BEADS CLI. Read-only: never edits the repo.
 
-When to use this role, and when to use `deep-researcher` instead, is in `guides/research-selection.md` (plugin file; the plugin root is found with `dirname "$(dirname "$(command -v metaswarm-agents.sh)")"`, or `$CLAUDE_PLUGIN_ROOT` if set).
+When to use this role, and when to use `deep-researcher` instead, is in `guides/research-selection.md` (plugin file; the plugin root is agy's own install, `~/.gemini/config/plugins/metaswarm`, else the `path` from `agy plugin list --json` (see "Finding the plugin directory" in the always-on rule; not `command -v` or another host's plugin variable)).
 
 ---
 

@@ -39,6 +39,6 @@ A read-only agent can still change the tree through `run_command`. When the host
 
 For a batch, one change fails the whole batch and is reported as such. A writing agent never runs inside a read-only bracket. Writes by `bd` under `.beads/` are allowed.
 
-`metaswarm-snapshot.sh` is on the `PATH` from the plugin's `bin/`. When it is not, resolve the plugin directory as the always-on rule describes and call `<plugin>/bin/metaswarm-snapshot.sh` by absolute path.
+Call it as `"$PLUGIN_ROOT/bin/metaswarm-snapshot.sh"`, with `PLUGIN_ROOT` set to agy's own plugin directory as the always-on rule describes. Do not take it from the `PATH`: `agy` can inherit another host's (older) copy there.
 
 The snapshot detects changes; it does not prevent them or undo effects outside the worktree.

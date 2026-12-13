@@ -289,6 +289,14 @@ cm 'CLAUDE_PLUGIN_ROOT="$PR" find_ms_bin only-here.sh'
 [ "$OUT" = "$PR/bin/only-here.sh" ]; check "find_ms_bin falls back to \$CLAUDE_PLUGIN_ROOT/bin" "$?"
 cm 'PLUGIN_ROOT="$PR" find_ms_bin only-here.sh'
 [ "$OUT" = "$PR/bin/only-here.sh" ]; check "find_ms_bin falls back to \$PLUGIN_ROOT/bin" "$?"
+# Inside Antigravity (ANTIGRAVITY_AGENT set) the adapter's own install comes before PATH, which agy inherits
+# from other hosts (an older Claude Code bin/ would otherwise win). Outside agy, PATH still comes first.
+PB="$TMP_BASE/pathbin"; mkdir -p "$PB"; printf '#!/usr/bin/env bash\n' > "$PB/metaswarm-agents.sh"; chmod +x "$PB/metaswarm-agents.sh"
+OWN="$(cd -P "$REPO_ROOT/bin" && pwd -P)/metaswarm-agents.sh"
+RC=0; OUT="$(env -i HOME="$TMP_BASE" PATH="$PB:/usr/bin:/bin" ANTIGRAVITY_AGENT=1 bash -c 'source "$1"; find_ms_bin metaswarm-agents.sh' _ "$COMMON" 2>/dev/null)" || RC=$?
+[ "$RC" -eq 0 ] && [ "$OUT" = "$OWN" ]; check "find_ms_bin under ANTIGRAVITY_AGENT: the adapter's own bin/ beats a PATH copy" "$?"
+RC=0; OUT="$(env -i HOME="$TMP_BASE" PATH="$PB:/usr/bin:/bin" bash -c 'source "$1"; find_ms_bin metaswarm-agents.sh' _ "$COMMON" 2>/dev/null)" || RC=$?
+[ "$RC" -eq 0 ] && [ "$OUT" = "$PB/metaswarm-agents.sh" ]; check "find_ms_bin outside agy: a PATH copy still comes first" "$?"
 cm 'parse_args --worktree /w --host gemini --attempt 3; printf "%s %s %s" "$XT_HOST" "$XT_WORKTREE" "$XT_ATTEMPT"'
 [ "$OUT" = "gemini /w 3" ]; check "parse_args --host sets XT_HOST" "$?"
 cm 'parse_args --worktree /w; printf "[%s]" "$XT_HOST"'

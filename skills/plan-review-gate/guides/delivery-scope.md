@@ -178,7 +178,7 @@ The orchestrator keeps the round history and writes it after every round, one fi
 
 ```bash
 # HISTORY is the path of the review-history file, e.g. HISTORY=.beads/context/review-history/<file>.json
-RR=lib/review-rule.js; { [ -f ./lib/review-rule.js ] && grep -q '"name": *"metaswarm"' package.json 2>/dev/null; } || { RR="${CLAUDE_PLUGIN_ROOT:-$(dirname "$(dirname "$(command -v metaswarm-agents.sh 2>/dev/null)")")}/lib/review-rule.js"; [ -f "$RR" ] || RR=lib/review-rule.js; }; node "$RR" "$HISTORY"
+RR=lib/review-rule.js; { [ -f ./lib/review-rule.js ] && grep -q '"name": *"metaswarm"' package.json 2>/dev/null; } || { RR="${ANTIGRAVITY_AGENT:+${PLUGIN_ROOT:-$HOME/.gemini/config/plugins/metaswarm}}"; RR="${RR:-${CLAUDE_PLUGIN_ROOT:-$(dirname "$(dirname "$(command -v metaswarm-agents.sh 2>/dev/null)")")}}/lib/review-rule.js"; [ -f "$RR" ] || RR=lib/review-rule.js; }; node "$RR" "$HISTORY"
 ```
 
 It prints `{line, action, signals, capHit}` and exits 0. `signals` is a list of `{id, detail}`. It computes PASS (line 1), clarify (line 2, from C1–C4), the cap (line 3) and the iterate lines (6 and 7). Recurring or disputed (line 4) and overengineering (line 5) need judgement, so they arrive as the per-round booleans. A `closed` file returns `action: closed` with no rule evaluation, and `clarify-pending` returns `action: re-ask` with `line` 2 and the current signals. `capHit` is true when the round is 10 or later, whichever line wins.
@@ -205,7 +205,7 @@ The helper exits 2 on bad input:
 
 Omit a field you do not know rather than writing `null`: `null` fails validation for the validated fields, and only `mergedInto` and `pendingClarify` accept it. On exit 2, fix the history file and run the helper again. Apply the rule by hand only if the helper cannot run.
 
-This guide's rule block is authoritative and the helper implements it; a test compares the guide's rule block with the helper's exported `RULE_LINES`. A disagreement is a bug to fix, not a tie for the orchestrator to break. The command uses `lib/review-rule.js` in the current repo when that repo is metaswarm (`./lib/review-rule.js` exists and `package.json` is named `metaswarm`), so developing metaswarm never runs an older installed copy. Otherwise it takes the plugin root from `CLAUDE_PLUGIN_ROOT` if it is set, or from `metaswarm-agents.sh` on PATH (the plugin `bin/`), and falls back to `lib/review-rule.js` in the current repo. If neither file exists or Node is unavailable (a Codex symlink install has no `lib/`), the orchestrator applies the rule by hand.
+This guide's rule block is authoritative and the helper implements it; a test compares the guide's rule block with the helper's exported `RULE_LINES`. A disagreement is a bug to fix, not a tie for the orchestrator to break. The command uses `lib/review-rule.js` in the current repo when that repo is metaswarm (`./lib/review-rule.js` exists and `package.json` is named `metaswarm`), so developing metaswarm never runs an older installed copy. Otherwise it takes the plugin root from `CLAUDE_PLUGIN_ROOT` if it is set, or from `metaswarm-agents.sh` on PATH (the plugin `bin/`) (inside Antigravity, the plugin's own directory first), and falls back to `lib/review-rule.js` in the current repo. If neither file exists or Node is unavailable (a Codex symlink install has no `lib/`), the orchestrator applies the rule by hand.
 
 ## Follow-ups
 

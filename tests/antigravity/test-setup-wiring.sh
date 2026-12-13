@@ -391,11 +391,15 @@ check "every copy of the resolution block is identical" $?
 BLK="$TMP/root-setup/1"
 # The six steps appear in order.
 pos() { grep -nF -- "$1" "$BLK" 2>/dev/null | head -1 | cut -d: -f1; }
-p1="$(pos '${PLUGIN_ROOT:-')"; p2="$(pos 'CLAUDE_PLUGIN_ROOT')"; p3="$(pos 'plugins/cache')"
-p4="$(pos 'command -v metaswarm-agents.sh')"; p5="$(pos '.gemini/config/plugins/metaswarm')"; p6="$(pos 'agy plugin list --json')"
-[ -n "$p1" ] && [ -n "$p2" ] && [ -n "$p3" ] && [ -n "$p4" ] && [ -n "$p5" ] && [ -n "$p6" ] \
-  && [ "$p1" -le "$p2" ] && [ "$p2" -lt "$p3" ] && [ "$p3" -lt "$p4" ] && [ "$p4" -lt "$p5" ] && [ "$p5" -lt "$p6" ]
-check "the block lists the six steps in order (PLUGIN_ROOT, CLAUDE_PLUGIN_ROOT, Codex/Gemini paths, command -v, ~/.gemini/config/plugins, agy plugin list)" $?
+# agy's own install (the fixed dir, then agy plugin list) is one function: called first inside agy and
+# last everywhere else.
+p5="$(pos '.gemini/config/plugins/metaswarm')"; p6="$(pos 'agy plugin list --json')"
+p0="$(pos 'ANTIGRAVITY_AGENT')"; p1="$(pos '${PLUGIN_ROOT:-')"; p2="$(pos 'CLAUDE_PLUGIN_ROOT')"; p3="$(pos 'plugins/cache')"
+p4="$(pos 'command -v metaswarm-agents.sh')"; p7="$(grep -nF 'PLUGIN_ROOT="$(agy_plugin_root)"' "$BLK" 2>/dev/null | tail -1 | cut -d: -f1)"
+[ -n "$p0" ] && [ -n "$p1" ] && [ -n "$p2" ] && [ -n "$p3" ] && [ -n "$p4" ] && [ -n "$p5" ] && [ -n "$p6" ] && [ -n "$p7" ] \
+  && [ "$p5" -lt "$p6" ] && [ "$p6" -lt "$p0" ] && [ "$p0" -lt "$p1" ] \
+  && [ "$p1" -le "$p2" ] && [ "$p2" -lt "$p3" ] && [ "$p3" -lt "$p4" ] && [ "$p4" -lt "$p7" ]
+check "the block's order: agy's own install when ANTIGRAVITY_AGENT is set, then PLUGIN_ROOT, CLAUDE_PLUGIN_ROOT, Codex/Gemini paths, command -v, then agy's own install (~/.gemini/config/plugins, agy plugin list)" $?
 grep -qF 'dirname "$(dirname "$(command -v metaswarm-agents.sh)")"' "$BLK" 2>/dev/null
 check "step 4 is dirname(dirname(command -v metaswarm-agents.sh))" $?
 # resolve <extra PATH dir or ""> [VAR=value ...]: run the block in a clean env, print PLUGIN_ROOT.
@@ -435,6 +439,30 @@ check "nothing found (bad JSON, no metaswarm entry, no agy) leaves PLUGIN_ROOT e
 jq -n '[{name:"metaswarm",path:"/does/not/exist"}]' > "$TMP/plugins4.json"
 [ -z "$(resolve "$FAKES" FAKE_AGY_PLUGINS="$TMP/plugins4.json")" ]
 check "a listed path that is not a directory is not used" $?
+# Inside agy (ANTIGRAVITY_AGENT set), agy's own install wins over everything another host can leak into the
+# environment agy inherits: PLUGIN_ROOT, CLAUDE_PLUGIN_ROOT, the Codex cache and a Claude plugin bin/ on PATH
+# (the live proof on agy 1.5.30 resolved ~/.claude/plugins/cache/.../0.99.1 and the Codex cache).
+CLBIN="$H/.claude/plugins/cache/mk/metaswarm/0.99.1"; mkdir -p "$CLBIN/bin"
+printf '#!/bin/sh\n' > "$CLBIN/bin/metaswarm-agents.sh"; chmod +x "$CLBIN/bin/metaswarm-agents.sh"
+LEAK=(PLUGIN_ROOT=/a/b CLAUDE_PLUGIN_ROOT=/c/d CODEX_HOME="$CH")
+mkdir -p "$H/.gemini/config/plugins/metaswarm"
+[ "$(resolve "$CLBIN/bin:$FAKES" ANTIGRAVITY_AGENT=1 "${LEAK[@]}" FAKE_AGY_PLUGINS="$TMP/plugins.json")" = "$H/.gemini/config/plugins/metaswarm" ]
+check "0: inside agy, ~/.gemini/config/plugins/metaswarm beats leaked PLUGIN_ROOT, CLAUDE_PLUGIN_ROOT, the Codex cache and a Claude bin/ on PATH" $?
+[ "$(resolve "$CLBIN/bin:$FAKES" ANTIGRAVITY_AGENT=1 CODEX_HOME="$CH" FAKE_AGY_PLUGINS="$TMP/plugins.json")" = "$H/.gemini/config/plugins/metaswarm" ]
+check "0: inside agy, the fixed dir beats the Codex cache and the Claude bin/ on PATH (no env leak)" $?
+rm -rf "${H:?}/.gemini"
+[ "$(resolve "$CLBIN/bin:$FAKES" ANTIGRAVITY_AGENT=1 "${LEAK[@]}" FAKE_AGY_PLUGINS="$TMP/plugins.json")" = "$LISTED" ] && [ ! -e "$TMP/pwned" ]
+check "0: inside agy with no fixed dir, the path agy plugin list reports beats every leaked copy" $?
+[ "$(resolve "$CLBIN/bin:$FAKES" ANTIGRAVITY_AGENT=1 CODEX_HOME="$CH")" = "$CACHE" ]
+check "0: inside agy with no agy install found, the old order still resolves (Codex cache)" $?
+[ "$(resolve "$CLBIN/bin:$FAKES" ANTIGRAVITY_AGENT=1 PLUGIN_ROOT=/a/b FAKE_AGY_PLUGINS="$TMP/plugins4.json")" = "/a/b" ]
+check "0: inside agy, a failed agy lookup leaves an existing PLUGIN_ROOT as it was" $?
+mkdir -p "$H/.gemini/config/plugins/metaswarm"
+[ "$(resolve "$CLBIN/bin:$FAKES" CODEX_HOME="$CH" FAKE_AGY_PLUGINS="$TMP/plugins.json")" = "$CACHE" ] \
+  && [ "$(resolve "$CLBIN/bin:$FAKES" FAKE_AGY_PLUGINS="$TMP/plugins.json")" = "$CLBIN" ] \
+  && [ "$(resolve "$CLBIN/bin:$FAKES" CLAUDE_PLUGIN_ROOT=/c/d)" = "/c/d" ]
+check "outside agy (no ANTIGRAVITY_AGENT) the old order holds: Codex cache, then command -v, both before the fixed agy dir" $?
+rm -rf "${H:?}/.gemini" "${H:?}/.claude"
 grep -qiE 'PLUGIN_ROOT[^.]*empty[^.]*(stop|do not|tell)' "$SETUP_SKILL"
 check "setup says what to do when PLUGIN_ROOT stays empty" $?
 

@@ -8,6 +8,6 @@ description: Deprecated alias for the update skill
 
 Deprecated alias: use the `update` skill (/update) instead. It runs the same steps.
 
-Read and follow `commands/metaswarm-update-version.md` in the metaswarm plugin directory (`~/.gemini/config/plugins/metaswarm/`; if that is missing, take the `path` of the plugin named `metaswarm` from `agy plugin list --json`). Set PLUGIN_ROOT to that directory first, so its snippets find bin/ and lib/ (the always-on metaswarm rule gives the full resolution order).
+Read and follow `commands/metaswarm-update-version.md` in the metaswarm plugin directory (`~/.gemini/config/plugins/metaswarm/`; if that is missing, take the `path` of the plugin named `metaswarm` from `agy plugin list --json`). Set PLUGIN_ROOT to that directory first, so its snippets find bin/ and lib/, and where a snippet says `command -v metaswarm-<x>.sh`, use `"$PLUGIN_ROOT/bin/<that script>"` instead: the PATH agy inherits can hold another host's older copy (see Finding the plugin directory in the always-on metaswarm rule).
 
 This is Antigravity: pass --host antigravity to metaswarm-host.sh and every adapter, and read `skills/start/references/antigravity-tools.md` for the tool names.

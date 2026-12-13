@@ -43,9 +43,9 @@ Before starting any new task:
 
 Check which external AI tools of another model family are usable for cost savings and cross-model review:
 
-- Find the resolver (the plugin's `bin/` is on PATH) and list what is routed on this host, or run `/external-tools-health`:
+- Find the resolver (outside Antigravity the plugin's `bin/` is on PATH) and list what is routed on this host, or run `/external-tools-health`:
   ```bash
-  MS_BIN="$(dirname "$(command -v metaswarm-agents.sh 2>/dev/null || echo "${CLAUDE_PLUGIN_ROOT:-${PLUGIN_ROOT:-.}}/bin/metaswarm-agents.sh")")"
+  MS_BIN="${ANTIGRAVITY_AGENT:+${PLUGIN_ROOT:-$HOME/.gemini/config/plugins/metaswarm}/bin}"; MS_BIN="${MS_BIN:-$(dirname "$(command -v metaswarm-agents.sh 2>/dev/null || echo "${CLAUDE_PLUGIN_ROOT:-${PLUGIN_ROOT:-.}}/bin/metaswarm-agents.sh")")}"
   "$MS_BIN/metaswarm-host.sh" reviewers
   ```
 - **If adapters of another family are installed but `.metaswarm/external-tools.yaml` does not exist**: Suggest running `/setup`, which offers to enable them.

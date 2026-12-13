@@ -91,10 +91,10 @@ Models are not set here. Set them per role in `.metaswarm/models.yaml` under `ro
 
 ### Health Check
 
-Find the adapters and the resolver once per shell (the plugin's `bin/` is on PATH; see `commands/external-tools-health.md`):
+Find the adapters and the resolver once per shell (outside Antigravity the plugin's `bin/` is on PATH, inside it use the plugin directory; see `commands/external-tools-health.md`):
 
 ```bash
-MS_BIN="$(dirname "$(command -v metaswarm-agents.sh 2>/dev/null || echo "${CLAUDE_PLUGIN_ROOT:-${PLUGIN_ROOT:-.}}/bin/metaswarm-agents.sh")")"
+MS_BIN="${ANTIGRAVITY_AGENT:+${PLUGIN_ROOT:-$HOME/.gemini/config/plugins/metaswarm}/bin}"; MS_BIN="${MS_BIN:-$(dirname "$(command -v metaswarm-agents.sh 2>/dev/null || echo "${CLAUDE_PLUGIN_ROOT:-${PLUGIN_ROOT:-.}}/bin/metaswarm-agents.sh")")}"
 AD="$MS_BIN/../skills/external-tools/adapters"
 ```
 

@@ -22,6 +22,18 @@ Checks that run a plugin script need the plugin root. Resolve it with this block
 
 ```bash
 # --- resolve PLUGIN_ROOT: first match wins, in this order ---
+# agy's own install: the fixed Antigravity plugin directory, else the path agy reports for the plugin named metaswarm
+agy_plugin_root() {
+  if [ -d "$HOME/.gemini/config/plugins/metaswarm" ]; then printf '%s' "$HOME/.gemini/config/plugins/metaswarm"; return 0; fi
+  command -v agy >/dev/null 2>&1 && command -v jq >/dev/null 2>&1 || return 0
+  agy_root="$(agy plugin list --json 2>/dev/null | jq -r '[.. | objects | select(.name? == "metaswarm") | .path? | strings][0] // empty' 2>/dev/null)"
+  if [ -n "$agy_root" ] && [ -d "$agy_root" ]; then printf '%s' "$agy_root"; fi
+}
+# 0: inside Antigravity, agy's own install first: agy inherits PATH and variables that name other hosts' copies
+if [ -n "${ANTIGRAVITY_AGENT:-}" ]; then
+  agy_found="$(agy_plugin_root)"
+  if [ -n "$agy_found" ]; then PLUGIN_ROOT="$agy_found"; fi
+fi
 # 1-3: the environment (the plugin root variable, then Claude Code's, then the Gemini extension path)
 PLUGIN_ROOT="${PLUGIN_ROOT:-${CLAUDE_PLUGIN_ROOT:-${extensionPath:-}}}"
 # 3: the Codex plugin cache
@@ -31,19 +43,12 @@ if [ -z "$PLUGIN_ROOT" ]; then
     PLUGIN_ROOT="$(cd "$(dirname "$setup_script")/.." && pwd)"
   fi
 fi
-# 4: the plugin bin/ on PATH (Claude Code and Antigravity put it there)
+# 4: the plugin bin/ on PATH (Claude Code puts it there)
 if [ -z "$PLUGIN_ROOT" ] && command -v metaswarm-agents.sh >/dev/null 2>&1; then
   PLUGIN_ROOT="$(dirname "$(dirname "$(command -v metaswarm-agents.sh)")")"
 fi
-# 5: the fixed Antigravity plugin directory
-if [ -z "$PLUGIN_ROOT" ] && [ -d "$HOME/.gemini/config/plugins/metaswarm" ]; then
-  PLUGIN_ROOT="$HOME/.gemini/config/plugins/metaswarm"
-fi
-# 6: the path agy reports for the plugin named metaswarm
-if [ -z "$PLUGIN_ROOT" ] && command -v agy >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
-  agy_root="$(agy plugin list --json 2>/dev/null | jq -r '[.. | objects | select(.name? == "metaswarm") | .path? | strings][0] // empty' 2>/dev/null)"
-  if [ -n "$agy_root" ] && [ -d "$agy_root" ]; then PLUGIN_ROOT="$agy_root"; fi
-fi
+# 5-6: agy's own install (inside Antigravity it was already tried first)
+if [ -z "$PLUGIN_ROOT" ]; then PLUGIN_ROOT="$(agy_plugin_root)"; fi
 # --- end resolve PLUGIN_ROOT ---
 ```
 
@@ -156,21 +161,21 @@ command -v gtg && gtg --help >/dev/null 2>&1
 ### 11. Phase Agents (Claude Code)
 
 ```bash
-# The plugin bin/ is on PATH in Claude Code; fall back to the plugin root elsewhere
-MA="$(command -v metaswarm-agents.sh || echo "${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/bin/metaswarm-agents.sh")" # command -v metaswarm-agents.sh
+# Outside Antigravity the plugin bin/ is on PATH (Claude Code); inside it, use the plugin directory
+MA="${ANTIGRAVITY_AGENT:+${PLUGIN_ROOT:-$HOME/.gemini/config/plugins/metaswarm}/bin/metaswarm-agents.sh}"; MA="${MA:-$(command -v metaswarm-agents.sh || echo "${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/bin/metaswarm-agents.sh")}" # command -v metaswarm-agents.sh
 "$MA" check
 ```
 
 - Exit 0: `generated agents are up to date` (or `no models.yaml — using plugin defaults; run /setup to customize`)
 - Exit 1: list each drifted file (`hand-edited`, `stale`, `orphan`, `missing`) and recommend `/update` (or `generate --force` for hand-edited files)
 - Exit 2: report the `models.yaml:<line>: <reason>` error
-- Then check the Codex pins (skip if there is no `models.yaml`): `MA="$(command -v metaswarm-agents.sh || echo "${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/bin/metaswarm-agents.sh")"; "$MA" stale-codex`. Exit 0 with `Codex pins are current`: report `Codex pins are current`. Exit 0 with `Codex pins checked only for the retired default (<reason>)`: report that Codex's model list was unavailable, so the pins were not checked against it. On exit 1: report its lines (pins that are the retired template default, marked legacy, or missing from Codex's model list) and offer this decision request (format: Decision requests in `guides/delivery-scope.md`). Only the user's choice changes `models.yaml`; status itself never edits it. On exit 2 from `refresh-codex` or `stale-codex`, `models.yaml` has a syntax error or cannot be read: show its error (`models.yaml:<line>: <reason>` or `cannot read .metaswarm/models.yaml`) and tell the user to fix it.
+- Then check the Codex pins (skip if there is no `models.yaml`): `MA="${ANTIGRAVITY_AGENT:+${PLUGIN_ROOT:-$HOME/.gemini/config/plugins/metaswarm}/bin/metaswarm-agents.sh}"; MA="${MA:-$(command -v metaswarm-agents.sh || echo "${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/bin/metaswarm-agents.sh")}"; "$MA" stale-codex`. Exit 0 with `Codex pins are current`: report `Codex pins are current`. Exit 0 with `Codex pins checked only for the retired default (<reason>)`: report that Codex's model list was unavailable, so the pins were not checked against it. On exit 1: report its lines (pins that are the retired template default, marked legacy, or missing from Codex's model list) and offer this decision request (format: Decision requests in `guides/delivery-scope.md`). Only the user's choice changes `models.yaml`; status itself never edits it. On exit 2 from `refresh-codex` or `stale-codex`, `models.yaml` has a syntax error or cannot be read: show its error (`models.yaml:<line>: <reason>` or `cannot read .metaswarm/models.yaml`) and tell the user to fix it.
 
 **Decision 1: Update the Codex model pins in `.metaswarm/models.yaml`?**
 Some `codex:` pins are the retired template default, are marked legacy, or are no longer in Codex's model list (lines above). Metaswarm never rewrites `models.yaml` without your choice.
 
 **Option A: Refresh from Codex's model list** (Recommended)
-Runs `MA="$(command -v metaswarm-agents.sh || echo "${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/bin/metaswarm-agents.sh")"; "$MA" refresh-codex` (uses `command -v metaswarm-agents.sh`), which sets the tiered roles (7 strong, 2 everyday) to Codex's model list, or to the metaswarm template names when that list is unavailable. Exit 1 means nothing was written (`could not write <path>: <reason>`): show the message to the user.
+Runs `MA="${ANTIGRAVITY_AGENT:+${PLUGIN_ROOT:-$HOME/.gemini/config/plugins/metaswarm}/bin/metaswarm-agents.sh}"; MA="${MA:-$(command -v metaswarm-agents.sh || echo "${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/bin/metaswarm-agents.sh")}"; "$MA" refresh-codex` (uses `command -v metaswarm-agents.sh`), which sets the tiered roles (7 strong, 2 everyday) to Codex's model list, or to the metaswarm template names when that list is unavailable. Exit 1 means nothing was written (`could not write <path>: <reason>`): show the message to the user.
 - Pros: sets the tiered roles from Codex's model list, or from the metaswarm template names when that list is unavailable; values only. A stale pin on a role outside the tiers stays (option C removes those).
 - Cons: replaces every tiered role's pin (7 strong, 2 everyday), including current ones you chose on purpose.
 - Why recommended: the listed pins are stale, and Codex rejects or downgrades retired models.

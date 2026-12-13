@@ -14,7 +14,7 @@ tools:
 
 Spawn `codebase-researcher` instead (role type resolution maps `researcher` to it; see "Role type resolution" in `guides/agent-coordination.md`). For design research, use `deep-researcher` (see `guides/research-selection.md`).
 
-If you were spawned as `researcher`: read `agents/codebase-researcher.md` in the metaswarm plugin (the plugin root is found with `dirname "$(dirname "$(command -v metaswarm-agents.sh)")"`, or `$CLAUDE_PLUGIN_ROOT` if set) and follow it exactly. You are read-only: never edit the repository.
+If you were spawned as `researcher`: read `agents/codebase-researcher.md` in the metaswarm plugin (the plugin root is agy's own install, `~/.gemini/config/plugins/metaswarm`, else the `path` from `agy plugin list --json` (see "Finding the plugin directory" in the always-on rule; not `command -v` or another host's plugin variable)) and follow it exactly. You are read-only: never edit the repository.
 
 Start your report with this line, so the caller sees the old name is still in use before it is removed:
 

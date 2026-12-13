@@ -252,7 +252,7 @@ Your project files (CLAUDE.md, .coverage-thresholds.json, .beads/, etc.) were no
 `/setup` and `/update` generate `.claude/agents/metaswarm-<role>.md` from `.metaswarm/models.yaml`. These are separate from the legacy files above, and removing them is also how to uninstall metaswarm's phase agents.
 
 1. List them for the user as removable: `ls .claude/agents/metaswarm-*.md`
-2. Run `MA="$(command -v metaswarm-agents.sh || echo "${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/bin/metaswarm-agents.sh")"; "$MA" clean` (uses `command -v metaswarm-agents.sh`). It removes only files carrying the `generated-by: metaswarm` header, so user-authored agents (including a same-named file without the header) are left alone.
+2. Run `MA="${ANTIGRAVITY_AGENT:+${PLUGIN_ROOT:-$HOME/.gemini/config/plugins/metaswarm}/bin/metaswarm-agents.sh}"; MA="${MA:-$(command -v metaswarm-agents.sh || echo "${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/bin/metaswarm-agents.sh")}"; "$MA" clean` (uses `command -v metaswarm-agents.sh`). It removes only files carrying the `generated-by: metaswarm` header, so user-authored agents (including a same-named file without the header) are left alone.
 3. `.metaswarm/models.yaml` is yours to keep or delete. After cleaning, the plugin's own phase agents (`metaswarm:<role>`) still apply with their default models.
 
 ---

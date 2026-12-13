@@ -15,6 +15,18 @@ After Phase 2 (user questions), determine the correct coverage command from the 
 
 ```bash
 # --- resolve PLUGIN_ROOT: first match wins, in this order ---
+# agy's own install: the fixed Antigravity plugin directory, else the path agy reports for the plugin named metaswarm
+agy_plugin_root() {
+  if [ -d "$HOME/.gemini/config/plugins/metaswarm" ]; then printf '%s' "$HOME/.gemini/config/plugins/metaswarm"; return 0; fi
+  command -v agy >/dev/null 2>&1 && command -v jq >/dev/null 2>&1 || return 0
+  agy_root="$(agy plugin list --json 2>/dev/null | jq -r '[.. | objects | select(.name? == "metaswarm") | .path? | strings][0] // empty' 2>/dev/null)"
+  if [ -n "$agy_root" ] && [ -d "$agy_root" ]; then printf '%s' "$agy_root"; fi
+}
+# 0: inside Antigravity, agy's own install first: agy inherits PATH and variables that name other hosts' copies
+if [ -n "${ANTIGRAVITY_AGENT:-}" ]; then
+  agy_found="$(agy_plugin_root)"
+  if [ -n "$agy_found" ]; then PLUGIN_ROOT="$agy_found"; fi
+fi
 # 1-3: the environment (the plugin root variable, then Claude Code's, then the Gemini extension path)
 PLUGIN_ROOT="${PLUGIN_ROOT:-${CLAUDE_PLUGIN_ROOT:-${extensionPath:-}}}"
 # 3: the Codex plugin cache
@@ -24,19 +36,12 @@ if [ -z "$PLUGIN_ROOT" ]; then
     PLUGIN_ROOT="$(cd "$(dirname "$setup_script")/.." && pwd)"
   fi
 fi
-# 4: the plugin bin/ on PATH (Claude Code and Antigravity put it there)
+# 4: the plugin bin/ on PATH (Claude Code puts it there)
 if [ -z "$PLUGIN_ROOT" ] && command -v metaswarm-agents.sh >/dev/null 2>&1; then
   PLUGIN_ROOT="$(dirname "$(dirname "$(command -v metaswarm-agents.sh)")")"
 fi
-# 5: the fixed Antigravity plugin directory
-if [ -z "$PLUGIN_ROOT" ] && [ -d "$HOME/.gemini/config/plugins/metaswarm" ]; then
-  PLUGIN_ROOT="$HOME/.gemini/config/plugins/metaswarm"
-fi
-# 6: the path agy reports for the plugin named metaswarm
-if [ -z "$PLUGIN_ROOT" ] && command -v agy >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
-  agy_root="$(agy plugin list --json 2>/dev/null | jq -r '[.. | objects | select(.name? == "metaswarm") | .path? | strings][0] // empty' 2>/dev/null)"
-  if [ -n "$agy_root" ] && [ -d "$agy_root" ]; then PLUGIN_ROOT="$agy_root"; fi
-fi
+# 5-6: agy's own install (inside Antigravity it was already tried first)
+if [ -z "$PLUGIN_ROOT" ]; then PLUGIN_ROOT="$(agy_plugin_root)"; fi
 # --- end resolve PLUGIN_ROOT ---
 if [ -z "$PLUGIN_ROOT" ] && [ -f "$(pwd)/lib/setup-mandatory-files.sh" ]; then
   PLUGIN_ROOT="$(pwd)"
@@ -67,7 +72,7 @@ The script handles:
 
 The script outputs JSON with what was created/skipped/warned/errored. Check that `"status": "ok"`, and show the user every entry in `warnings` (for example an `enforcement.command` that still embeds the old threshold).
 
-The block resolves the plugin root in a fixed order: `PLUGIN_ROOT`, `CLAUDE_PLUGIN_ROOT`, the Gemini and Codex paths, the directory above `command -v metaswarm-agents.sh`, `~/.gemini/config/plugins/metaswarm`, then the `path` of the plugin named `metaswarm` from `agy plugin list --json`. Each shell call starts fresh, so repeat the block in every call that uses `$PLUGIN_ROOT`. If `PLUGIN_ROOT` is still empty after the block, stop running plugin scripts and tell the user the plugin directory was not found.
+The block resolves the plugin root in a fixed order. Inside Antigravity (`ANTIGRAVITY_AGENT` is set) agy's own install comes first (`~/.gemini/config/plugins/metaswarm`, then the `path` agy reports), because agy inherits a PATH and variables that can name another host's older copy. Then: `PLUGIN_ROOT`, `CLAUDE_PLUGIN_ROOT`, the Gemini and Codex paths, the directory above `command -v metaswarm-agents.sh`, `~/.gemini/config/plugins/metaswarm`, then the `path` of the plugin named `metaswarm` from `agy plugin list --json`. Each shell call starts fresh, so repeat the block in every call that uses `$PLUGIN_ROOT`. If `PLUGIN_ROOT` is still empty after the block, stop running plugin scripts and tell the user the plugin directory was not found.
 
 **If the script is not available or fails**, fall back to writing these files manually with the Write tool. Do NOT skip them.
 </CRITICAL-REQUIREMENTS>
@@ -250,6 +255,18 @@ This is the FIRST thing to do after Phase 2. Determine the coverage command, the
 
 ```bash
 # --- resolve PLUGIN_ROOT: first match wins, in this order ---
+# agy's own install: the fixed Antigravity plugin directory, else the path agy reports for the plugin named metaswarm
+agy_plugin_root() {
+  if [ -d "$HOME/.gemini/config/plugins/metaswarm" ]; then printf '%s' "$HOME/.gemini/config/plugins/metaswarm"; return 0; fi
+  command -v agy >/dev/null 2>&1 && command -v jq >/dev/null 2>&1 || return 0
+  agy_root="$(agy plugin list --json 2>/dev/null | jq -r '[.. | objects | select(.name? == "metaswarm") | .path? | strings][0] // empty' 2>/dev/null)"
+  if [ -n "$agy_root" ] && [ -d "$agy_root" ]; then printf '%s' "$agy_root"; fi
+}
+# 0: inside Antigravity, agy's own install first: agy inherits PATH and variables that name other hosts' copies
+if [ -n "${ANTIGRAVITY_AGENT:-}" ]; then
+  agy_found="$(agy_plugin_root)"
+  if [ -n "$agy_found" ]; then PLUGIN_ROOT="$agy_found"; fi
+fi
 # 1-3: the environment (the plugin root variable, then Claude Code's, then the Gemini extension path)
 PLUGIN_ROOT="${PLUGIN_ROOT:-${CLAUDE_PLUGIN_ROOT:-${extensionPath:-}}}"
 # 3: the Codex plugin cache
@@ -259,19 +276,12 @@ if [ -z "$PLUGIN_ROOT" ]; then
     PLUGIN_ROOT="$(cd "$(dirname "$setup_script")/.." && pwd)"
   fi
 fi
-# 4: the plugin bin/ on PATH (Claude Code and Antigravity put it there)
+# 4: the plugin bin/ on PATH (Claude Code puts it there)
 if [ -z "$PLUGIN_ROOT" ] && command -v metaswarm-agents.sh >/dev/null 2>&1; then
   PLUGIN_ROOT="$(dirname "$(dirname "$(command -v metaswarm-agents.sh)")")"
 fi
-# 5: the fixed Antigravity plugin directory
-if [ -z "$PLUGIN_ROOT" ] && [ -d "$HOME/.gemini/config/plugins/metaswarm" ]; then
-  PLUGIN_ROOT="$HOME/.gemini/config/plugins/metaswarm"
-fi
-# 6: the path agy reports for the plugin named metaswarm
-if [ -z "$PLUGIN_ROOT" ] && command -v agy >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
-  agy_root="$(agy plugin list --json 2>/dev/null | jq -r '[.. | objects | select(.name? == "metaswarm") | .path? | strings][0] // empty' 2>/dev/null)"
-  if [ -n "$agy_root" ] && [ -d "$agy_root" ]; then PLUGIN_ROOT="$agy_root"; fi
-fi
+# 5-6: agy's own install (inside Antigravity it was already tried first)
+if [ -z "$PLUGIN_ROOT" ]; then PLUGIN_ROOT="$(agy_plugin_root)"; fi
 # --- end resolve PLUGIN_ROOT ---
 if [ -z "$PLUGIN_ROOT" ] && [ -f "$(pwd)/lib/setup-mandatory-files.sh" ]; then
   PLUGIN_ROOT="$(pwd)"
@@ -316,7 +326,7 @@ Read each file from `./bin/`:
 
 Write them to `bin/` in the project. Make executable with `chmod +x`. Skip any that already exist.
 
-Do NOT copy `metaswarm-agents.sh` or `metaswarm-usage` into the project. Skills always run them from the plugin: the plugin `bin/` is on PATH in Claude Code, so resolve with `command -v metaswarm-agents.sh`, falling back to `${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/bin/metaswarm-agents.sh`.
+Do NOT copy `metaswarm-agents.sh` or `metaswarm-usage` into the project. Skills always run them from the plugin: outside Antigravity the plugin `bin/` is on PATH (Claude Code), so resolve with `command -v metaswarm-agents.sh`, falling back to `${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/bin/metaswarm-agents.sh`. Inside Antigravity (`ANTIGRAVITY_AGENT` is set) use the plugin directory instead (`$PLUGIN_ROOT/bin/metaswarm-agents.sh`, else `~/.gemini/config/plugins/metaswarm/bin/`), because PATH there can name another host's older copy. The snippets below do this.
 
 #### Models Config and Phase Agents
 
@@ -327,28 +337,28 @@ Do NOT copy `metaswarm-agents.sh` or `metaswarm-usage` into the project. Skills 
 If you copied the template in step 2:
 
 ```bash
-MA="$(command -v metaswarm-agents.sh || echo "${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/bin/metaswarm-agents.sh")" # command -v metaswarm-agents.sh
+MA="${ANTIGRAVITY_AGENT:+${PLUGIN_ROOT:-$HOME/.gemini/config/plugins/metaswarm}/bin/metaswarm-agents.sh}"; MA="${MA:-$(command -v metaswarm-agents.sh || echo "${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/bin/metaswarm-agents.sh")}" # command -v metaswarm-agents.sh
 "$MA" refresh-codex --if-template   # exit 1 -> nothing was written; show its message
 ```
 
 If `.metaswarm/models.yaml` already existed:
 
 ```bash
-MA="$(command -v metaswarm-agents.sh || echo "${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/bin/metaswarm-agents.sh")" # command -v metaswarm-agents.sh
+MA="${ANTIGRAVITY_AGENT:+${PLUGIN_ROOT:-$HOME/.gemini/config/plugins/metaswarm}/bin/metaswarm-agents.sh}"; MA="${MA:-$(command -v metaswarm-agents.sh || echo "${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/bin/metaswarm-agents.sh")}" # command -v metaswarm-agents.sh
 "$MA" stale-codex   # exit 1 -> show its lines and point to /update
 ```
 
    Then check the Antigravity pins the same way (they are used by the `antigravity` adapter; skip this when `agy` is not installed). If you copied the template in step 2:
 
 ```bash
-MA="$(command -v metaswarm-agents.sh || echo "${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/bin/metaswarm-agents.sh")" # command -v metaswarm-agents.sh
+MA="${ANTIGRAVITY_AGENT:+${PLUGIN_ROOT:-$HOME/.gemini/config/plugins/metaswarm}/bin/metaswarm-agents.sh}"; MA="${MA:-$(command -v metaswarm-agents.sh || echo "${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/bin/metaswarm-agents.sh")}" # command -v metaswarm-agents.sh
 "$MA" refresh-antigravity --if-template   # exit 1 -> nothing was written; show its message
 ```
 
    If `.metaswarm/models.yaml` already existed:
 
 ```bash
-MA="$(command -v metaswarm-agents.sh || echo "${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/bin/metaswarm-agents.sh")" # command -v metaswarm-agents.sh
+MA="${ANTIGRAVITY_AGENT:+${PLUGIN_ROOT:-$HOME/.gemini/config/plugins/metaswarm}/bin/metaswarm-agents.sh}"; MA="${MA:-$(command -v metaswarm-agents.sh || echo "${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/bin/metaswarm-agents.sh")}" # command -v metaswarm-agents.sh
 "$MA" stale-antigravity   # exit 1 -> show its lines and point to /update
 ```
 
@@ -357,7 +367,7 @@ MA="$(command -v metaswarm-agents.sh || echo "${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT
 4. Generate the project-scoped phase agents from it:
 
 ```bash
-MA="$(command -v metaswarm-agents.sh || echo "${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/bin/metaswarm-agents.sh")" # command -v metaswarm-agents.sh
+MA="${ANTIGRAVITY_AGENT:+${PLUGIN_ROOT:-$HOME/.gemini/config/plugins/metaswarm}/bin/metaswarm-agents.sh}"; MA="${MA:-$(command -v metaswarm-agents.sh || echo "${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/bin/metaswarm-agents.sh")}" # command -v metaswarm-agents.sh
 "$MA" generate
 ```
 

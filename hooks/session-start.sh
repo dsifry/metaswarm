@@ -17,6 +17,8 @@ METASWARM_PLATFORM="${METASWARM_PLATFORM:-}"
 for hook_arg in "$@"; do
   [ "$hook_arg" = "--antigravity" ] && METASWARM_PLATFORM="antigravity"
 done
+# On agy the plugin root is the copy this hook runs from: variables agy inherits can name another host's copy.
+[ "$METASWARM_PLATFORM" = "antigravity" ] && PLUGIN_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 if [ -z "$METASWARM_PLATFORM" ]; then
   if [ -n "${CLAUDE_PLUGIN_ROOT:-}" ]; then
     METASWARM_PLATFORM="claude"
@@ -195,6 +197,10 @@ esac
 
 if [ "$METASWARM_PLATFORM" = "claude" ] || [ "$METASWARM_PLATFORM" = "antigravity" ]; then
   context_parts+=("While work is in progress, end a turn with a WAITING-ON: line only when it says something new: an item is added, changed or removed since it was last shown (a new YOU: item shows at once; a resolved one counts as removed), or items are still open and it has not been shown in the last hour. It lists items the human must act on first, each prefixed YOU:, then your own background work. If none are left, say WAITING-ON: nothing once (convention: guides/waiting-on.md in the metaswarm plugin). The user can type just E to have YOU: items explained one by one.")
+fi
+
+if [ "$METASWARM_PLATFORM" = "antigravity" ]; then
+  context_parts+=("metaswarm plugin directory: ${PLUGIN_ROOT}. Set PLUGIN_ROOT to it and call metaswarm scripts as \"\$PLUGIN_ROOT/bin/<script>\", not through command -v: the PATH agy inherits can hold another host's older copy.")
 fi
 
 if [ "$new_project" = true ]; then

@@ -63,6 +63,16 @@ T="$(text_of "$OUT")"
 ! grep -q "hasn't been set up" <<<"$T" && grep -q 'WAITING-ON' <<<"$T"
 check 'cwd differs from the project; the stdin .cwd project profile is found, and the WAITING-ON line is present' $?
 
+# The hook knows where it runs from: it names that copy as the plugin root, even when another host's root
+# leaks into the environment agy inherits (T17).
+OUT="$(ss_input "$PROJ" | run_hook "$ROOT" session-start.sh --antigravity -- PLUGIN_ROOT=/leaked/codex CLAUDE_PLUGIN_ROOT=/leaked/claude PLUGIN_DATA="$PD")"
+T="$(text_of "$OUT")"
+grep -qF "metaswarm plugin directory: $ROOT" <<<"$T" && ! grep -q '/leaked/' <<<"$T" && grep -qF '"$PLUGIN_ROOT/bin/' <<<"$T"
+check 'the agy context names the plugin directory the hook runs from, not a leaked PLUGIN_ROOT or CLAUDE_PLUGIN_ROOT' $?
+OUT="$(echo '{}' | run_hook "$PROJ" session-start.sh -- CLAUDE_PLUGIN_ROOT="$ROOT")"
+! grep -qF 'metaswarm plugin directory:' <<<"$OUT"
+check 'the Claude Code context does not carry the agy plugin-directory line' $?
+
 OUT="$(ss_input "$NEWPROJ" | run_hook "$ROOT" session-start.sh --antigravity -- PLUGIN_ROOT="$ROOT" PLUGIN_DATA="$PD")"
 T="$(text_of "$OUT")"
 grep -q "hasn't been set up" <<<"$T" && grep -q '`/setup`' <<<"$T" && grep -q '`/start-task`' <<<"$T"

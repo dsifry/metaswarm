@@ -94,12 +94,13 @@ for f in "$ROOT"/agents/*.md; do
 done; [ -z "$bad" ]
 check "no generated agent has disallowedTools or effort; each has the header and the body:$bad" $?
 
-# Body unchanged: the original body is a suffix of the generated body
+# Body unchanged: the original body is a suffix of the generated body, except the one plugin-directory
+# sentence (the source says command -v / CLAUDE_PLUGIN_ROOT; the agy copy points at agy's own install)
 bad=""
 for f in "$ROOT"/agents/*.md; do
   r="$(basename "$f" .md)"; g="$ROOT/antigravity/agents/metaswarm-$r.md"; [ -f "$g" ] || { bad="$bad $r(missing)"; continue; }
-  awk 'c>=2{print} /^---[[:space:]]*$/{c++}' "$f" > "$TMP/src.body"
-  awk 'c>=2{print} /^---[[:space:]]*$/{c++}' "$g" > "$TMP/gen.body"
+  awk 'c>=2{print} /^---[[:space:]]*$/{c++}' "$f" | grep -vF 'command -v metaswarm-agents.sh' > "$TMP/src.body"
+  awk 'c>=2{print} /^---[[:space:]]*$/{c++}' "$g" | grep -vF 'Finding the plugin directory' > "$TMP/gen.body"
   tail -n "$(wc -l < "$TMP/src.body")" "$TMP/gen.body" | cmp -s - "$TMP/src.body" || bad="$bad $r"
 done; [ -z "$bad" ]
 check "the original body is copied unchanged at the end of each generated agent:$bad" $?

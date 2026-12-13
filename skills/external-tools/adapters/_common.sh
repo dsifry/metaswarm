@@ -104,17 +104,24 @@ parse_args() {
 #        symlinks skills/<dir> elsewhere)
 #     3. $CLAUDE_PLUGIN_ROOT/bin/<script>
 #     4. $PLUGIN_ROOT/bin/<script>
+#   Inside Antigravity (ANTIGRAVITY_AGENT set) step 2 comes first: agy inherits the PATH of other
+#   hosts, where command -v finds an older Claude Code or Codex copy that rejects antigravity: keys.
 # ---------------------------------------------------------------------------
 find_ms_bin() {
   local script="${1:?find_ms_bin: script required}"
-  local found="" here="" root=""
+  local found="" here="" root="" own=""
   case "$script" in */*) return 0 ;; esac
-  found="$(command -v "$script" 2>/dev/null || true)"
+  here="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd -P)" || here=""
+  root="$(cd -P "$here/../../.." 2>/dev/null && pwd -P)" || root=""
+  if [[ -n "$here" && -n "$root" && -f "$root/bin/$script" ]]; then own="$root/bin/$script"; fi
+  if [[ -n "${ANTIGRAVITY_AGENT:-}" && -n "$own" ]]; then
+    found="$own"
+  else
+    found="$(command -v "$script" 2>/dev/null || true)"
+  fi
   if [[ -z "$found" ]]; then
-    here="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd -P)" || here=""
-    root="$(cd -P "$here/../../.." 2>/dev/null && pwd -P)" || root=""
-    if [[ -n "$here" && -n "$root" && -f "$root/bin/$script" ]]; then
-      found="$root/bin/$script"
+    if [[ -n "$own" ]]; then
+      found="$own"
     elif [[ -n "${CLAUDE_PLUGIN_ROOT:-}" && -f "$CLAUDE_PLUGIN_ROOT/bin/$script" ]]; then
       found="$CLAUDE_PLUGIN_ROOT/bin/$script"
     elif [[ -n "${PLUGIN_ROOT:-}" && -f "$PLUGIN_ROOT/bin/$script" ]]; then

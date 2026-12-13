@@ -14,16 +14,16 @@ The metaswarm skills and agent prompts use Claude Code tool names. Read `skills/
 
 A read-only agent can still write through its shell. Around every dispatch of a read-only agent or batch (the design, plan and adversarial reviewers, the researchers, `citation-checker`), when the host is `antigravity`, do this:
 
-1. Run `metaswarm-snapshot.sh` and keep its one output line in your own context (never in a file the agent can write).
+1. Run `"$PLUGIN_ROOT/bin/metaswarm-snapshot.sh"` (see Finding the plugin directory) and keep its one output line in your own context (never in a file the agent can write).
 2. Dispatch the read-only agent or batch.
-3. Run `metaswarm-snapshot.sh --compare '<line>'` with that line.
+3. Run `"$PLUGIN_ROOT/bin/metaswarm-snapshot.sh" --compare '<line>'` with that line.
 4. Only exit 0 counts. Exit 1 (a real change) fails the review as `scope_violation`: show the summary and re-run nothing, because the tree is no longer the one under review. Exit 2 (a check error) gets one automatic re-run, compared against the original line. The before line is taken once and never re-taken. If the summary names `.git/config` or `.git/hooks`, add: inspect .git/config and .git/hooks before running git in this repo.
 
 `bd` writes under `.beads/` are allowed. The exact steps live in `skills/start/references/antigravity-tools.md`.
 
 ## Finding the plugin directory
 
-`agy`'s `run_command` has no `PLUGIN_ROOT` or `CLAUDE_PLUGIN_ROOT`. When a skill or command snippet needs the plugin root (for `bin/` and `lib/`), resolve it in this order and stop at the first that exists: `PLUGIN_ROOT`, `CLAUDE_PLUGIN_ROOT`, the Codex or Gemini paths the snippet names, `$(dirname "$(dirname "$(command -v metaswarm-agents.sh)")")`, `~/.gemini/config/plugins/metaswarm`, then the `path` of the plugin named `metaswarm` from `agy plugin list --json`. When you tell the user to run a metaswarm command, print its absolute path, not a bare name.
+On Antigravity the plugin root is agy's own install: `~/.gemini/config/plugins/metaswarm`, or, if that is missing, the `path` of the plugin named `metaswarm` from `agy plugin list --json` (the session-start context also names it). Set `PLUGIN_ROOT` to it at the start of every shell call that needs `bin/` or `lib/`. Do not resolve it through `command -v metaswarm-*`, `CLAUDE_PLUGIN_ROOT` or a Claude or Codex plugin cache path: `agy` inherits the PATH and variables of other hosts, and they name those hosts' copies, which can be older. Call every metaswarm script by absolute path, `"$PLUGIN_ROOT/bin/<script>"`; where a skill or command snippet says `command -v metaswarm-<x>.sh`, use `"$PLUGIN_ROOT/bin/<that script>"` instead. When you tell the user to run a metaswarm command, print its absolute path, not a bare name.
 
 When a skill's first line says it is longer than the loader shows, read the full file it names before acting.
 

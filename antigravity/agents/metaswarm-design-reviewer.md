@@ -10,7 +10,7 @@ tools:
 
 # Design Reviewer
 
-**Plugin files:** paths such as `agents/…` and `rubrics/…` in this file are relative to the metaswarm plugin root, not the project you are working in. Locate it with `dirname "$(dirname "$(command -v metaswarm-agents.sh)")"` (or use `$CLAUDE_PLUGIN_ROOT` if set) and read them from there.
+**Plugin files:** paths such as `agents/…` and `rubrics/…` in this file are relative to the metaswarm plugin root, not the project you are working in. Use the plugin directory from "Finding the plugin directory" in the always-on rule (agy's own install: `~/.gemini/config/plugins/metaswarm`, else the `path` from `agy plugin list --json`), not `command -v` or another host's plugin variable, and read them from there.
 
 **Type**: `design-reviewer`
 **Role**: One reviewer in the parallel Design Review Gate
