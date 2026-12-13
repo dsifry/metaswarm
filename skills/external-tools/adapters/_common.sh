@@ -1088,9 +1088,8 @@ emit_refusal() {
 private_log_dir() {
   (
     umask 077
-    mkdir -p "$LOG_DIR"
-    chmod 700 "$LOG_DIR"
-  )
+    mkdir -p "$LOG_DIR" && chmod 700 "$LOG_DIR"
+  ) 2>/dev/null
 }
 
 log_session() {
@@ -1118,13 +1117,16 @@ log_session() {
     entry="$(printf '%s' "$json_string" | tr '\n' ' ' | tr -s ' ')"
   fi
 
-  private_log_dir
+  # Best-effort: a sandbox or read-only HOME must not fail the run (the warning was added once,
+  # when _common.sh was sourced; see probe_log_dir).
+  private_log_dir || return 0
   (
     umask 077
     : >>"$log_file"
     chmod 600 "$log_file"
     printf '%s\n' "$entry" >>"$log_file"
-  )
+  ) 2>/dev/null || true
+  return 0
 }
 
 save_raw_log() {
@@ -1138,15 +1140,22 @@ save_raw_log() {
       ;;
   esac
   local dest="${LOG_DIR}/${session_id}.${ext}"
-  private_log_dir
-  if [[ -n "$src" && -f "$src" ]]; then
-    (
+  # Print the copy when it was made; otherwise print the source so the caller's envelope
+  # still carries the output (the log dir may be unwritable in a sandbox).
+  if private_log_dir && [[ -n "$src" && -f "$src" ]]; then
+    if (
       umask 077
-      cp "$src" "$dest"
-      chmod 600 "$dest"
-    )
+      cp "$src" "$dest" && chmod 600 "$dest"
+    ) 2>/dev/null; then
+      printf '%s' "$dest"
+      return 0
+    fi
   fi
-  printf '%s' "$dest"
+  if [[ -n "$src" && -f "$src" ]]; then
+    printf '%s' "$src"
+  else
+    printf '%s' "$dest"
+  fi
 }
 
 # ---------------------------------------------------------------------------
@@ -1502,3 +1511,17 @@ scope_violation_cleanup() {
   ) || true
   return 0
 }
+
+# ---------------------------------------------------------------------------
+# probe_log_dir: run logs are best-effort. Under a sandbox that blocks writes to ~/.claude
+# (Codex workspace-write) the log writes above are skipped, and this probe, run once in the
+# main shell when this file is sourced, adds the one warning the result envelope carries.
+# ---------------------------------------------------------------------------
+probe_log_dir() {
+  if private_log_dir && (umask 077; : >>"${LOG_DIR}/external-tools.jsonl") 2>/dev/null; then
+    return 0
+  fi
+  add_warning "could not write the run log under ~/.claude/sessions (the directory is not writable here); the run continues without a log"
+  return 0
+}
+probe_log_dir

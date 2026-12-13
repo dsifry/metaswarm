@@ -278,6 +278,34 @@ RC=0
 [ "$RC" -eq 1 ] && [ "$(jq -r .error_type "$TMP_BASE/ad.out" 2>/dev/null)" = same_family ]
 check "find_ms_bin: a resolver on PATH comes first in the lookup order" "$?"
 
+echo "Test: run-log writes are best-effort (T18)"
+printf 'raw\n' > "$TMP_BASE/t18.src"; export RAW_SRC="$TMP_BASE/t18.src"
+cm 'LOG_DIR="$TMP_BASE/blocked"; : > "$LOG_DIR"; log_session "{\"tool\":\"x\"}"; echo "rc=$?" >&2; save_raw_log "$RAW_SRC" blk jsonl'
+[ "$RC" -eq 0 ] && [ "$OUT" = "$RAW_SRC" ] && ! printf '%s' "$ERR" | grep -q 'Operation\|denied\|Not a directory'
+check "log_session and save_raw_log return 0 and stay quiet on an unwritable target" "$?"
+mkdir -p "$TMP_BASE/rohome"; : > "$TMP_BASE/rohome/.claude"
+cm 'HOME="$TMP_BASE/rohome"; LOG_DIR="$HOME/.claude/sessions"; probe_log_dir; warnings_json'
+printf '%s' "$OUT" | jq -e 'length == 1 and (.[0] | test("could not write the run log"))' >/dev/null
+check "probe_log_dir with an unwritable log dir adds one warning" "$?"
+cm 'LOG_DIR="$TMP_BASE/blocked"; save_raw_log "$RAW_SRC" blk2 jsonl'
+[ "$OUT" = "$RAW_SRC" ]; check "save_raw_log on an unwritable dir prints the source path (T18)" "$?"
+fake_reset
+RC=0
+(cd "$REPO" && HOME="$TMP_BASE/rohome" PATH="$FAKE:$PATH" bash "$ADAPTERS/codex.sh" review --worktree "$REPO" --host claude \
+  --rubric-file "$TMP_BASE/prompt.md" --spec-file "$TMP_BASE/prompt.md" >"$TMP_BASE/ad.out" 2>"$TMP_BASE/ad.err" </dev/null) || RC=$?
+[ "$RC" -eq 0 ] && fake_ran codex && jq -e . "$TMP_BASE/ad.out" >/dev/null 2>&1 && grep -q 'could not write the run log' "$TMP_BASE/ad.err"
+check "codex.sh review with an unwritable log dir: still returns its envelope, exit 0, with a warning" "$?"
+jq -e '(.raw_log | length) > 0' "$TMP_BASE/ad.out" >/dev/null
+check "codex.sh review with an unwritable log dir: raw_log still carries the output (T18)" "$?"
+fake_reset
+RC=0
+(cd "$REPO" && HOME="$TMP_BASE/rohome" PATH="$FAKE:$PATH" bash "$ADAPTERS/codex.sh" implement --worktree "$REPO" --host claude \
+  --prompt-file "$TMP_BASE/prompt.md" >"$TMP_BASE/ai.out" 2>"$TMP_BASE/ai.err" </dev/null) || RC=$?
+fake_ran codex && jq -e . "$TMP_BASE/ai.out" >/dev/null 2>&1 && grep -q 'could not write the run log' "$TMP_BASE/ai.err"
+check "codex.sh implement with an unwritable log dir: still returns its envelope, with a warning (T18)" "$?"
+jq -e '(.raw_log | length) > 0' "$TMP_BASE/ai.out" >/dev/null
+check "codex.sh implement with an unwritable log dir: raw_log still carries the output (T18)" "$?"
+
 echo "Test: find_ms_bin, ms_host, host_family, parse_args --host"
 cm 'find_ms_bin metaswarm-host.sh'
 [ "$RC" -eq 0 ] && [ "$OUT" = "$(cd -P "$REPO_ROOT/bin" && pwd -P)/metaswarm-host.sh" ]; check "find_ms_bin finds bin/ beside the adapters (physical path)" "$?"

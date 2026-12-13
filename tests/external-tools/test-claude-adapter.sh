@@ -794,6 +794,22 @@ je '.files_changed == [] and .cost.input_tokens == 4 and .cost.output_tokens == 
 [ "$(j .git_sha)" = "$(git -C "$R" rev-parse HEAD)" ]; check "review: git_sha is HEAD" $?
 je '.model == "inherit"'; check "review without --role: model inherit" $?
 
+# A log directory that cannot be written (a sandbox that blocks ~/.claude): the review still
+# returns its verdict, exit 0, with one warning; nothing is fatal.
+rm -rf "${SESSIONS:?}"; : > "$SESSIONS"
+conf FAKE_CLAUDE_CASE=review-success
+rev --attempt 4
+je '.exit_code == 0 and .error_type == null and .attempt == 4 and (.verdict | type) == "object"' && [ "$RC" = 0 ]
+check "review with an unwritable log dir: still succeeds with a verdict (T18)" $?
+je '(.warnings | map(select(test("could not write the run log"))) | length) == 1'
+check "review with an unwritable log dir: the envelope carries one run-log warning (T18)" $?
+je '(.raw_log | length) > 0'
+check "review with an unwritable log dir: raw_log still carries the output (T18)" $?
+rm -f "${SESSIONS:?}"
+# Restore the state the checks below read (the fake log of the first review run).
+conf FAKE_CLAUDE_CASE=review-success
+rev --test-output-file "$TMP_BASE/testout.txt" --attempt 3
+
 # argv
 [ "$(p_args | head -6 | tr '\n' ' ')" = "-p --output-format json --setting-sources= --strict-mcp-config --no-session-persistence " ]
 check "review argv starts with the same fixed flags" $?
@@ -1022,6 +1038,16 @@ mkrepo noconsent
 RC=0; (cd "$R" && PATH="$FAKE:$SAFE_PATH" bash "$AD/claude.sh" bogus >/dev/null 2>"$TMP_BASE/err") || RC=$?
 [ "$RC" = 1 ] && grep -q 'health' "$TMP_BASE/err" && grep -q 'implement' "$TMP_BASE/err" && grep -q 'review' "$TMP_BASE/err"; check "an unknown command prints the usage and exits 1" $?
 fi
+
+# An implement run with the log directory unwritable: raw_log still carries the output (last, as it
+# rebuilds the scratch repo).
+rm -rf "${SESSIONS:?}"; : > "$SESSIONS"
+mkrepo
+conf FAKE_CLAUDE_TOUCH=src/new.txt
+impl --attempt 5
+je '.exit_code == 0 and (.raw_log | length) > 0'
+check "implement with an unwritable log dir: raw_log still carries the output (T18)" $?
+rm -f "${SESSIONS:?}"
 
 echo ""
 if [ -n "${T7_ONLY:-}" ]; then echo "PARTIAL RUN (T7_ONLY=$T7_ONLY): not a pass"; FAIL=$((FAIL + 1)); fi

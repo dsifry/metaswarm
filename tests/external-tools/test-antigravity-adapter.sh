@@ -795,6 +795,22 @@ je '.files_changed == [] and .cost.input_tokens == 6563'; check "review: no file
 [ "$(j .git_sha)" = "$(git -C "$R" rev-parse HEAD)" ]; check "review: git_sha is HEAD" $?
 je '.model == "gemini-4-neon-high"'; check "review without --role: default model" $?
 
+# A log directory that cannot be written (a sandbox that blocks ~/.claude): the review still
+# returns its verdict, exit 0, with one warning; nothing is fatal.
+rm -rf "${SESSIONS:?}"; : > "$SESSIONS"
+conf FAKE_AGY_CASE=review-success
+rev --attempt 4
+je '.exit_code == 0 and .error_type == null and .attempt == 4 and (.verdict | type) == "object"' && [ "$RC" = 0 ]
+check "review with an unwritable log dir: still succeeds with a verdict (T18)" $?
+je '(.warnings | map(select(test("could not write the run log"))) | length) == 1'
+check "review with an unwritable log dir: the envelope carries one run-log warning (T18)" $?
+je '(.raw_log | length) > 0'
+check "review with an unwritable log dir: raw_log still carries the output (T18)" $?
+rm -f "${SESSIONS:?}"
+# Restore the state the checks below read (the fake log of the first review run).
+conf FAKE_AGY_CASE=review-success
+rev --test-output-file "$TMP_BASE/testout.txt" --attempt 3
+
 # The allow list: a private agent with the pinned tools, in a temp dir of its own.
 AGENT="$(arg_after --agent)"
 printf '%s' "$AGENT" | grep -Eq '^metaswarm-review-[0-9a-f]{16,}$'; check "review always runs with --agent <a private, random name>" $?
@@ -965,6 +981,16 @@ RC=0; (cd "$R" && PATH="$FAKE:$SAFE_PATH" bash "$AD/antigravity.sh" bogus >/dev/
 [ "$RC" = 1 ] && grep -q 'health' "$TMP_BASE/err" && grep -q 'implement' "$TMP_BASE/err" && grep -q 'review' "$TMP_BASE/err"; check "an unknown command prints the usage and exits 1" $?
 
 fi
+
+# An implement run with the log directory unwritable: raw_log still carries the output (last, as it
+# rebuilds the scratch repo).
+rm -rf "${SESSIONS:?}"; : > "$SESSIONS"
+mkrepo
+conf FAKE_AGY_TOUCH=src/new.txt
+impl --attempt 5
+je '.exit_code == 0 and (.raw_log | length) > 0'
+check "implement with an unwritable log dir: raw_log still carries the output (T18)" $?
+rm -f "${SESSIONS:?}"
 
 echo ""
 if [ -n "${T6_ONLY:-}" ]; then echo "PARTIAL RUN (T6_ONLY=$T6_ONLY): not a pass"; FAIL=$((FAIL + 1)); fi
