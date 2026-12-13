@@ -167,6 +167,8 @@ assert_in "design-review-gate shared finding rules carry the external claims rul
   "$(awk '/^### Shared Finding Rules/ { on = 1; next } /^### Product Manager Agent Prompt/ { on = 0 } on' "$DRG")" 'CONFIRMED' 'WRONG' 'UNVERIFIABLE' 'source URL'
 assert_in "delivery-scope: a wrong instruction a user would follow is a credible normal-usage failure" \
   "$(sect "## Policy" "$SCOPE")" 'a wrong instruction a user would follow'
+assert_in "orchestrated-execution Phase 3 PASS checks UNVERIFIABLE external claims before commit" \
+  "$(grep -F 'UNVERIFIABLE external claims' "$REPO_ROOT/skills/orchestrated-execution/SKILL.md")" 'UNVERIFIABLE' 'official docs' 'follow-up'
 assert_in "delivery-scope: the orchestrator checks UNVERIFIABLE claims before commit or files a follow-up" \
   "$(cat "$SCOPE")" 'UNVERIFIABLE' 'Before the commit the orchestrator checks' 'follow-up'
 

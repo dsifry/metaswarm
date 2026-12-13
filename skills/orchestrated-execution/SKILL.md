@@ -367,6 +367,7 @@ ${confirmedAnswers}
 **Phase 3 outcomes:**
 
 - **PASS** (no `blocker: yes` finding) → proceed to Phase 4; file any minor/nit findings as follow-ups
+  - Before committing, check any UNVERIFIABLE external claims the review listed against the official docs, or file each as a follow-up (see [`./guides/delivery-scope.md`](./guides/delivery-scope.md)).
 - **FAIL** (at least one `blocker: yes` finding) → apply the severity rule in [On FAIL](#on-fail-mandatory-re-review-protocol): iterate (return to Phase 1 with the failure report), clarify (stop and ask the user) or escalate
 
 **Fresh reviewer rule:** On re-review after FAIL, the orchestrator MUST spawn a **new** review subagent (role type `roleType("adversarial-reviewer")`). Never pass previous findings to the new reviewer. Never reuse the same reviewer instance. This prevents anchoring bias and ensures independent verification.

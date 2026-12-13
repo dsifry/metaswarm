@@ -431,7 +431,7 @@
       <span id="copy-tooltip" style="position: absolute; top: -32px; right: 12px; left: auto; transform: translateX(0) translateY(4px); background: var(--text); color: var(--bg); padding: 4px 10px; border-radius: 6px; font-size: 12px; font-family: -apple-system, BlinkMacSystemFont, sans-serif; white-space: nowrap; opacity: 0; transition: opacity 0.2s, transform 0.2s; pointer-events: none;">Copied!</span>
     </div>
     <p style="color: var(--text-muted); font-size: 14px; margin-top: 12px;">Claude reads the documentation, understands your project structure, installs the plugin, and configures everything for your stack. Supports TypeScript, Python, Go, Rust, Java, Ruby, and JavaScript.</p>
-    <p style="color: var(--text-muted); font-size: 14px; margin-top: 12px;"><strong style="color: var(--text);">Have Codex CLI, Antigravity (<code>agy</code>) or Claude Code installed?</strong> metaswarm can delegate implementation and review tasks to them &mdash; the writer is always reviewed by a different model family. Setup detects them: Codex is enabled when installed (never on a Codex host), and Antigravity and Claude are off until setup asks you and you say yes.</p>
+    <p style="color: var(--text-muted); font-size: 14px; margin-top: 12px;"><strong style="color: var(--text);">Have Codex CLI, Antigravity (<code>agy</code>) or Claude Code installed?</strong> metaswarm can delegate implementation and review tasks to them &mdash; the writer is always reviewed by a different model family. Setup detects them: Codex is enabled when installed and signed in (never on a Codex host), and Antigravity and Claude are off until setup asks you and you say yes.</p>
     <p style="color: var(--text-muted); font-size: 13px; margin-top: 16px;">Or install directly:</p>
     <div style="position: relative;">
       <pre style="font-size: 14px; padding: 14px 18px; margin: 8px 0 0 0;"><code><span class="cmd">claude</span> plugin marketplace add dsifry/metaswarm-marketplace
@@ -649,7 +649,7 @@ When all work units pass, create a PR.</code></pre>
       </div>
       <div class="feature">
         <h4>Opt-In, Per-Project</h4>
-        <p>Configure via <code>.metaswarm/external-tools.yaml</code>. The antigravity and claude adapters are off by default, and setup asks before enabling them. Codex stays enabled when installed (never on a Codex host). The Gemini CLI adapter is deprecated and off by default.</p>
+        <p>Configure via <code>.metaswarm/external-tools.yaml</code>. The antigravity and claude adapters are off by default, and setup asks before enabling them. Codex is enabled when installed and signed in (never on a Codex host). The Gemini CLI adapter is deprecated and off by default.</p>
       </div>
       <div class="feature">
         <h4>Coding Needs Your Consent</h4>

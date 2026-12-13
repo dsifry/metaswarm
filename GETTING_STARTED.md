@@ -379,23 +379,19 @@ Append JSONL entries to the appropriate file in `knowledge/`:
 
 metaswarm can delegate work to Codex (OpenAI), Antigravity (`agy`) and Claude Code (`claude -p`) for cost savings and cross-model adversarial review. This is optional — skip this section if you only want to use Claude. For the one mental model (orchestrator and helpers, 1, 2 or 3 harnesses, from Claude Code, Codex or Antigravity), see [docs/harnesses.md](docs/harnesses.md).
 
-1. **Install** the CLIs:
+1. **Install** the helper CLIs you want:
    ```bash
    npm i -g @openai/codex
    ```
-   Install `agy` (Antigravity) or `claude` if you want those too. The Gemini CLI adapter is deprecated and off by default.
+   Install `agy` (Antigravity) or `claude` too if you want those. The Gemini CLI adapter is deprecated and off by default.
 
-2. **Authenticate** each tool:
-   - Codex: run `codex login` once to sign in with your ChatGPT account
+2. **Sign in** to each one:
+   - Codex: run `codex login` once with your ChatGPT account
    - Antigravity and Claude: sign in with `agy` or `claude` once
    - Coding with `agy` or `claude` can run any shell command as you, so it also needs your own consent. Read [docs/README.antigravity.md](docs/README.antigravity.md#accepted-risk-coding-adapters-run-any-shell-command) first
    - See [`templates/external-tools-setup.md`](templates/external-tools-setup.md) for full details
 
-3. **Copy the config** into your project:
-   ```bash
-   mkdir -p .metaswarm && cp templates/external-tools.yaml .metaswarm/
-   ```
-   Antigravity and Claude ship `enabled: false`; to use them, set `adapters.antigravity.enabled: true` (or `claude`) in the copied `.metaswarm/external-tools.yaml`.
+3. **Run `/setup`** (`$setup` in Codex). It detects the installed helpers and asks which to enable.
 
 4. **Verify** everything works:
    ```text

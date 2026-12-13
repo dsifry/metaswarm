@@ -138,6 +138,9 @@ cl "models.yaml mixed-version note" 'models\.yaml'
 cl "new error_type values" 'error_type'
 cl "session-start --antigravity detection" 'session-start'
 cl "native agy plugin" 'agy plugin install'
+cl "harnesses.md guide" 'docs/harnesses\.md'
+cl "#142 external claims" '#142'
+cl "codex sign-in in setup" 'codex login'
 
 echo "== other docs =="
 grep -q 'metaswarm-host\.sh' "$ROOT/USAGE.md" && grep -q 'metaswarm-snapshot\.sh' "$ROOT/USAGE.md"; check "USAGE.md bin table has metaswarm-host.sh and metaswarm-snapshot.sh" $?
