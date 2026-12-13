@@ -66,6 +66,15 @@ n="$(grep -cF -e 'subagent_type: roleType("design-reviewer")' <<<"$PH1" || true)
   || fail "Phase 1 spawns 6 roleType(\"design-reviewer\") Task calls (found $n)"
 n="$(grep -cF -e 'Task({' <<<"$PH1" || true)"
 [ "$n" -eq 6 ] && pass "Phase 1 has 6 Task({ blocks" || fail "Phase 1 has 6 Task({ blocks (found $n)"
+assert_in "Fresh reviewers get functional names each round" "$PH1" \
+  'spawn_agent.task_name' 'design_review_<role>_r<round>' \
+  'design_review_security_r1' 'design_review_security_r2'
+assert_in "Named delegation covers all six reviewers" "$PH1" \
+  '`pm`, `architect`, `designer`, `security`, `ux`, or `cto`'
+assert_in "Handle known collisions without extra calls" "$PH1" \
+  'design_review_security_r1_2' 'no extra tool calls'
+assert_in "Preserve team names and unsupported hosts" "$PH1" \
+  'Keep Team Mode names' 'Hosts without task names'
 assert_in "Phase 1 has the UX review Task" "$PH1" \
   'description: "UX review"' 'prompt: uxReviewPrompt(designDocPath)' 'uxResult'
 assert_in "Purpose lists the UX Reviewer Agent as item 5, before CTO" "$T" \
