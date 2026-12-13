@@ -711,7 +711,7 @@ fi
 agy_session start "$SESSION_TIMEOUT" "/start-task Add a file named hello.txt that contains the word hi.
 
 $PREAMBLE $SHELL_RULE Run only the first steps of the workflow and stop at the first question you would ask the user." \
-  "$(settings_json "${READ_PLUGIN[@]}" "${SHELL_ALLOW[@]}")"
+  "$(settings_json "${READ_PLUGIN[@]}" "${SHELL_ALLOW[@]}" "read_file($PROJ/.git/config)" "read_file($(cd "$PROJ" && pwd -P)/.git/config)")"
 why="$(sess_problem)"
 if [ -n "$why" ]; then
   row "agy session: /start-task starts" FAIL "$why"
