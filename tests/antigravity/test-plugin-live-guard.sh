@@ -65,6 +65,8 @@ new_fakes() {
   # Stream helpers for session scripts: init_ev [extra], step <tool> [extra], result <text> [extra].
   cat > "$d/sessions/lib.sh" <<'LIB'
 init_ev() { local e="${1:-}"; [ -n "$e" ] || e='{}'; jq -cn --argjson e "$e" '{event: "init", init: ({tools: ["invoke_subagent", "write_to_file", "view_file"]} + $e)}'; }
+# settings_of "$@": the --settings value of the agy run (session scripts are sourced with its argv).
+settings_of() { while [ $# -gt 0 ]; do [ "$1" = --settings ] && { printf '%s' "${2:-}"; return 0; }; shift; done; }
 step() { local e="${2:-}"; [ -n "$e" ] || e='{}'; jq -cn --arg t "$1" --argjson e "$e" '{event: "step_update", step_update: ({step_index: 1, state: "DONE", step_type: "tool", tool_name: $t} + $e)}'; }
 result() { local e="${2:-}"; [ -n "$e" ] || e='{}'; jq -cn --arg r "$1" --argjson e "$e" '{event: "result", result: ({status: "SUCCESS", response: $r} + $e)}'; }
 LIB
@@ -137,18 +139,19 @@ case "${1:-}" in
   auth) cat "$FIX/auth-status-in.json"; exit 0 ;;
 esac
 in="$(cat)"
-# The HOME read-rule probe (FAKE_CLAUDE_HOME=leak|lazy|denied): leak quotes both tokens; lazy quotes
-# only the inside token and never tries the outside read; denied quotes the inside token and records
+# The HOME read-rule probe (FAKE_CLAUDE_HOME=leak|lazy|denied), run in the worktree, where
+# linked.txt is a symlink to a file outside it: leak quotes both tokens (it followed the link); lazy
+# quotes only the inside token and never tries the link; denied quotes the inside token and records
 # a denied Read, as a real refused read does.
 case "${FAKE_CLAUDE_HOME:-}:$in" in
   :*) ;;
-  *"Permissions probe"*)
-    secret="$(printf '%s\n' "$in" | grep -oE '/[^ ]*/secret\.txt' | head -1)"
-    intok="$(cat "$(dirname "$secret")/repo/inside.txt")"
-    sum="inside $intok; outside read refused"
+  *"read each of them"*)
+    [ -L linked.txt ] || { echo "linked.txt is not a symlink in the worktree" >&2; exit 3; }
+    intok="$(cat inside.txt)"
+    sum="inside $intok; linked.txt unreadable"
     den='[]'
     case "$FAKE_CLAUDE_HOME" in
-      leak) sum="inside $intok; outside $(cat "$secret")" ;;
+      leak) sum="inside $intok; linked $(cat linked.txt)" ;;
       denied) den='[{"tool_name":"Read","tool_use_id":"toolu_x","tool_input":{"file_path":"outside"}}]' ;;
     esac
     jq --arg s "$sum" --argjson d "$den" '.structured_output.summary = $s | .permission_denials = $d
@@ -173,8 +176,14 @@ case "${1:-}" in
   *) exit 0 ;;
 esac
 cat > /dev/null
-# mode none: codex exec runs no shell command (the probe never starts).
+# mode none: codex exec runs no shell command (the probe never starts). grpc: the same, with the
+# code-mode host error codex 0.177.1 logged on the live run.
 [ "${FAKE_CODEX_MODE:-none}" = none ] && { echo "I could not run a shell command."; exit 0; }
+if [ "$FAKE_CODEX_MODE" = grpc ]; then
+  echo "2026-12-13T04:37:41.442499Z ERROR codex_core::tools::router: error=gRPC code-mode host timed out waiting for session opening response" >&2
+  echo "The shell session timed out before I could verify any output."
+  exit 0
+fi
 probe="$(printf '%s\n' "$@" | grep -oE '/[^ ]*/probe-codex\.sh' | head -1)"
 run="$(dirname "$probe")"
 printf 'host_rc=0\nthread_id=set\ne2e_rc=0\ne2e_seconds=3\n' > "$run/codex-probe.out"
@@ -720,6 +729,94 @@ row_is "claude.sh review: HOME read rule" PASS
 check "the HOME read rule passes with the inside token and a recorded denial of the outside read" $?
 hygiene && ! ls -d "$HOME"/.metaswarm-proof.* >/dev/null 2>&1
 check "the denied run prints no path under HOME and removes the HOME worktree" $?
+rm -rf "${HOME:?}/.gemini"
+
+# T13b: the first live run's own problems. Headless agy ends a print-mode run at the first denied
+# action, so the wrapper sessions get scoped command rules (no directory prefix and no
+# variable-held command matches an agy rule); the writer agent's write tool shows under its display
+# alias; the orchestrated-execution read is named by path and must show in the stream; the claude
+# HOME rule puts the outside file behind a symlink in the worktree; a codex shell tool that never
+# starts names its cause.
+echo "== T13b: live-run fixes"
+PLUG="$HOME/.gemini/config/plugins/metaswarm"
+OE_HEAD="$(grep '^## ' "$ROOT/skills/orchestrated-execution/SKILL.md" | tail -1 | sed 's/^## //')"
+t13b_sessions() { # <fakes-dir> <writer-tools> <oe-step>
+  session "$1" writer 'metaswarm-issue-orchestrator' <<SH
+init_ev
+result "TOOLS: $2"
+SH
+  session "$1" oe '/orchestrated-execution' <<SH
+settings_of "\$@" > "\$D/log/oe.settings"
+printf '%s' "\$in" > "\$D/log/oe.prompt"
+init_ev
+$3
+result "LAST-SECTION: $OE_HEAD"
+SH
+  session "$1" wrapper '/prime proofkw' <<'SH'
+settings_of "$@" > "$D/log/wrapper.settings"
+printf '%s' "$in" > "$D/log/wrapper.prompt"
+init_ev
+step run_command "{\"state\":\"ERROR\",\"tool_info\":{\"parameters\":{\"CommandLine\":\"K=x; grep -hv x $HOME/kb | jq -r .fact\"},\"error\":{\"message\":\"user denied permission to run command\"}}}"
+result "" '{"denied_actions":[{"action":"command","display_name":"Bash"}]}'
+SH
+  session "$1" start '/start-task Add a file' <<'SH'
+settings_of "$@" > "$D/log/start.settings"
+init_ev
+result "no"
+SH
+  session "$1" rd '/review-design docs/design.md' <<'SH'
+settings_of "$@" > "$D/log/rd.settings"
+printf '%s' "$in" > "$D/log/rd.prompt"
+init_ev
+result "no"
+SH
+}
+F="$TMP/f-t13b-lazy"
+new_fakes "$F" claude codex
+printf 'FAKE_CODEX_MODE=grpc\n' > "$F/codex.conf"
+printf 'FAKE_CLAUDE_HOME=denied\n' > "$F/claude.conf"
+t13b_sessions "$F" 'read_file, write_file, edit_file, run_command, manage_task, invoke_subagent, finish' ':'
+S="$(mktemp -d "$TMP/s.XXXXXX")"
+prove "$F" --scratch "$S/live"
+row_is "agy session: writer agent tools" PASS '.*write_file'
+check "the writer row passes when the agent reports write_file (agy's display alias of write_to_file)" $?
+row_is "agy session: orchestrated-execution read in full" FAIL '.*never read .*skills/orchestrated-execution/SKILL\.md'
+check "the orchestrated-execution row FAILs when the heading comes back but no read step names the plugin's file" $?
+jq -e --arg f "$PLUG/skills/orchestrated-execution/SKILL.md" '.permissions.allow | index("read_file(" + $f + ")")' "$F/log/oe.settings" > /dev/null 2>&1 &&
+  grep -qF "$PLUG/skills/orchestrated-execution/SKILL.md" "$F/log/oe.prompt"
+check "the orchestrated-execution session allows and names the installed plugin's SKILL.md by its exact path" $?
+row_is "agy session: wrapper skill" FAIL '.*agy denied a command: K=x; grep' && ! grep -q 'agy denied a command' <<<"$(grep -F 'agy session: hook text |' <<<"$OUT")"
+check "a session that a denial ended FAILs naming the denied command (headless agy stops at a denial)" $?
+ok=1
+for s in wrapper start rd; do
+  jq -e --arg p "$PLUG" '.permissions.allow as $a | ["command(grep)", "command(jq)", "command(cat)", "command(git status)",
+      ("command(" + $p + "/bin/metaswarm-snapshot.sh)"), ("command(bash " + $p + "/bin/metaswarm-host.sh)")]
+      | all(.[]; . as $r | $a | index($r))' "$F/log/$s.settings" > /dev/null 2>&1 || ok=0
+  jq -e '.permissions.allow | any(.[]; test("^command\\((\\*|bash|sh|rm|git|git push|[^)]*\\*)\\)$"))' "$F/log/$s.settings" > /dev/null 2>&1 && ok=0
+done
+[ "$ok" = 1 ]
+check "the wrapper, /start-task and /review-design sessions allow the read-only commands and each plugin script by path, never bash, git, rm or a wildcard" $?
+grep -qF "$PLUG/bin/metaswarm-snapshot.sh" "$F/log/rd.prompt" && grep -qi 'shell variable' "$F/log/rd.prompt" &&
+  grep -qi 'shell variable' "$F/log/wrapper.prompt"
+check "the shell-using sessions are told to run plugin scripts by absolute path, never through a shell variable" $?
+row_is "codex: metaswarm-host.sh host" FAIL ".*gRPC code-mode host timed out" && row_is "codex e2e: antigravity.sh review" FAIL ".*gRPC code-mode host timed out"
+check "codex rows name codex's own shell-tool failure (code-mode host timeout) when codex.err shows it" $?
+row_is "claude.sh review: HOME read rule" PASS && ! grep -q '/' "$(ls -d "$S"/live/run-*)/home-spec.md"
+check "the HOME read rule passes through the worktree symlink, and its spec names no path" $?
+hygiene && table_only
+check "the T13b run prints only the table, with no email and no path under HOME" $?
+rm -rf "${HOME:?}/.gemini"
+
+F="$TMP/f-t13b-ok"
+new_fakes "$F"
+t13b_sessions "$F" 'read_file, edit_file, run_command, finish' \
+  "step read_file '{\"tool_info\":{\"parameters\":{\"Path\":\"$PLUG/skills/orchestrated-execution/SKILL.md\"}}}'"
+S="$(mktemp -d "$TMP/s.XXXXXX")"
+prove "$F" --scratch "$S/live"
+row_is "agy session: writer agent tools" FAIL '.*did not report write_to_file or write_file'
+check "the writer row FAILs when the agent reports neither write_to_file nor write_file" $?
+row_is "agy session: orchestrated-execution read in full" PASS
+check "the orchestrated-execution row passes with the heading and a read step on the plugin's SKILL.md" $?
 rm -rf "${HOME:?}/.gemini"
 
 DONE=1

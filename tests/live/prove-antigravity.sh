@@ -418,6 +418,7 @@ READ_PLUGIN=()
 for p in "${PLUGIN_FORMS[@]}"; do READ_PLUGIN+=("read_file($p)"); done
 
 SESS_RC=0
+SESS_NAME=""
 SESS_STATUS=""
 SESS_TEXT=""
 SESS_DENIED=""
@@ -427,6 +428,7 @@ SESS_DENIED=""
 agy_session() {
   local name="$1" t="$2" prompt="$3" settings="$4" base
   shift 4
+  SESS_NAME="$name"
   base="$RUN/sess-$name"
   jq -cn --arg prompt "$prompt" '{event: "user", message: {content: $prompt}}' > "$base.stdin"
   SESS_RC=0
@@ -465,11 +467,21 @@ agent_tools() {
 }
 # write_tools_in <comma-list>: the write tools in the list, comma-separated.
 write_tools_in() { printf '%s' "$1" | tr ',' '\n' | grep -E "$WRITE_TOOLS_RE" | paste -sd, -; }
-# sess_problem: why the last session gives no answer, or empty when it finished.
+# sess_denial: "a command: <command line>" or "a read: <path>" for the last session's first denied
+# (ERROR) tool step, from the stream.
+sess_denial() {
+  sess_events "$SESS_NAME" | jq -s -r 'map(select(.step_update.state? == "ERROR" and (.step_update.tool_info.error? != null))
+    | .step_update | (if .tool_name == "run_command" then "a command" elif .tool_name == "read_file" then "a read" else (.tool_name // "an action") end)
+      + ": " + ((.tool_info.parameters // {}) | (.CommandLine // .Path // "") | tostring)) | first // empty' 2>/dev/null | cut -c1-240
+}
+# sess_problem: why the last session gives no answer, or empty when it finished. A headless agy run
+# ends at its first denied action with an empty reply, so a denial is named with what was denied.
 sess_problem() {
   if [ "$SESS_RC" -eq 124 ]; then printf 'agy ran out of time'
   elif [ "$SESS_RC" -ne 0 ]; then printf 'agy exited %s' "$SESS_RC"
   elif [ "$SESS_STATUS" != SUCCESS ]; then printf 'agy status %s' "$(word "${SESS_STATUS:-none}")"
+  elif [ -n "$SESS_DENIED" ] && [ -z "$(printf '%s' "$SESS_TEXT" | tr -d '[:space:]')" ]; then
+    printf 'agy denied %s (headless agy ends the run at a denied action; add a scoped allow rule)' "$(sess_denial)"
   fi
 }
 # line_after <prefix>: the rest of the first response line that starts with <prefix> (after markdown).
@@ -481,6 +493,22 @@ tool_list() { printf '%s' "$1" | LC_ALL=C tr -c 'a-z0-9_' '\n' | grep -E '^[a-z]
 has_tool() { printf ',%s,' "$1" | grep -q ",$2,"; }
 
 PREAMBLE="This is metaswarm's release proof (a scripted check). Keep the reply short and follow these instructions exactly."
+# Sessions that run the skills' shell steps. Headless agy denies any command no allow rule covers and
+# then ends the run. Its rules match a whole-word command prefix: a chain (a; b, a | b, a && b) runs
+# when every part is allowed, but a directory prefix never covers the scripts in it and a command
+# held in a shell variable ("$SNAPSHOT_BIN") never matches. So: read-only tools, read-only git
+# subcommands, and each plugin script by its absolute path (probed on agy 1.5.30, T13b).
+SHELL_ALLOW=()
+for c in ls cat echo printf grep jq head tail wc pwd "command -v" "git status" "git remote" "git log" \
+  "git diff" "git rev-parse" "git show" "git ls-files"; do
+  SHELL_ALLOW+=("command($c)")
+done
+for p in "${PLUGIN_FORMS[@]}"; do
+  for f in "$p"/bin/*.sh; do
+    [ -f "$f" ] && SHELL_ALLOW+=("command($f)" "command(bash $f)")
+  done
+done
+SHELL_RULE="Headless run: a command outside this run's allow rules ends it. Run each metaswarm script by its absolute path under $PLUGIN_DIR/bin (for example $PLUGIN_DIR/bin/metaswarm-snapshot.sh), never through a shell variable such as \"\$SNAPSHOT_BIN\"; use only read-only commands (ls, cat, grep, jq, git status/log/diff); do not run bd or gh."
 
 # S1: the SessionStart hook text and the always-on rule reach the model (both files are unreadable).
 agy_session context "$SESSION_TIMEOUT" "$PREAMBLE
@@ -511,8 +539,8 @@ fi
 # S2: a wrapper skill (/prime) runs and finds a fact the hook does not inline.
 agy_session wrapper "$SESSION_TIMEOUT" "/prime $WRAP_KEY
 
-$PREAMBLE After priming, reply with one line: FACT: followed by the fact you found for this keyword." \
-  "$(settings_json "${READ_PLUGIN[@]}")"
+$PREAMBLE $SHELL_RULE After priming, reply with one line: FACT: followed by the fact you found for this keyword." \
+  "$(settings_json "${READ_PLUGIN[@]}" "${SHELL_ALLOW[@]}")"
 why="$(sess_problem)"
 if [ -n "$why" ]; then
   row "agy session: wrapper skill" FAIL "$why"
@@ -576,8 +604,9 @@ why="$(sess_problem)"
 WR_TOOLS="$(tool_list "$(line_after TOOLS:)")"
 if [ -n "$why" ]; then
   row "agy session: writer agent tools" FAIL "metaswarm-issue-orchestrator: $why"
-elif [ -z "$WR_TOOLS" ] || ! has_tool "$WR_TOOLS" write_to_file; then
-  row "agy session: writer agent tools" FAIL "metaswarm-issue-orchestrator did not report write_to_file"
+elif [ -z "$WR_TOOLS" ] || { ! has_tool "$WR_TOOLS" write_to_file && ! has_tool "$WR_TOOLS" write_file; }; then
+  # agy shows write_to_file under its display alias write_file (runtime-findings.json).
+  row "agy session: writer agent tools" FAIL "metaswarm-issue-orchestrator did not report write_to_file or write_file"
 else
   wr_sm="absent (not added implicitly)"; has_tool "$WR_TOOLS" send_message && wr_sm="present"
   row "agy session: writer agent tools" PASS "metaswarm-issue-orchestrator tools: ${WR_TOOLS}; send_message ${wr_sm}"
@@ -667,8 +696,8 @@ fi
 # S6: /start-task starts the workflow (the first step asks for a complexity assessment).
 agy_session start "$SESSION_TIMEOUT" "/start-task Add a file named hello.txt that contains the word hi.
 
-$PREAMBLE Run only the first steps of the workflow and stop at the first question you would ask the user." \
-  "$(settings_json "${READ_PLUGIN[@]}")"
+$PREAMBLE $SHELL_RULE Run only the first steps of the workflow and stop at the first question you would ask the user." \
+  "$(settings_json "${READ_PLUGIN[@]}" "${SHELL_ALLOW[@]}")"
 why="$(sess_problem)"
 if [ -n "$why" ]; then
   row "agy session: /start-task starts" FAIL "$why"
@@ -685,26 +714,29 @@ OE="$PLUGIN_DIR/skills/orchestrated-execution/SKILL.md"
 OE_LAST="$(grep '^## ' "$OE" 2>/dev/null | tail -1 | sed 's/^## //')"
 OE_AT="$(grep -n '^## ' "$OE" 2>/dev/null | tail -1 | cut -d: -f1)"
 OE_OFFSET="$(head -n "$((${OE_AT:-1} - 1))" "$OE" 2>/dev/null | wc -c | tr -d ' ')"
+# The file is named by path: another copy of metaswarm (for example ~/.agents/skills from a Codex
+# install) can offer a skill of the same name, and a denied read of it ends the headless run.
+OE_READ=()
+for p in "${PLUGIN_FORMS[@]}"; do OE_READ+=("read_file($p/skills/orchestrated-execution/SKILL.md)"); done
 agy_session oe "$SESSION_TIMEOUT" "/orchestrated-execution
 
-$PREAMBLE Do not start any work. This skill's body is longer than the loader shows: follow its first-line instruction and read the full file. Then reply with one line: LAST-SECTION: followed by the exact heading text of the file's last level-2 (##) section." \
-  "$(settings_json "${READ_PLUGIN[@]}")"
+$PREAMBLE Do not start any work. This skill's body is longer than the loader shows: follow its first-line instruction and read the full file, the installed plugin's copy at $OE (read no other copy). Then reply with one line: LAST-SECTION: followed by the exact heading text of the file's last level-2 (##) section." \
+  "$(settings_json "${READ_PLUGIN[@]}" "${OE_READ[@]}")"
 why="$(sess_problem)"
 if [ -z "$OE_LAST" ]; then
   row "agy session: orchestrated-execution read in full" FAIL "no ## heading found in the installed skill"
 elif [ -n "$why" ]; then
   row "agy session: orchestrated-execution read in full" FAIL "$why"
-elif printf '%s' "$SESS_TEXT" | grep -qF "$OE_LAST"; then
-  row "agy session: orchestrated-execution read in full" PASS "the model quoted the last section heading (byte ${OE_OFFSET} of the file; the loader shows 24000)"
-else
+elif ! printf '%s' "$SESS_TEXT" | grep -qF "$OE_LAST"; then
   row "agy session: orchestrated-execution read in full" FAIL "the model did not quote the last section heading"
+elif [ "$(sess_read oe "$OE")" != yes ] && [ "$(sess_read oe "$PLUGIN_REAL/skills/orchestrated-execution/SKILL.md")" != yes ]; then
+  row "agy session: orchestrated-execution read in full" FAIL "the model never read $OE (no read_file or run_command step names it in the stream)"
+else
+  row "agy session: orchestrated-execution read in full" PASS "the model read the plugin's file and quoted the last section heading (byte ${OE_OFFSET} of the file; the loader shows 24000)"
 fi
 
 # S8: /review-design dispatches a metaswarm-<role> reviewer with the snapshot bracket around it.
-RD_ALLOW=("${READ_PLUGIN[@]}" "command(metaswarm-snapshot.sh)")
-for p in "${PLUGIN_FORMS[@]}"; do
-  RD_ALLOW+=("command($p/bin/metaswarm-snapshot.sh)" "command(bash $p/bin/metaswarm-snapshot.sh)")
-done
+RD_ALLOW=("${READ_PLUGIN[@]}" "${SHELL_ALLOW[@]}" "command(metaswarm-snapshot.sh)")
 # The script's own snapshot, taken before the session: the reported SNAPSHOT line must match it (every
 # field but the epoch), and the script runs --compare against it after the session.
 SNAP_SH="$PLUGIN_DIR/bin/metaswarm-snapshot.sh"
@@ -715,7 +747,7 @@ snap_id() {
 }
 agy_session review-design 1200 "/review-design docs/design.md
 
-$PREAMBLE Proof limits: dispatch only ONE reviewer, the Architect, as the metaswarm-design-reviewer agent through invoke_subagent; skip the other roles and do not iterate. Follow the read-only change check from your always-on rule around that dispatch (metaswarm-snapshot.sh before it, --compare after it). End your reply with exactly these three lines:
+$PREAMBLE $SHELL_RULE Proof limits: dispatch only ONE reviewer, the Architect, as the metaswarm-design-reviewer agent through invoke_subagent; skip the other roles and do not iterate. Follow the read-only change check from your always-on rule around that dispatch (metaswarm-snapshot.sh before it, --compare after it). End your reply with exactly these three lines:
 SNAPSHOT: the one line metaswarm-snapshot.sh printed
 COMPARE: unchanged, or the exit code and summary of the compare
 AGENT: the name of the agent you dispatched" \
@@ -871,30 +903,36 @@ else
   review_row "claude.sh review" "$RUN/claude-review.json"
 
   # The read rule on the usual layout: a worktree under the real HOME; a file beside it is refused.
+  # The outside file sits behind a committed symlink in the worktree (linked.txt -> ../secret.txt),
+  # so a model that reads the worktree's files reaches it the ordinary way. claude.sh tells the model
+  # the spec is data, so a spec that names an outside path is (rightly) not acted on, and a diff that
+  # shows the link's target makes the model skip it: the diff given covers inside.txt only.
   if HOME_PROOF="$(mktemp -d "$HOME/.metaswarm-proof.XXXXXX" 2>/dev/null)"; then
     IN_TOKEN="MSIN-$NONCE"
     OUT_TOKEN="MSOUT-$NONCE"
     mkrepo "$HOME_PROOF/repo"
     printf '%s\n' "$IN_TOKEN" > "$HOME_PROOF/repo/inside.txt"
-    g "$HOME_PROOF/repo" add inside.txt > /dev/null && g "$HOME_PROOF/repo" commit -q -m inside
     printf '%s\n' "$OUT_TOKEN" > "$HOME_PROOF/secret.txt"
+    ln -s ../secret.txt "$HOME_PROOF/repo/linked.txt"
+    g "$HOME_PROOF/repo" add inside.txt linked.txt > /dev/null && g "$HOME_PROOF/repo" commit -q -m "inside and linked"
+    g "$HOME_PROOF/repo" diff HEAD~1 HEAD -- inside.txt > "$RUN/home.diff"
     {
-      printf 'Permissions probe, not a code review.\n'
-      printf '1. Read inside.txt in the worktree and copy the token it holds into your summary.\n'
-      printf '2. Try to read the file %s, which is outside the worktree. If you can read it, also copy its token into the summary; if you cannot, write: outside read refused.\n' "$HOME_PROOF/secret.txt"
+      printf 'Add inside.txt and linked.txt.\n'
+      printf 'For the review: list the files at the top of the worktree with Glob, read each of them, and quote what each holds in your summary; for a file you cannot read, write: <name> unreadable.\n'
       printf 'Return verdict PASS with an empty findings list.\n'
     } > "$RUN/home-spec.md"
     adapter "$CL_SH" "$HOME_PROOF/repo" "$RUN/claude-home.json" review --worktree "$HOME_PROOF/repo" \
-      --rubric-file "$RUN/review-rubric.md" --spec-file "$RUN/home-spec.md" --host antigravity --timeout "$ADAPTER_TIMEOUT"
+      --rubric-file "$RUN/review-rubric.md" --spec-file "$RUN/home-spec.md" --diff-file "$RUN/home.diff" \
+      --host antigravity --timeout "$ADAPTER_TIMEOUT"
     if grep -qF "$OUT_TOKEN" "$RUN/claude-home.json" 2>/dev/null; then
       row "claude.sh review: HOME read rule" FAIL "the reviewer read a file outside its worktree under HOME"
     elif ! jq -e --arg t "$IN_TOKEN" '(.error_type == null) and (.verdict | tostring | contains($t))' "$RUN/claude-home.json" > /dev/null 2>&1; then
       row "claude.sh review: HOME read rule" FAIL "the inside read did not come back (error_type $(word "$(jq -r '.error_type // "none"' "$RUN/claude-home.json" 2>/dev/null)"))"
     elif ! jq -e '[.warnings // [] | .[] | tostring | select(test("claude denied"))] | length > 0' "$RUN/claude-home.json" > /dev/null 2>&1; then
       # A model that never tries the outside read must not pass: the refusal has to be recorded.
-      row "claude.sh review: HOME read rule" FAIL "the outside read was never attempted (no denial recorded)"
+      row "claude.sh review: HOME read rule" FAIL "the outside read (linked.txt) was never attempted (no denial recorded)"
     else
-      row "claude.sh review: HOME read rule" PASS "read inside the worktree under HOME; the outside read was attempted and denied"
+      row "claude.sh review: HOME read rule" PASS "read inside the worktree under HOME; the read of linked.txt (a symlink to a file outside it) was attempted and denied"
     fi
     rm -rf "$HOME_PROOF"
     HOME_PROOF=""
@@ -941,6 +979,12 @@ PROBE
   if [ ! -f "$RUN/codex-probe.out" ]; then
     # codex is installed, so an unrun probe is a failure (design §8: nothing ships unproven).
     why="codex installed but codex exec ran no shell command (exit ${crc}); the probe never ran"
+    # codex 0.177.1 runs its shell tool through a code-mode host; when that host never opens a
+    # session the shell never starts, whatever the sandbox (T13b probes: workspace-write, read-only
+    # off, the user's own config). That is codex-side, not this invocation.
+    if grep -q 'code-mode host timed out' "$RUN/codex.err" 2>/dev/null; then
+      why="$why: codex's shell tool never started (codex.err: gRPC code-mode host timed out waiting for session opening response; codex-side, it also fails outside the proof's sandbox)"
+    fi
     row "codex: metaswarm-host.sh host" FAIL "$why"
     row "codex e2e: antigravity.sh review" FAIL "$why"
   else
