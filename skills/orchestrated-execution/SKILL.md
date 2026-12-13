@@ -247,6 +247,8 @@ ${gateCommands.join('\n')}
 - NEVER use git push --force
 - NEVER suppress linter/type errors with eslint-disable, @ts-ignore, or as any
 - NEVER skip tests or claim "tests pass" without actually running them
+- Quote the user's own words verbatim; never restate them as a stronger requirement.
+- Send exactly one final report, then stop; leave no background monitors running.
 ```
 
 **Phase 1 output:** List of changed files and new tests.
@@ -350,7 +352,7 @@ ${themeLabels}
 
 ## Confirmed Answers
 ${confirmedAnswers}
-(The current Confirmed list and open Assumptions (ids A1, A2, ...) from the design or plan's assumption ledger, copied verbatim. Use these ids in `assumption`.)
+(The current Confirmed list and open Assumptions (ids A1, A2, ...) from the design or plan's assumption ledger, copied verbatim. Use these ids in `assumption`. Quote the user's own words verbatim; never restate them as a stronger requirement.)
 
 ## Rules
 - Check EACH DoD item. Cite file:line evidence for PASS or expected-vs-found for FAIL.
@@ -358,6 +360,7 @@ ${confirmedAnswers}
 - Required check, production wiring: tests must exercise the production constants and wiring, not a hand-built config that differs from production.
 - Any `blocker: yes` finding means overall FAIL. A critical or major finding without `protects` is advisory (`blocker: no`).
 - You have NO context from previous reviews. Judge fresh.
+- Send exactly one final report, then stop; leave no background monitors running.
 - Report every finding with the 6 fields; minor/nit findings are recorded as follow-ups, not suggestions.
 - Do not mark `needs_user` when the Confirmed section (the Confirmed Answers above) already answers the question. Add `theme` to every finding and the other signal fields to each blocker.
 ```
@@ -468,7 +471,7 @@ after each review round (round = 1, 2, ...):
 
 When the rule says iterate:
 
-1. Fix every `blocker: yes` finding identified by the reviewer. Choose the coder tier for the round with [`./guides/coder-selection.md`](./guides/coder-selection.md) and spawn a **FRESH** coder of that tier (`roleType("coder")`, `roleType("supercoder")`, `roleType("security-coder")` or `roleType("mechanical-coder")`) with a complete fix brief. Never resume the previous coder for a new round. The only exception is messaging an old agent to resend a lost report. Never step down a tier within a round. If a debugger condition in the rubric holds (recurrence or C4, a flaky or racy failure, tests pass but the integrated system fails, a cross-component failure, or a coder BLOCKED on "can't find why"), spawn `roleType("debugger")` first with one narrow question and give its fix design to the fresh coder; the debugger takes precedence over supercoder escalation until the root cause is known. If the coder STOPs on a requirement choice instead of finishing, that is a Clarify stop: record it as a `needs_user: yes`, `origin: requirement` blocker, send the Clarification report with the options, pros, cons and recommended default, mark the work unit waiting on the user, and do not spawn another coder for that question until the user answers.
+1. Fix every `blocker: yes` finding identified by the reviewer. Choose the coder tier for the round with [`./guides/coder-selection.md`](./guides/coder-selection.md) and spawn a **FRESH** coder of that tier (`roleType("coder")`, `roleType("supercoder")`, `roleType("security-coder")` or `roleType("mechanical-coder")`) with a complete fix brief. Never resume the previous coder for a new round. The only exception is messaging an old agent to resend a lost report. Never step down a tier within a round. If a debugger condition in the rubric holds (recurrence or C4, a flaky or racy failure, tests pass but the integrated system fails, a cross-component failure, or a coder BLOCKED on "can't find why"), spawn `roleType("debugger")` first with one narrow question and give its fix design to the fresh coder; the debugger takes precedence over supercoder escalation until the root cause is known. If the coder STOPs on a requirement choice instead of finishing, that is a Clarify stop: record it as a `needs_user: yes`, `origin: requirement` blocker, send the Clarification report with the options, pros, cons and recommended default, mark the work unit waiting on the user, and do not spawn another coder for that question until the user answers. When a blocker is one instance of a class of defect, the fix brief sweeps the whole class and adds a test that fails on any instance.
 2. Re-run Phase 2 (VALIDATE) — ALL quality gates, not just the one that failed
 3. **MANDATORY**: Spawn a NEW adversarial reviewer (role type `roleType("adversarial-reviewer")`, fresh instance, no memory of previous review)
 4. Only COMMIT after the fresh reviewer returns PASS, or rule line 5 downgraded every remaining blocker to a follow-up
