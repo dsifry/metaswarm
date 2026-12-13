@@ -377,7 +377,7 @@ Append JSONL entries to the appropriate file in `knowledge/`:
 
 ## Optional: Set Up External Tools
 
-metaswarm can delegate work to Codex (OpenAI), Antigravity (`agy`) and Claude Code (`claude -p`) for cost savings and cross-model adversarial review. This is optional — skip this section if you only want to use Claude.
+metaswarm can delegate work to Codex (OpenAI), Antigravity (`agy`) and Claude Code (`claude -p`) for cost savings and cross-model adversarial review. This is optional — skip this section if you only want to use Claude. For the one mental model (orchestrator and helpers, 1, 2 or 3 harnesses, from Claude Code, Codex or Antigravity), see [docs/harnesses.md](docs/harnesses.md).
 
 1. **Install** the CLIs:
    ```bash

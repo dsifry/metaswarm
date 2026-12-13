@@ -1,6 +1,6 @@
 # Codex CLI Integration
 
-metaswarm supports Codex as a first-class plugin.
+metaswarm supports Codex as a first-class plugin. To use other harnesses as helpers, or to run with 1, 2 or 3 harnesses, see [harnesses.md](harnesses.md).
 
 ## Install from Marketplace
 

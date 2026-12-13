@@ -5,6 +5,8 @@ metaswarm's cross-model delegation and adversarial review system.
 
 ## Overview
 
+For the one mental model (orchestrator and helpers, 1, 2 or 3 harnesses, from any orchestrator), see [docs/harnesses.md](https://github.com/dsifry/metaswarm/blob/main/docs/harnesses.md).
+
 metaswarm can delegate implementation and review tasks to external AI models,
 enabling cost savings and cross-model adversarial review. Four tools have
 adapters:

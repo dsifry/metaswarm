@@ -1,6 +1,6 @@
 # metaswarm on Antigravity (`agy`)
 
-metaswarm 0.99.3 runs inside Antigravity (`agy`) as a native plugin, and can also call `agy` and `claude` as cross-model adapters from any host. This page covers the install, how metaswarm finds its host, the adapters, the accepted risk, and what changes when you upgrade.
+metaswarm 0.99.3 runs inside Antigravity (`agy`) as a native plugin, and can also call `agy` and `claude` as cross-model adapters from any host. For the one mental model across Claude Code, Codex and Antigravity (orchestrator and helpers, 1, 2 or 3 harnesses), see [harnesses.md](harnesses.md). This page covers the install, how metaswarm finds its host, the adapters, the accepted risk, and what changes when you upgrade.
 
 ## Contents
 

@@ -14,7 +14,7 @@ metaswarm is an extraction of a production-tested agentic orchestration system. 
 - **Git-native task tracking**: Uses [BEADS](https://github.com/steveyegge/beads) (`bd` CLI) for issue/task management and dependencies; metaswarm's own `/prime` command handles knowledge priming
 - **Knowledge base**: JSONL-based fact store for patterns, gotchas, decisions, and anti-patterns — agents prime from this before every task
 - **Quality rubrics**: Standardized review criteria for code, architecture, security, testing, planning, UX, release engineering, and adversarial spec compliance
-- **External AI tool delegation**: Optionally delegate implementation and review tasks to OpenAI Codex CLI, Antigravity (`agy`) and Claude Code (the Gemini CLI adapter is deprecated) for cost savings and cross-model adversarial review
+- **External AI tool delegation**: Optionally delegate implementation and review tasks to OpenAI Codex CLI, Antigravity (`agy`) and Claude Code (the Gemini CLI adapter is deprecated) for cost savings and cross-model adversarial review. Run with 1, 2 or 3 harnesses from any orchestrator: see [docs/harnesses.md](docs/harnesses.md)
 - **Visual review**: Playwright-based screenshot capture for reviewing web UIs, presentations, and rendered pages
 - **PR lifecycle automation**: Autonomous CI monitoring, review comment handling, and thread resolution
 - **Workflow enforcement**: Mandatory quality gate intercepts at every handoff point — agents cannot skip design review, plan review, knowledge capture, or the instruction review

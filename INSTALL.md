@@ -133,7 +133,7 @@ claude plugin install superpowers@claude-plugins-official
 
 ## Optional: External AI Tools
 
-metaswarm can delegate implementation and review tasks to **Codex CLI** (OpenAI), **Antigravity** (`agy`, Google) and **Claude Code** (`claude -p`) for cost savings and cross-model adversarial review. This is entirely optional — metaswarm works fine without any external tools.
+metaswarm can delegate implementation and review tasks to **Codex CLI** (OpenAI), **Antigravity** (`agy`, Google) and **Claude Code** (`claude -p`) for cost savings and cross-model adversarial review. This is entirely optional — metaswarm works fine without any external tools. For how to run with 1, 2 or 3 harnesses from any orchestrator, see [docs/harnesses.md](docs/harnesses.md).
 
 **Quick setup:**
 
