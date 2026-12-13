@@ -386,7 +386,7 @@ metaswarm can delegate work to Codex (OpenAI), Antigravity (`agy`) and Claude Co
    Install `agy` (Antigravity) or `claude` if you want those too. The Gemini CLI adapter is deprecated and off by default.
 
 2. **Authenticate** each tool:
-   - Codex: set `OPENAI_API_KEY` in your `.env`
+   - Codex: run `codex login` once to sign in with your ChatGPT account
    - Antigravity and Claude: sign in with `agy` or `claude` once
    - Coding with `agy` or `claude` can run any shell command as you, so it also needs your own consent. Read [docs/README.antigravity.md](docs/README.antigravity.md#accepted-risk-coding-adapters-run-any-shell-command) first
    - See [`templates/external-tools-setup.md`](templates/external-tools-setup.md) for full details
