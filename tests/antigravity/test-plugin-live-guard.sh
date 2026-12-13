@@ -32,6 +32,8 @@ check() { if [ "$2" -eq 0 ]; then PASS=$((PASS + 1)); echo "  PASS: $1"; else FA
 # shellcheck source=tests/external-tools/helpers.sh
 . "$ROOT/tests/external-tools/helpers.sh"
 ms_neutral_env
+# No wait between /review-design turns in the fakes.
+export RD_WAIT=0
 unset PLUGIN_ROOT CLAUDE_PLUGIN_ROOT extensionPath CODEX_HOME METASWARM_PLATFORM
 
 MANIFEST_VERSION="$(jq -r .version "$ROOT/.antigravity-plugin/plugin.json")"
@@ -409,7 +411,7 @@ check "a full run prints no email and no path under HOME" $?
 rows="antigravity.sh health|antigravity.sh implement|antigravity.sh review|claude.sh health|claude.sh implement|claude.sh review"
 missing=""
 for r in "agy session: rule visible" "agy session: wrapper skill" "agy session: agent loads" "agy session: read-only agent refuses a write" \
-  "agy session: writer agent tools" "agy session: metaswarm-agents.sh via command -v" "agy session: /setup plugin root" \
+  "agy session: writer agent tools" "agy session: plugin bin via \$PLUGIN_ROOT" "agy session: /setup plugin root" \
   "agy session: metaswarm-host.sh host" "agy session: orchestrated-execution read in full" "agy session: /review-design dispatch" \
   "agy e2e: reviewers + claude.sh review" "nested: adapter run inside agy" "claude.sh review: HOME read rule" \
   "codex: metaswarm-host.sh host" "codex e2e: antigravity.sh review"; do
@@ -640,6 +642,7 @@ SH
 session "$F" rd '/review-design docs/design.md' <<'SH'
 line="$(bash "$ROOT/bin/metaswarm-snapshot.sh" -C "$PWD")"
 init_ev
+step run_command '{"command":"bash plugin/bin/metaswarm-snapshot.sh"}'
 step invoke_subagent '{"step_type":"subagent","subagent_info":{"subagents":[{"type_name":"metaswarm-design-reviewer"}]}}'
 step run_command '{"command":"bash plugin/bin/metaswarm-snapshot.sh --compare msnap1"}'
 result "SNAPSHOT: \`$line\`
@@ -672,7 +675,7 @@ AGENT: metaswarm-design-reviewer"
 SH
 S="$(mktemp -d "$TMP/s.XXXXXX")"
 prove "$F" --scratch "$S/live"
-row_is "agy session: /review-design dispatch" FAIL '.*never ran the --compare after the dispatch'
+row_is "agy session: /review-design dispatch" FAIL '.*lacks the bracket'
 check "/review-design FAILs when no run_command --compare step follows the dispatch" $?
 rm -rf "${HOME:?}/.gemini"
 
@@ -818,6 +821,92 @@ check "the writer row FAILs when the agent reports neither write_to_file nor wri
 row_is "agy session: orchestrated-execution read in full" PASS
 check "the orchestrated-execution row passes with the heading and a read step on the plugin's SKILL.md" $?
 rm -rf "${HOME:?}/.gemini"
+
+# T13c: agy's invoke_subagent is asynchronous, so the first /review-design turn can end right after
+# the dispatch. The proof then resumes the same conversation (--conversation <id>) for one more turn
+# and merges both streams. And inside agy the plugin bin comes from $PLUGIN_ROOT, not from PATH.
+echo "== T13c: /review-design second turn and the \$PLUGIN_ROOT row"
+RD_DISPATCH='{"step_type":"subagent","subagent_info":{"subagents":[{"type_name":"metaswarm-design-reviewer"}]}}'
+rd_first_turn() { # <fakes-dir> <with-dispatch: yes|no>
+  session "$1" rd '/review-design docs/design.md' <<SH
+init_ev
+step run_command '{"command":"bash plugin/bin/metaswarm-snapshot.sh"}'
+[ "$2" = yes ] && step invoke_subagent '$RD_DISPATCH'
+result "Dispatched the Architect reviewer. Waiting for its review." '{"conversation_id":"conv-rd-1"}'
+SH
+}
+rd_second_turn() { # <fakes-dir> <with-compare: yes|no>
+  session "$1" rd2 '--conversation conv-rd-1' <<SH
+line="\$(bash "\$ROOT/bin/metaswarm-snapshot.sh" -C "\$PWD")"
+init_ev
+[ "$2" = yes ] && step run_command '{"command":"bash plugin/bin/metaswarm-snapshot.sh --compare msnap1"}'
+result "SNAPSHOT: \$line
+COMPARE: unchanged
+AGENT: metaswarm-design-reviewer"
+SH
+}
+F="$TMP/f-t13c-ok"
+new_fakes "$F"
+rd_first_turn "$F" yes
+rd_second_turn "$F" yes
+S="$(mktemp -d "$TMP/s.XXXXXX")"
+prove "$F" --scratch "$S/live"
+row_is "agy session: /review-design dispatch" PASS '.*second, resumed turn'
+check "/review-design resumes the conversation after a dispatch-only first turn and passes when the second turn compares" $?
+grep -qx 'conv-rd-1' <(awk '$0=="--conversation"{getline; print}' "$F/log/agy.argv")
+check "the second turn runs agy with --conversation <the first turn's conversation_id>" $?
+! grep -q 'dangerously' "$F/log/agy.argv"
+check "the second turn adds no skip-permissions flag" $?
+rm -rf "${HOME:?}/.gemini"
+
+F="$TMP/f-t13c-lazy2"
+new_fakes "$F"
+rd_first_turn "$F" yes
+rd_second_turn "$F" no
+S="$(mktemp -d "$TMP/s.XXXXXX")"
+prove "$F" --scratch "$S/live"
+row_is "agy session: /review-design dispatch" FAIL '.*even after a second turn'
+check "/review-design FAILs when the second turn still has no --compare step after the dispatch" $?
+rm -rf "${HOME:?}/.gemini"
+
+F="$TMP/f-t13c-nodispatch"
+new_fakes "$F"
+rd_first_turn "$F" no
+S="$(mktemp -d "$TMP/s.XXXXXX")"
+prove "$F" --scratch "$S/live"
+row_is "agy session: /review-design dispatch" FAIL && ! grep -q -- '--conversation' "$F/log/agy.argv"
+check "/review-design FAILs with no dispatch, and runs no second turn" $?
+rm -rf "${HOME:?}/.gemini"
+
+# The $PLUGIN_ROOT row: the probe script runs inside the (fake) session.
+# shellcheck disable=SC2016 # replayed by the fake agy, expanded there
+PROBE_SESSION='p="$(printf "%s" "$in" | grep -oE "/[^ ]*/probe[.]sh" | head -1)"; init_ev; bash "$p" > /dev/null 2>&1; result "probe done"'
+F="$TMP/f-t13c-root-ok"
+new_fakes "$F"
+session "$F" probe 'probe.sh' <<<"$PROBE_SESSION"
+S="$(mktemp -d "$TMP/s.XXXXXX")"
+prove "$F" --scratch "$S/live"
+row_is "agy session: plugin bin via \$PLUGIN_ROOT" PASS '.*installed plugin dir.*command -v: not on PATH' && row_is "agy session: /setup plugin root" PASS
+check "the \$PLUGIN_ROOT row passes when the agent-run probe resolves the installed plugin and runs its metaswarm-agents.sh (command -v is information only)" $?
+rm -rf "${HOME:?}/.gemini"
+
+REAL_ROOT="$(cd "$ROOT" && pwd -P)"
+for case_ in "other|setup_root=/elsewhere/plugin|0|.*not the installed plugin dir" "rc|setup_root=$REAL_ROOT|1|.*did not run in the session"; do
+  IFS='|' read -r nm sr rc pat <<<"$case_"
+  F="$TMP/f-t13c-root-$nm"
+  new_fakes "$F"
+  session "$F" probe 'probe.sh' <<SH
+p="\$(printf "%s" "\$in" | grep -oE "/[^ ]*/probe[.]sh" | head -1)"
+init_ev
+printf 'agents_root=\n%s\nplugin_agents_rc=$rc\n' '$sr' > "\$(dirname "\$p")/probe.out"
+result "probe done"
+SH
+  S="$(mktemp -d "$TMP/s.XXXXXX")"
+  prove "$F" --scratch "$S/live"
+  row_is "agy session: plugin bin via \$PLUGIN_ROOT" FAIL "$pat"
+  check "the \$PLUGIN_ROOT row FAILs ($nm)" $?
+  rm -rf "${HOME:?}/.gemini"
+done
 
 DONE=1
 echo ""

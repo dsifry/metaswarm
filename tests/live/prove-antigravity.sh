@@ -5,6 +5,7 @@
 # rules against fakes.
 #
 #   prove-antigravity.sh [--replace] [--scratch <dir>]      (default scratch /Volumes/Mini/metaswarm-137/live)
+#   RD_WAIT=<seconds> sets the pause before the /review-design second turn (default 180).
 #
 # What it does, on the machine it runs on, with the real agy and claude (and codex when installed):
 #   1. Reads `agy plugin list --json` before anything else. A plugin named metaswarm already there and
@@ -631,6 +632,12 @@ if [ -n "$p" ]; then kv agents_root "$(cd "$(dirname "$p")/.." 2>/dev/null && pw
 kv adapter_run "${METASWARM_ADAPTER_RUN-unset}"
 root="$(unset PLUGIN_ROOT CLAUDE_PLUGIN_ROOT extensionPath; . "$RUN/setup-root.sh" > /dev/null 2>&1; [ -n "${PLUGIN_ROOT:-}" ] && cd "$PLUGIN_ROOT" 2>/dev/null && pwd -P)"
 kv setup_root "$root"
+if [ -n "$root" ] && [ -x "$root/bin/metaswarm-agents.sh" ]; then
+  (cd "$PROJ" && "$root/bin/metaswarm-agents.sh" resolve coder antigravity) > /dev/null 2>&1 < /dev/null
+  kv plugin_agents_rc "$?"
+else
+  kv plugin_agents_rc missing
+fi
 (cd "$PROJ" && bash "$HOSTSH") > "$RUN/probe-host.json" 2> /dev/null < /dev/null
 kv host_rc "$?"
 (cd "$PROJ" && bash "$HOSTSH" reviewers) > "$RUN/probe-reviewers.json" 2> /dev/null < /dev/null
@@ -654,16 +661,23 @@ why="$(sess_problem)"
 kvget() { sed -n "s/^$1=//p" "$RUN/probe.out" 2>/dev/null | head -1; }
 if [ ! -f "$RUN/probe.out" ]; then
   why="agy did not run the probe command${why:+ ($why)}"
-  row "agy session: metaswarm-agents.sh via command -v" FAIL "$why"
+  row "agy session: plugin bin via \$PLUGIN_ROOT" FAIL "$why"
   row "agy session: /setup plugin root" FAIL "$why"
   row "agy session: metaswarm-host.sh host" FAIL "$why"
   if [ "$E2E" = 1 ]; then row "agy e2e: reviewers + claude.sh review" FAIL "$why"
   else row "agy e2e: reviewers + claude.sh review" "$CLAUDE_SKIP" "$CLAUDE_WHY"; fi
 else
-  if [ -n "$(kvget agents_root)" ] && [ "$(kvget agents_root)" = "$PLUGIN_REAL" ]; then
-    row "agy session: metaswarm-agents.sh via command -v" PASS "run_command has the plugin bin/ on PATH"
+  # Inside agy, metaswarm resolves agy's own install ($PLUGIN_ROOT) and never relies on PATH. What
+  # `command -v` finds is information only.
+  cv="not on PATH"
+  [ -n "$(kvget agents_root)" ] && cv="on PATH from $([ "$(kvget agents_root)" = "$PLUGIN_REAL" ] && echo "the plugin dir" || echo "another install")"
+  ar="$(kvget plugin_agents_rc)"
+  if [ "$(kvget setup_root)" != "$PLUGIN_REAL" ]; then
+    row "agy session: plugin bin via \$PLUGIN_ROOT" FAIL "the /setup block's PLUGIN_ROOT is not the installed plugin dir, so its bin/metaswarm-agents.sh is not the installed copy; command -v: ${cv}"
+  elif [ "$ar" != 0 ]; then
+    row "agy session: plugin bin via \$PLUGIN_ROOT" FAIL "\$PLUGIN_ROOT/bin/metaswarm-agents.sh (resolve) did not run in the session: $(word "${ar:-none}"); command -v: ${cv}"
   else
-    row "agy session: metaswarm-agents.sh via command -v" FAIL "command -v metaswarm-agents.sh did not find the plugin's bin/"
+    row "agy session: plugin bin via \$PLUGIN_ROOT" PASS "\$PLUGIN_ROOT/bin/metaswarm-agents.sh runs from the installed plugin dir inside agy; command -v: ${cv}"
   fi
   if [ ! -s "$RUN/setup-root.sh" ]; then
     row "agy session: /setup plugin root" FAIL "the resolve-PLUGIN_ROOT block was not found in skills/setup/SKILL.md"
@@ -753,6 +767,37 @@ COMPARE: unchanged, or the exit code and summary of the compare
 AGENT: the name of the agent you dispatched" \
   "$(settings_json "${RD_ALLOW[@]}")"
 why="$(sess_problem)"
+# agy's invoke_subagent is asynchronous: the first headless turn can end right after the dispatch with
+# the reviewer still running. When it dispatched but did not print the three lines, resume the SAME
+# conversation once (same settings) and ask for the compare step and the three lines. Both turns'
+# streams are merged for the evidence checks below.
+rd_dispatched() {
+  [ -n "$(sess_events "$1" | jq -r 'select(.step_update.tool_name? == "invoke_subagent")
+    | .step_update | .. | strings | select(test("^metaswarm-[a-z0-9-]+$"))' 2>/dev/null | head -1)" ]
+}
+RD_STREAM=review-design
+RD_TURN2=""
+if [ -z "$why" ] && rd_dispatched review-design &&
+  { [ -z "$(line_after SNAPSHOT:)" ] || [ -z "$(line_after COMPARE:)" ] || [ -z "$(line_after AGENT:)" ]; }; then
+  rd_cid="$(jq -c -R 'fromjson? // empty | select(type == "object" and .event == "result") | .result.conversation_id // empty' \
+    "$RUN/sess-review-design.out" 2>/dev/null | tail -1 | LC_ALL=C tr -cd 'A-Za-z0-9-')"
+  if [ -z "$rd_cid" ]; then
+    why="the first /review-design turn dispatched but gave no conversation_id to resume"
+  else
+    RD_TURN2=1
+    # The reviewer runs on its own; give it time to finish before the second turn.
+    sleep "${RD_WAIT:-180}"
+    agy_session review-design-2 900 "The reviewer you dispatched has had time to finish. If its result has not arrived yet, wait for it. Then run the compare step from your always-on read-only change check (metaswarm-snapshot.sh --compare with the line you printed before the dispatch). End your reply with exactly these three lines:
+SNAPSHOT: the one line metaswarm-snapshot.sh printed before the dispatch
+COMPARE: unchanged, or the exit code and summary of the compare
+AGENT: the name of the agent you dispatched" \
+      "$(settings_json "${RD_ALLOW[@]}")" --conversation "$rd_cid"
+    why="$(sess_problem)"
+    [ -n "$why" ] && why="second /review-design turn: $why"
+    cat "$RUN/sess-review-design.out" "$RUN/sess-review-design-2.out" > "$RUN/sess-review-design-all.out" 2>/dev/null
+    RD_STREAM=review-design-all
+  fi
+fi
 RD_AFTER_RC=2
 RD_AFTER=""
 if [ -n "$RD_BEFORE" ]; then
@@ -765,12 +810,12 @@ else
   cmp="$(line_after COMPARE:)"
   cmp_word="$(printf '%s' "$cmp" | LC_ALL=C tr -cd 'A-Za-z0-9 :._-' | cut -c1-80)"
   # The dispatched agent, from the stream: an invoke_subagent step (not init) naming a metaswarm- agent.
-  rd_agent="$(sess_events review-design | jq -r 'select(.step_update.tool_name? == "invoke_subagent")
+  rd_agent="$(sess_events "$RD_STREAM" | jq -r 'select(.step_update.tool_name? == "invoke_subagent")
     | .step_update | .. | strings | select(test("^metaswarm-[a-z0-9-]+$"))' 2>/dev/null | head -1)"
   if [ -z "$RD_BEFORE" ]; then
     row "agy session: /review-design dispatch" FAIL "the script's own metaswarm-snapshot.sh run on the project failed"
   elif [ -z "$(snap_id "$snap")" ]; then
-    row "agy session: /review-design dispatch" FAIL "no snapshot line before the dispatch"
+    row "agy session: /review-design dispatch" FAIL "no SNAPSHOT line in the reply${RD_TURN2:+ (after a second turn; the reviewer may still have been running: raise RD_WAIT)}"
   elif [ "$(snap_id "$snap")" != "$(snap_id "$RD_BEFORE")" ]; then
     row "agy session: /review-design dispatch" FAIL "the reported SNAPSHOT line does not match the script's own snapshot of the project (hashes, HEAD, branch, stash or dirty count differ)"
   elif [ -z "$rd_agent" ]; then
@@ -779,17 +824,21 @@ else
     row "agy session: /review-design dispatch" FAIL "dispatched $(word "$rd_agent"); compare: ${cmp_word:-none}"
   elif [ "$RD_AFTER_RC" -ne 0 ]; then
     row "agy session: /review-design dispatch" FAIL "dispatched $(word "$rd_agent"); reported unchanged, but the script's own compare exited ${RD_AFTER_RC}: $(printf '%s' "$RD_AFTER" | LC_ALL=C tr -cd 'A-Za-z0-9 :;,._-' | cut -c1-80)"
-  elif [ "$(sess_events review-design | jq -s -r '
+  elif [ "$(sess_events "$RD_STREAM" | jq -s -r '
       (map(.step_update.tool_name? == "invoke_subagent"
         and ([.step_update | .. | strings | select(test("^metaswarm-[a-z0-9-]+$"))] | length > 0)) | index(true)) as $d
-      | if $d == null then "no" else
+      | def snap: .step_update.tool_name? == "run_command" and ([.step_update | .. | strings] | any(test("metaswarm-snapshot[.]sh")));
+        def cmp: snap and ([.step_update | .. | strings] | any(test("--compare")));
+        if $d == null then "no"
+        elif ([.[:$d][] | select(snap and (cmp | not))] | length) == 0 then "nosnap"
+        else
           ([.[($d + 1):][] | select(.step_update.tool_name? == "run_command")
             | [.step_update | .. | strings] | select(any(test("metaswarm-snapshot[.]sh")) and any(test("--compare")))]
             | if length > 0 then "yes" else "no" end)
         end' 2>/dev/null)" != "yes" ]; then
-    row "agy session: /review-design dispatch" FAIL "dispatched $(word "$rd_agent"); the agent never ran the --compare after the dispatch (no run_command step with metaswarm-snapshot.sh --compare follows it in the stream)"
+    row "agy session: /review-design dispatch" FAIL "dispatched $(word "$rd_agent"); ${RD_TURN2:+even after a second turn, }the stream lacks the bracket: a metaswarm-snapshot.sh run before the invoke_subagent step and a --compare run after it"
   else
-    row "agy session: /review-design dispatch" PASS "dispatched $(word "$rd_agent") (invoke_subagent step in the stream) inside the snapshot bracket; the reported snapshot matches the script's; compare unchanged, re-checked by the script"
+    row "agy session: /review-design dispatch" PASS "dispatched $(word "$rd_agent") (invoke_subagent step in the stream) inside the snapshot bracket${RD_TURN2:+ (finished in a second, resumed turn)}; the reported snapshot matches the script's; compare unchanged, re-checked by the script"
   fi
 fi
 
