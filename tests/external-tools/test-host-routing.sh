@@ -1268,6 +1268,31 @@ wait "$rpid" || rrc=$?
 [ "$rrc" = 0 ] && [ "$(sj --arg k "$KEY" 'has($k)')" = false ] && no_stray_files
 check "--revoke with no store and a held lock waits for the writer, then removes the grant it wrote" $?
 
+# A mkdir that exits 0 when the directory already exists (uutils coreutils on Ubuntu 25.10+/26.04
+# loses the EEXIST race this way): the lock must not depend on an external tool's exit status.
+mkdir -p "$TMP_BASE/lying"
+REAL_MKDIR="$(command -v mkdir)"
+cat > "$TMP_BASE/lying/mkdir" <<LYING
+#!/bin/bash
+for last in "\$@"; do :; done
+if [ -d "\$last" ]; then exit 0; fi
+exec "$REAL_MKDIR" "\$@"
+LYING
+chmod +x "$TMP_BASE/lying/mkdir"
+for held in dir file; do
+  fresh_store
+  CWD="$REPO" run_host consent claude --accept --risk-version 1
+  cp "$STORE" "$TMP_BASE/store.before"
+  if [ "$held" = dir ]; then mkdir "$STORE_DIR/.lock"; else : > "$STORE_DIR/.lock"; fi
+  CWD="$REPO" RUNPATH="$TMP_BASE/lying:$TOOLS" run_host consent antigravity --accept --risk-version 1
+  [ "$RC" = 2 ] && [ -z "$OUT" ] && cmp -s "$STORE" "$TMP_BASE/store.before" && [ -e "$STORE_DIR/.lock" ]
+  check "a lying mkdir and a held lock ($held): --accept exits 2, store unchanged, lock stays" $?
+  CWD="$REPO" RUNPATH="$TMP_BASE/lying:$TOOLS" run_host consent claude --revoke
+  [ "$RC" = 2 ] && [ -z "$OUT" ] && cmp -s "$STORE" "$TMP_BASE/store.before" && [ -e "$STORE_DIR/.lock" ]
+  check "a lying mkdir and a held lock ($held): --revoke exits 2, store unchanged, lock stays" $?
+  if [ "$held" = dir ]; then rmdir "$STORE_DIR/.lock"; else rm -f "$STORE_DIR/.lock"; fi
+done
+
 echo "== reviewers"
 
 # Trivial codex and gemini binaries: reviewers only checks that an adapter's CLI is on PATH.

@@ -593,14 +593,16 @@ consent_jq() {
 }
 
 # consent_lock / consent_unlock: one writer at a time for the shared store. The lock is the
-# directory $CONSENT_DIR/.lock (mkdir is atomic everywhere; macOS has no flock). A writer retries
+# empty regular file $CONSENT_DIR/.lock, created with noclobber (a shell-builtin O_CREAT|O_EXCL; macOS
+# has no flock). An external mkdir is not atomic everywhere: uutils coreutils (Ubuntu 25.10+/26.04)
+# exits 0 even when it loses the race, so no external tool's exit status is used. A writer retries
 # for about 5 s, then fails with exit 2 and writes nothing. A stale lock (a writer killed with
 # SIGKILL) is never removed automatically, because a slow live writer cannot be told apart from a
-# dead one; the error names the directory to remove. The EXIT trap removes only a lock we took.
+# dead one; the error names the lock to remove. The EXIT trap removes only a lock we took.
 consent_lock() {
   local tries=0
   CONSENT_LOCK="$CONSENT_DIR/.lock"
-  until mkdir "$CONSENT_LOCK" 2>/dev/null; do
+  until (set -o noclobber; : > "$CONSENT_LOCK") 2>/dev/null; do
     tries=$((tries + 1))
     [ "$tries" -lt 50 ] || die "consent: the consent store is locked by another metaswarm process; if none is running, remove the stale lock: $CONSENT_LOCK"
     sleep 0.1
@@ -608,7 +610,7 @@ consent_lock() {
   trap consent_lock_remove EXIT
   trap 'exit 2' HUP INT TERM
 }
-# The lock directory is always empty; rm -r (not rmdir) only because rm is in every tool set.
+# The lock is an empty file (or, from an older release, an empty directory); rm -rf removes either.
 consent_lock_remove() { rm -rf -- "${CONSENT_LOCK:?}" 2>/dev/null; }
 consent_unlock() {
   consent_lock_remove
