@@ -4,4 +4,6 @@ prompt = """Invoke the metaswarm design-review-gate skill. The user wants to run
 Arguments provided by the user: {{args}}
 
 Spawn 6 review perspectives (PM, Architect, Designer, Security, UX Reviewer, CTO) to review the design. All must approve.
+
+This is the Gemini CLI: pass --host gemini to metaswarm-host.sh and every adapter.
 """

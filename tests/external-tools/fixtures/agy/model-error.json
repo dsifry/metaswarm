@@ -1,0 +1,16 @@
+{
+  "conversation_id": "",
+  "status": "ERROR",
+  "response": "",
+  "error": "invalid model selection (--model \"no-such-model-xyz\" --effort \"\"): model no-such-model-xyz is not recognized as a known model or custom model in settings\nAvailable models:\n  Gemini 4 Neon (High)\n  Gemini 4 Neon (XHigh)\n  Gemini 4 Neon (Medium)\n  Gemini 4 Neon (Low)\n  Gemini 4 Carbon (Medium)\n  Gemini 4 Carbon (High)\n  Gemini 4 Carbon (Low)\n  Gemini 4 Hydrogen (High)\n  Gemini 4 Hydrogen (XHigh)\n  Gemini 4 Hydrogen (Medium)\n  Gemini 4 Hydrogen (Low)\n  Orchestrator (Neon)\n  Orchestrator (Carbon)\n  Orchestrator (Argon)\n  Claude Opus 5.5 (Low)\n  Claude Opus 5.5 (Medium)\n  Claude Opus 5.5 (High)\n  Claude Sonnet 5.5 (Low)\n  Claude Sonnet 5.5 (Medium)\n  Claude Sonnet 5.5 (High)",
+  "duration_seconds": 0,
+  "num_turns": 0,
+  "usage": {
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "thinking_tokens": 0,
+    "cache_read_tokens": 0,
+    "total_tokens": 0
+  },
+  "finished_reason": "error"
+}

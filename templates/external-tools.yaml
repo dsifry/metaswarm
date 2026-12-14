@@ -3,7 +3,8 @@
 # If this file is absent, external tools are not used (pure metaswarm behavior).
 
 # Models are no longer set here. Set them per role in .metaswarm/models.yaml
-# (roles.<role>.codex / roles.<role>.gemini) and pass --role <role> to the adapters.
+# (roles.<role>.codex / .antigravity / .claude / .gemini) and pass --role <role> to the adapters.
+# Adapters of the host's own family are never used (run metaswarm-host.sh to see your host).
 
 adapters:
   codex:
@@ -12,21 +13,37 @@ adapters:
     sandbox: none                    # docker | platform | none
     auth_env_var: "OPENAI_API_KEY"   # Environment variable holding the API key
   gemini:
-    enabled: true
+    enabled: false                   # deprecated for consumer plans: use antigravity
     timeout_seconds: 300
     sandbox: none
     auth_env_var: "GEMINI_API_KEY"   # Or use Google login (no key needed)
+  antigravity:
+    enabled: false
+    timeout_seconds: 300
+    # allowed_commands: ["npm test", "npm run lint"]   # optional: limits implement's shell; unset = any command
+  claude:
+    enabled: false
+    timeout_seconds: 300
+    # allowed_commands: ["npm test"]                   # optional: limits implement's shell; unset = any command, [] = none
 
 routing:
   # How to pick the implementer for a task:
   #   cheapest-available: prefer the cheapest tool that passes health check
   #   round-robin: alternate between tools
   #   <tool-name>: always use a specific tool
+  # Not read by routing in 0.99.3.
   default_implementer: "cheapest-available"
 
-  # Order for escalation when a tool fails after max retries
-  escalation_order: ["codex", "gemini", "claude"]
+  # Order for escalation when a tool fails after max retries.
+  # "host" is the orchestrating CLI's own subagents. "claude" is also accepted: it means
+  # "host" under a Claude host, and the claude adapter elsewhere when it is enabled.
+  escalation_order: ["codex", "antigravity", "host"]
 
+snapshot:
+  watch_ignored: []        # ignored paths the review change check should still watch
+  exempt: []               # tracked or untracked paths the change check skips (.beads/ is always skipped)
+
+# Not read by routing in 0.99.3.
 budget:
   per_task_usd: 2.00               # Circuit breaker: max spend per task before user alert
   per_session_usd: 20.00           # Circuit breaker: max total spend per session

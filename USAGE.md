@@ -198,11 +198,11 @@ All 3 reviewers must APPROVE before the plan proceeds to implementation. In the 
 
 **Path**: `skills/external-tools/SKILL.md`
 
-Delegates implementation and review tasks to external AI CLI tools (OpenAI Codex CLI, Google Gemini CLI) for cost savings and cross-model adversarial review:
+Delegates implementation and review tasks to external AI CLI tools (OpenAI Codex CLI, Antigravity `agy`, Claude Code `claude -p`; the Google Gemini CLI adapter is deprecated) for cost savings and cross-model adversarial review. `antigravity` and `claude` ship disabled, and their implement runs need your own consent. See [`docs/README.antigravity.md`](docs/README.antigravity.md) for the accepted risk and the host table:
 
 - **Adapter protocol**: Uniform shell adapter interface (health, implement, review) with structured JSON output
 - **Cross-model review**: Writer is always reviewed by a different AI model, eliminating single-model blind spots
-- **Availability-aware escalation**: Model A (2 tries) → Model B (2 tries) → Claude (1 try) → user alert. Degrades gracefully with 0, 1, or 2 tools
+- **Availability-aware escalation**: Model A (2 tries) → Model B (2 tries) → the host's own subagents (1 try) → user alert. Degrades gracefully with 0, 1, or 2 tools. Default `escalation_order`: `["codex", "antigravity", "host"]`
 - **Sandboxed execution**: Isolated git worktrees, minimal environment (`env -i`), timeout protection
 - **Budget enforcement**: Per-task and per-session USD circuit breakers
 - **Health checks**: `/external-tools-health` verifies installation, authentication, and reachability
@@ -241,7 +241,7 @@ Prerequisites: `npx playwright install chromium`
 | `/pr-shepherd <pr>` | Monitor PR through to merge |
 | `/handle-pr-comments <pr>` | Address PR review feedback |
 | `/create-issue` | Create a GitHub issue with agent instructions |
-| `/external-tools-health` | Check status of external AI tools (Codex, Gemini) |
+| `/external-tools-health` | Check status of external AI tools (Codex, Antigravity, Claude) |
 | `/metaswarm-setup` | Legacy alias for `/setup` |
 | `/metaswarm-update-version` | Legacy alias for `/update` |
 
@@ -414,6 +414,8 @@ Quality standards used by review agents:
 | `bin/pr-comments-check.sh` | Verify every review comment has a reply and every review thread is resolved |
 | `bin/pr-comments-filter.sh` | Filter actionable vs non-actionable comments |
 | `bin/external-tools-verify.sh` | End-to-end verification of external tools setup (15 checks) |
+| `bin/metaswarm-host.sh` | Detect the host and its model family, read `.metaswarm/external-tools.yaml`, list usable reviewers and coders (`reviewers`), manage per-user consent for the coding adapters (`consent`) |
+| `bin/metaswarm-snapshot.sh` | Take and compare the read-only change check picture around a review (`--compare <line>`) |
 
 ## Workflow Phases
 
@@ -427,7 +429,7 @@ The full orchestration lifecycle:
 | 2b. Plan Validation | Issue Orchestrator | Pre-flight checklist (architecture, deps, API contracts, security, UI/UX) |
 | 3. Design Review | PM + Architect + Designer + Security + UX Reviewer + CTO (parallel) | APPROVE/REVISE verdicts |
 | 4. Work Unit Decomposition | Issue Orchestrator | Work units with DoD items, file scopes, dependency graph |
-| 5. Orchestrated Execution | Coder (or External Tool) + Orchestrator + Adversarial Reviewer (per unit) | IMPLEMENT → VALIDATE → ADVERSARIAL REVIEW → COMMIT loop (optionally delegates to Codex/Gemini) |
+| 5. Orchestrated Execution | Coder (or External Tool) + Orchestrator + Adversarial Reviewer (per unit) | IMPLEMENT → VALIDATE → ADVERSARIAL REVIEW → COMMIT loop (optionally delegates to Codex, Antigravity or Claude) |
 | 6. Final Comprehensive Review | Issue Orchestrator | Cross-unit integration check, full test suite |
 | 7. Pre-PR Reflection | Issue Orchestrator (`/self-reflect`) | Knowledge base updates plus the required instruction review (decision request to the user); approved edits committed before the PR |
 | 8. PR Creation | Issue Orchestrator | GitHub PR |

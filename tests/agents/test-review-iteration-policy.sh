@@ -243,7 +243,9 @@ for r in "${CONTRACT_RUBRICS[@]}"; do
 done
 
 # DoD 2.1a: adapter footers ask for the 6 fields and FAIL only on blocker: yes
-for a in skills/external-tools/adapters/codex.sh skills/external-tools/adapters/gemini.sh; do
+for a in skills/external-tools/adapters/codex.sh skills/external-tools/adapters/gemini.sh \
+         skills/external-tools/adapters/antigravity.sh skills/external-tools/adapters/claude.sh; do
+  [ -f "$REPO_ROOT/$a" ] && pass "$a exists" || fail "$a exists"
   A="$(readf "$a")"
   assert_in "$a: footer asks for severity/protects/evidence/blocker" "$A" \
     'severity: critical | major | minor | nit' 'protects:' 'evidence:' 'blocker: yes | no'
@@ -417,6 +419,19 @@ assert_in "$OE: reviewer spawn prompt carries the contract and blocker criteria"
   '`./guides/delivery-scope.md`'
 assert_not_in "$OE: reviewer spawn prompt drops the old rules" "$RS" \
   'Do NOT suggest improvements' 'Any single BLOCKING issue'
+# Self-reflect rules: verbatim user words, class sweep in fix briefs, one final report
+CS="$(between "$OE" '**Subagent spawn template**' '**Phase 1 output:**')"
+QUOTE="Quote the user's own words verbatim; never restate them as a stronger requirement."
+ONE="Send exactly one final report, then stop; leave no background monitors running."
+assert_in "$OE: coder spawn template quotes the user's words verbatim" "$CS" "$QUOTE"
+assert_in "$OE: reviewer spawn template quotes the user's words verbatim" "$RS" "$QUOTE"
+assert_in "$OE: fix brief sweeps the whole defect class and adds a test that fails on any instance" "$T" \
+  'When a blocker is one instance of a class of defect, the fix brief sweeps the whole class and adds a test that fails on any instance.'
+assert_in "$OE: coder spawn template sends one final report" "$CS" "$ONE"
+assert_in "$OE: reviewer spawn template sends one final report" "$RS" "$ONE"
+BX6="$(readf skills/brainstorming-extension/SKILL.md)"
+assert_in "skills/brainstorming-extension/SKILL.md: pattern 6, a user's words restated more strongly" "$BX6" \
+  '6. **A user'"'"'s words restated more strongly.**' 'quote the user'"'"'s words instead' 'the 6 built-in patterns'
 # DoD 3.1: overview box and state machine move to the severity rule
 assert_in "$OE: overview box points at the severity rule" "$T" 'FRESH review → severity rule (cap 10)'
 assert_in "$OE: state machine: VALIDATE branch names VALIDATE, REVIEW branch the severity rule" "$T" \

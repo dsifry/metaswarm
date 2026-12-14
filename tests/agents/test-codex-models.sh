@@ -603,9 +603,9 @@ TP="$REPO_ROOT/guides/testing-patterns.md"
 grep -q '^### Mutation-Check Failure Paths' "$TP" && grep -q 'scratch copy' "$TP" \
   && pass "testing guide: mutation-check failure paths" || fail "testing guide: mutation-check failure paths"
 BXF="$REPO_ROOT/skills/brainstorming-extension/SKILL.md"
-grep -q '^5\. \*\*An option pick plus a qualifier that changes it\.\*\*' "$BXF" && grep -q 'the 5 built-in patterns' "$BXF" \
+grep -q '^5\. \*\*An option pick plus a qualifier that changes it\.\*\*' "$BXF" && grep -q 'the 6 built-in patterns' "$BXF" \
   && pass "brainstorming: 5th built-in misreading pattern" || fail "brainstorming: 5th built-in misreading pattern"
-grep -q 'the 5 built-in patterns' "$REPO_ROOT/guides/workflow-enforcement.md" \
+grep -q 'the 6 built-in patterns' "$REPO_ROOT/guides/workflow-enforcement.md" \
   && pass "workflow-enforcement: built-in pattern count updated" || fail "workflow-enforcement: built-in pattern count updated"
 
 echo "Passed: $PASS  Failed: $FAIL"

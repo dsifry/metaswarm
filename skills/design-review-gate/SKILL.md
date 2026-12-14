@@ -5,6 +5,7 @@ auto_activate: true
 triggers:
   - "project-sized design doc committed (docs/plans/*-design.md or docs/superpowers/specs/*-design.md)"
 ---
+On Antigravity this skill is longer than the loader shows: read the full file at `~/.gemini/config/plugins/metaswarm/skills/design-review-gate/SKILL.md` before acting (if that path is missing, take the `path` of the plugin named `metaswarm` from `agy plugin list --json`).
 
 # Design Review Gate
 
@@ -46,6 +47,8 @@ This skill auto-activates when:
 ## Workflow
 
 ### Phase 1: Spawn Review Agents (Parallel)
+
+When the host is `antigravity`, bracket this dispatch with the read-only change check (`skills/start/references/antigravity-tools.md`, steps 1-4).
 
 ```typescript
 // Spawn all six agents in parallel for efficiency.
@@ -157,7 +160,7 @@ after each review round (round = 1, 2, ...):
 - **Round history.** Keep the round history and write it after every round to `.beads/context/review-history/design-review-gate-<slug>-<occurrence>.json` (the format, the `status` lifecycle and `pendingClarify` are in the guide's Round history section). `<occurrence>` is the next free integer for that gate and slug, starting at 1. The slug is derived from the design doc path (or the plan path in full orchestration). Store the artifact path (the design doc or plan) in the file, set `reviewers` to 6, and use stable role names as reviewer labels.
 - **After each round, before the rule.** First set `fix_induced` on each new blocker that matches the `lastFix` stored before this round's review (the changes made since the previous review). Then map each blocker's `theme` to a `canonicalTheme`, and merge duplicate blockers (the same canonical theme and the same defect) by setting `mergedInto` on each duplicate. Then classify requirement choices: check every blocker against the requirement choice definition in the guide's Signal fields, and for each one set `needs_user: yes`, `origin: requirement` and `classifiedBy: orchestrator` on the recorded finding, even when the reviewer said no, so C1 fires this round. The Clarification report gives the options with pros and cons and a recommended default; questions never block independent work. Run the rule. When you then fix the blockers, overwrite `lastFix` with that fix before the next review.
 - **Themes.** From round 2 on, give each fresh reviewer the earlier canonical theme labels (labels only, never the findings) and ask it to reuse one when it fits. In Team Mode, send the labels to the persistent reviewers with the revised design.
-- **Helper.** Set `HISTORY` to the review-history file path, then run the rule with `RR=lib/review-rule.js; { [ -f ./lib/review-rule.js ] && grep -q '"name": *"metaswarm"' package.json 2>/dev/null; } || { RR="${CLAUDE_PLUGIN_ROOT:-$(dirname "$(dirname "$(command -v metaswarm-agents.sh 2>/dev/null)")")}/lib/review-rule.js"; [ -f "$RR" ] || RR=lib/review-rule.js; }; node "$RR" "$HISTORY"` (HISTORY is the path of the review-history file, for example `HISTORY=.beads/context/review-history/<file>.json`). It prints `{line, action, signals, capHit}`. Recurring or disputed (line 4) and overengineering (line 5) need your judgement, so set the round's `recurring`, `disputed` and `overengineering` flags first. If the path does not resolve or Node is unavailable, apply the rule by hand. On exit 2, fix the history file and run it again.
+- **Helper.** Set `HISTORY` to the review-history file path, then run the rule with `RR=lib/review-rule.js; { [ -f ./lib/review-rule.js ] && grep -q '"name": *"metaswarm"' package.json 2>/dev/null; } || { RR="${ANTIGRAVITY_AGENT:+${PLUGIN_ROOT:-$HOME/.gemini/config/plugins/metaswarm}}"; RR="${RR:-${CLAUDE_PLUGIN_ROOT:-$(dirname "$(dirname "$(command -v metaswarm-agents.sh 2>/dev/null)")")}}/lib/review-rule.js"; [ -f "$RR" ] || RR=lib/review-rule.js; }; node "$RR" "$HISTORY"` (HISTORY is the path of the review-history file, for example `HISTORY=.beads/context/review-history/<file>.json`). It prints `{line, action, signals, capHit}`. Recurring or disputed (line 4) and overengineering (line 5) need your judgement, so set the round's `recurring`, `disputed` and `overengineering` flags first. If the path does not resolve or Node is unavailable, apply the rule by hand. On exit 2, fix the history file and run it again.
 
 **Follow-ups.** Minor/nit findings never block. When `bd` is available, file each as a BEADS task (`bd create --type task`), linked to the epic if one exists. Otherwise, or if `bd create` fails, list them under a `### Follow-ups` heading in the gate output.
 
@@ -196,6 +199,7 @@ Rules:
 - Do not mark `needs_user` when the design's Confirmed section already answers the question. `theme` goes on every finding; the other signal fields go on each blocker.
 - `protects:` is required for critical and major findings. A critical or major finding without `protects` is advisory (`blocker: no`).
 - Verdict: NEEDS_REVISION only if at least one finding has `blocker: yes`; otherwise APPROVED.
+- If the design documents or depends on an outside service's behaviour (vendor processes, platform settings, plan limits, certificate rules, settings names, lifetimes, error messages), mark each such claim CONFIRMED, WRONG or UNVERIFIABLE against the official docs, with a source URL. A WRONG claim a reader would act on is a major finding (protects: the reader following the instruction). UNVERIFIABLE (the source could not be opened; never WRONG from memory) is not a blocker by itself: list it in `suggestions` for the orchestrator.
 - Minor/nit findings are recorded as follow-ups, not blockers. Put notes that are not findings in `suggestions` and `questions`.
 ````
 

@@ -12,6 +12,11 @@ claude plugin marketplace add dsifry/metaswarm-marketplace
 claude plugin install metaswarm
 ```
 
+**Antigravity (`agy`):**
+```bash
+agy plugin install https://github.com/dsifry/metaswarm
+```
+
 **Gemini CLI:**
 ```bash
 gemini extensions install https://github.com/dsifry/metaswarm.git
@@ -29,6 +34,7 @@ npx metaswarm init
 
 Then run setup in your project:
 - Claude Code: `/setup`
+- Antigravity: `/setup`
 - Gemini CLI: `/metaswarm:setup`
 - Codex CLI: `$setup`
 
@@ -38,6 +44,7 @@ The setup skill detects your project's language, framework, test runner, and too
 
 Start your first task:
 - Claude Code: `/start-task`
+- Antigravity: `/start-task`
 - Gemini CLI: `/metaswarm:start-task`
 - Codex CLI: `$start`
 
@@ -370,22 +377,21 @@ Append JSONL entries to the appropriate file in `knowledge/`:
 
 ## Optional: Set Up External Tools
 
-metaswarm can delegate work to Codex (OpenAI) and Gemini (Google) for cost savings and cross-model adversarial review. This is optional — skip this section if you only want to use Claude.
+metaswarm can delegate work to Codex (OpenAI), Antigravity (`agy`) and Claude Code (`claude -p`) for cost savings and cross-model adversarial review. This is optional — skip this section if you only want to use Claude. For the one mental model (orchestrator and helpers, 1, 2 or 3 harnesses, from Claude Code, Codex or Antigravity), see [docs/harnesses.md](docs/harnesses.md).
 
-1. **Install** the CLIs:
+1. **Install** the helper CLIs you want:
    ```bash
-   npm i -g @openai/codex @google/gemini-cli
+   npm i -g @openai/codex
    ```
+   Install `agy` (Antigravity) or `claude` too if you want those. The Gemini CLI adapter is deprecated and off by default.
 
-2. **Authenticate** each tool:
-   - Codex: set `OPENAI_API_KEY` in your `.env`
-   - Gemini: run `gemini` once to log in with Google, or set `GEMINI_API_KEY`
+2. **Sign in** to each one:
+   - Codex: run `codex login` once with your ChatGPT account
+   - Antigravity and Claude: sign in with `agy` or `claude` once
+   - Coding with `agy` or `claude` can run any shell command as you, so it also needs your own consent. Read [docs/README.antigravity.md](docs/README.antigravity.md#accepted-risk-coding-adapters-run-any-shell-command) first
    - See [`templates/external-tools-setup.md`](templates/external-tools-setup.md) for full details
 
-3. **Copy the config** into your project:
-   ```bash
-   mkdir -p .metaswarm && cp templates/external-tools.yaml .metaswarm/
-   ```
+3. **Run `/setup`** (`$setup` in Codex). It detects the installed helpers and asks which to enable.
 
 4. **Verify** everything works:
    ```text

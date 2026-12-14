@@ -2,6 +2,7 @@
 name: setup
 description: Interactive project setup — detects your project, configures metaswarm, writes project-local files
 ---
+On Antigravity this skill is longer than the loader shows: read the full file at `~/.gemini/config/plugins/metaswarm/skills/setup/SKILL.md` before acting (if that path is missing, take the `path` of the plugin named `metaswarm` from `agy plugin list --json`).
 
 # Setup
 
@@ -13,13 +14,35 @@ Setup MUST produce the mandatory outputs for the active platform. A shell script
 After Phase 2 (user questions), determine the correct coverage command from the detection results, then run this Bash command:
 
 ```bash
+# --- resolve PLUGIN_ROOT: first match wins, in this order ---
+# agy's own install: the fixed Antigravity plugin directory, else the path agy reports for the plugin named metaswarm
+agy_plugin_root() {
+  if [ -d "$HOME/.gemini/config/plugins/metaswarm" ]; then printf '%s' "$HOME/.gemini/config/plugins/metaswarm"; return 0; fi
+  command -v agy >/dev/null 2>&1 && command -v jq >/dev/null 2>&1 || return 0
+  agy_root="$(agy plugin list --json 2>/dev/null | jq -r '[.. | objects | select(.name? == "metaswarm") | .path? | strings][0] // empty' 2>/dev/null)"
+  if [ -n "$agy_root" ] && [ -d "$agy_root" ]; then printf '%s' "$agy_root"; fi
+}
+# 0: inside Antigravity, agy's own install first: agy inherits PATH and variables that name other hosts' copies
+if [ -n "${ANTIGRAVITY_AGENT:-}" ]; then
+  agy_found="$(agy_plugin_root)"
+  if [ -n "$agy_found" ]; then PLUGIN_ROOT="$agy_found"; fi
+fi
+# 1-3: the environment (the plugin root variable, then Claude Code's, then the Gemini extension path)
 PLUGIN_ROOT="${PLUGIN_ROOT:-${CLAUDE_PLUGIN_ROOT:-${extensionPath:-}}}"
+# 3: the Codex plugin cache
 if [ -z "$PLUGIN_ROOT" ]; then
   setup_script="$(find "${CODEX_HOME:-$HOME/.codex}/plugins/cache" -path '*/metaswarm/*/lib/setup-mandatory-files.sh' -print -quit 2>/dev/null)"
   if [ -n "$setup_script" ]; then
     PLUGIN_ROOT="$(cd "$(dirname "$setup_script")/.." && pwd)"
   fi
 fi
+# 4: the plugin bin/ on PATH (Claude Code puts it there)
+if [ -z "$PLUGIN_ROOT" ] && command -v metaswarm-agents.sh >/dev/null 2>&1; then
+  PLUGIN_ROOT="$(dirname "$(dirname "$(command -v metaswarm-agents.sh)")")"
+fi
+# 5-6: agy's own install (inside Antigravity it was already tried first)
+if [ -z "$PLUGIN_ROOT" ]; then PLUGIN_ROOT="$(agy_plugin_root)"; fi
+# --- end resolve PLUGIN_ROOT ---
 if [ -z "$PLUGIN_ROOT" ] && [ -f "$(pwd)/lib/setup-mandatory-files.sh" ]; then
   PLUGIN_ROOT="$(pwd)"
 fi
@@ -34,7 +57,8 @@ Where:
   - jest/npm → `"npx jest --coverage"`
   - go → `"go run .metaswarm/go-coverage-gate.go"` (`go test` has no threshold flag; the script writes this gate program, which runs `go test -coverprofile=coverage.out ./...` and fails below the thresholds in `.coverage-thresholds.json`)
   - cargo → `"cargo tarpaulin --fail-under <threshold>"`
-- `<platform>` is `codex`, `claude`, `gemini`, or `all`. Prefer:
+- `<platform>` is `codex`, `claude`, `gemini`, `antigravity`, or `all`. Prefer:
+  - `antigravity` when running in Antigravity (`ANTIGRAVITY_AGENT` is set). Check this first, before the others: `agy` shares `AGENTS.md` with Codex, and Claude or Codex variables can leak into a nested `agy` session
   - `codex` when running in Codex (`PLUGIN_ROOT` or `CODEX_HOME` is present, or the user invoked `$setup`)
   - `claude` when running in Claude Code (`CLAUDE_PLUGIN_ROOT` is present, or the setup skill was invoked there)
   - `gemini` when running in Gemini (`extensionPath` is present, or the setup skill was invoked there)
@@ -42,11 +66,13 @@ Where:
 - `--reconfigure`: always pass it from interactive setup, so the user's answers apply even when `.coverage-thresholds.json` already exists (a re-run, or a first run after `npx metaswarm setup` copied the template). It updates the thresholds, a `--cov-fail-under`/`--fail-under` value in `enforcement.command` and an old bare `go test` command, and keeps every other setting. Only the session hook's self-heal omits it, so a silent background run never changes the file.
 
 The script handles:
-1. **Instruction file** — `AGENTS.md` for Codex, `CLAUDE.md` for Claude, `GEMINI.md` for Gemini; appends metaswarm section (or writes new), skips if already present
+1. **Instruction file** — `AGENTS.md` for Codex, `CLAUDE.md` for Claude, `GEMINI.md` for Gemini; appends metaswarm section (or writes new), skips if already present. For Antigravity it is the shared `AGENTS.md`: the script adds the `## metaswarm on Antigravity` section when the file lacks it, even if the file already has the Codex metaswarm section, and leaves the Codex text as it is
 2. **`.coverage-thresholds.json`** — writes at project root with correct thresholds and command (with `--reconfigure`, updates an existing one). For Go it also writes `.metaswarm/go-coverage-gate.go`
 3. **Claude command shims** — for Claude/all only, writes `.claude/commands/start-task.md`, `prime.md`, `review-design.md`, `self-reflect.md`, `pr-shepherd.md`, `brainstorm.md`
 
 The script outputs JSON with what was created/skipped/warned/errored. Check that `"status": "ok"`, and show the user every entry in `warnings` (for example an `enforcement.command` that still embeds the old threshold).
+
+The block resolves the plugin root in a fixed order. Inside Antigravity (`ANTIGRAVITY_AGENT` is set) agy's own install comes first (`~/.gemini/config/plugins/metaswarm`, then the `path` agy reports), because agy inherits a PATH and variables that can name another host's older copy. Then: `PLUGIN_ROOT`, `CLAUDE_PLUGIN_ROOT`, the Gemini and Codex paths, the directory above `command -v metaswarm-agents.sh`, `~/.gemini/config/plugins/metaswarm`, then the `path` of the plugin named `metaswarm` from `agy plugin list --json`. Each shell call starts fresh, so repeat the block in every call that uses `$PLUGIN_ROOT`. If `PLUGIN_ROOT` is still empty after the block, stop running plugin scripts and tell the user the plugin directory was not found.
 
 **If the script is not available or fails**, fall back to writing these files manually with the Write tool. Do NOT skip them.
 </CRITICAL-REQUIREMENTS>
@@ -181,6 +207,10 @@ Go (`go vet`) and Rust (`cargo check`) have built-in type checking — note but 
 | `.pre-commit-config.yaml` | pre-commit |
 | `.lefthook.yml` | Lefthook |
 
+### 1.9.1 Helper CLIs
+
+Begin the call with the `PLUGIN_ROOT` resolution block from Phase 3 Step 1, then: `MSH="$PLUGIN_ROOT/bin/metaswarm-host.sh"; "$MSH"` (JSON with `host` and `family`). Each adapter has one CLI binary: `codex` is the binary of adapter `codex`, `agy` of adapter `antigravity`, `claude` of adapter `claude`. For each, check `command -v codex`, `command -v agy` and `command -v claude` and, when one is found, call `"$MSH" family <adapter>` with the ADAPTER name (never `family agy`: `family` accepts adapter names only and exits 2 on a binary name). A helper is installed and of another family when its binary is found and its family differs from the host's. A failed check drops only that helper (say which and why); the others are still checked. If the host call itself fails, record `none` and say so. Phase 2 question 2 and section 5.1 use this result.
+
 ### 1.10 Present Results
 
 After all detection, present findings:
@@ -197,6 +227,7 @@ I detected the following about your project:
   Type checker:    {type_checker or "None detected"}
   CI:              {ci or "None detected"}
   Git hooks:       {git_hooks or "None detected"}
+  Helpers:         {other-family CLIs installed, or "none"}
 ```
 
 ---
@@ -211,7 +242,7 @@ Use AskUserQuestion to ask ONLY questions relevant based on detection. 3-5 quest
 
 **Ask only if relevant:**
 
-2. **External AI tools** — Ask only for non-trivial projects: "Set up external AI tools (Codex/Gemini) for cost savings on implementation?" Options: "Yes" / "No"
+2. **External AI tools** — Ask whenever a helper CLI (`codex`, `agy` or `claude`) of another family than the host is installed, regardless of project size. If none is installed, do not ask; the summary says 1 harness. "Set up external AI tools (Codex/Antigravity/Claude) for cross-model review and cost savings on implementation?" Options: "Yes" / "No"
 
 3. **Visual review** — Ask only if a web framework was detected (Next.js, Nuxt, React, Vue, Angular, SvelteKit, Django, Flask): "Enable visual screenshot review for UI changes?" Options: "Yes" / "No"
 
@@ -228,13 +259,35 @@ Use AskUserQuestion to ask ONLY questions relevant based on detection. 3-5 quest
 This is the FIRST thing to do after Phase 2. Determine the coverage command, then run:
 
 ```bash
+# --- resolve PLUGIN_ROOT: first match wins, in this order ---
+# agy's own install: the fixed Antigravity plugin directory, else the path agy reports for the plugin named metaswarm
+agy_plugin_root() {
+  if [ -d "$HOME/.gemini/config/plugins/metaswarm" ]; then printf '%s' "$HOME/.gemini/config/plugins/metaswarm"; return 0; fi
+  command -v agy >/dev/null 2>&1 && command -v jq >/dev/null 2>&1 || return 0
+  agy_root="$(agy plugin list --json 2>/dev/null | jq -r '[.. | objects | select(.name? == "metaswarm") | .path? | strings][0] // empty' 2>/dev/null)"
+  if [ -n "$agy_root" ] && [ -d "$agy_root" ]; then printf '%s' "$agy_root"; fi
+}
+# 0: inside Antigravity, agy's own install first: agy inherits PATH and variables that name other hosts' copies
+if [ -n "${ANTIGRAVITY_AGENT:-}" ]; then
+  agy_found="$(agy_plugin_root)"
+  if [ -n "$agy_found" ]; then PLUGIN_ROOT="$agy_found"; fi
+fi
+# 1-3: the environment (the plugin root variable, then Claude Code's, then the Gemini extension path)
 PLUGIN_ROOT="${PLUGIN_ROOT:-${CLAUDE_PLUGIN_ROOT:-${extensionPath:-}}}"
+# 3: the Codex plugin cache
 if [ -z "$PLUGIN_ROOT" ]; then
   setup_script="$(find "${CODEX_HOME:-$HOME/.codex}/plugins/cache" -path '*/metaswarm/*/lib/setup-mandatory-files.sh' -print -quit 2>/dev/null)"
   if [ -n "$setup_script" ]; then
     PLUGIN_ROOT="$(cd "$(dirname "$setup_script")/.." && pwd)"
   fi
 fi
+# 4: the plugin bin/ on PATH (Claude Code puts it there)
+if [ -z "$PLUGIN_ROOT" ] && command -v metaswarm-agents.sh >/dev/null 2>&1; then
+  PLUGIN_ROOT="$(dirname "$(dirname "$(command -v metaswarm-agents.sh)")")"
+fi
+# 5-6: agy's own install (inside Antigravity it was already tried first)
+if [ -z "$PLUGIN_ROOT" ]; then PLUGIN_ROOT="$(agy_plugin_root)"; fi
+# --- end resolve PLUGIN_ROOT ---
 if [ -z "$PLUGIN_ROOT" ] && [ -f "$(pwd)/lib/setup-mandatory-files.sh" ]; then
   PLUGIN_ROOT="$(pwd)"
 fi
@@ -278,7 +331,7 @@ Read each file from `./bin/`:
 
 Write them to `bin/` in the project. Make executable with `chmod +x`. Skip any that already exist.
 
-Do NOT copy `metaswarm-agents.sh` or `metaswarm-usage` into the project. Skills always run them from the plugin: the plugin `bin/` is on PATH in Claude Code, so resolve with `command -v metaswarm-agents.sh`, falling back to `${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/bin/metaswarm-agents.sh`.
+Do NOT copy `metaswarm-agents.sh` or `metaswarm-usage` into the project. Skills always run them from the plugin: outside Antigravity the plugin `bin/` is on PATH (Claude Code), so resolve with `command -v metaswarm-agents.sh`, falling back to `${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/bin/metaswarm-agents.sh`. Inside Antigravity (`ANTIGRAVITY_AGENT` is set) use the plugin directory instead (`$PLUGIN_ROOT/bin/metaswarm-agents.sh`, else `~/.gemini/config/plugins/metaswarm/bin/`), because PATH there can name another host's older copy. The snippets below do this.
 
 #### Models Config and Phase Agents
 
@@ -289,21 +342,37 @@ Do NOT copy `metaswarm-agents.sh` or `metaswarm-usage` into the project. Skills 
 If you copied the template in step 2:
 
 ```bash
-MA="$(command -v metaswarm-agents.sh || echo "${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/bin/metaswarm-agents.sh")" # command -v metaswarm-agents.sh
+MA="${ANTIGRAVITY_AGENT:+${PLUGIN_ROOT:-$HOME/.gemini/config/plugins/metaswarm}/bin/metaswarm-agents.sh}"; MA="${MA:-$(command -v metaswarm-agents.sh || echo "${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/bin/metaswarm-agents.sh")}" # command -v metaswarm-agents.sh
 "$MA" refresh-codex --if-template   # exit 1 -> nothing was written; show its message
 ```
 
 If `.metaswarm/models.yaml` already existed:
 
 ```bash
-MA="$(command -v metaswarm-agents.sh || echo "${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/bin/metaswarm-agents.sh")" # command -v metaswarm-agents.sh
+MA="${ANTIGRAVITY_AGENT:+${PLUGIN_ROOT:-$HOME/.gemini/config/plugins/metaswarm}/bin/metaswarm-agents.sh}"; MA="${MA:-$(command -v metaswarm-agents.sh || echo "${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/bin/metaswarm-agents.sh")}" # command -v metaswarm-agents.sh
 "$MA" stale-codex   # exit 1 -> show its lines and point to /update
 ```
+
+   Then check the Antigravity pins the same way (they are used by the `antigravity` adapter; skip this when `agy` is not installed). If you copied the template in step 2:
+
+```bash
+MA="${ANTIGRAVITY_AGENT:+${PLUGIN_ROOT:-$HOME/.gemini/config/plugins/metaswarm}/bin/metaswarm-agents.sh}"; MA="${MA:-$(command -v metaswarm-agents.sh || echo "${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/bin/metaswarm-agents.sh")}" # command -v metaswarm-agents.sh
+"$MA" refresh-antigravity --if-template   # exit 1 -> nothing was written; show its message
+```
+
+   If `.metaswarm/models.yaml` already existed:
+
+```bash
+MA="${ANTIGRAVITY_AGENT:+${PLUGIN_ROOT:-$HOME/.gemini/config/plugins/metaswarm}/bin/metaswarm-agents.sh}"; MA="${MA:-$(command -v metaswarm-agents.sh || echo "${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/bin/metaswarm-agents.sh")}" # command -v metaswarm-agents.sh
+"$MA" stale-antigravity   # exit 1 -> show its lines and point to /update
+```
+
+   Exit 2 from either means `models.yaml` cannot be read or has a syntax error: show the message and ask the user to fix it.
 
 4. Generate the project-scoped phase agents from it:
 
 ```bash
-MA="$(command -v metaswarm-agents.sh || echo "${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/bin/metaswarm-agents.sh")" # command -v metaswarm-agents.sh
+MA="${ANTIGRAVITY_AGENT:+${PLUGIN_ROOT:-$HOME/.gemini/config/plugins/metaswarm}/bin/metaswarm-agents.sh}"; MA="${MA:-$(command -v metaswarm-agents.sh || echo "${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/bin/metaswarm-agents.sh")}" # command -v metaswarm-agents.sh
 "$MA" generate
 ```
 
@@ -399,10 +468,65 @@ Command resolution reference:
 
 ### 5.1 External Tools (if enabled)
 
-1. Check if Codex and Gemini CLIs are installed via Bash (`command -v codex`, `command -v gemini`)
-2. For tools not installed, tell the user how to install them
-3. For installed tools, verify with `--version`
-4. Update `.metaswarm/external-tools.yaml` — set `enabled: true` for installed tools, `enabled: false` for missing ones
+Each shell call starts fresh. Begin every call in this step with the `PLUGIN_ROOT` resolution block from Phase 3 Step 1, then:
+
+```bash
+MSH="$PLUGIN_ROOT/bin/metaswarm-host.sh"; AD="$PLUGIN_ROOT/skills/external-tools/adapters"
+```
+
+1. Reuse the Phase 1.9.1 detection, and confirm each CLI is installed via Bash (`command -v codex`, `command -v agy`, `command -v claude`), and verify each with `--version`. For one that is missing, tell the user how to install it. The Gemini CLI adapter (`gemini`) is deprecated: leave it as the template has it (`enabled: false`) unless the user names it.
+2. Find the host and the families. `"$MSH"` prints one JSON line with `host` and `family`; `"$MSH" family <tool>` prints the tool's family. Never offer a same-family adapter: skip, without a question, every tool whose family equals the host's, because it would refuse every run. If either call exits non-zero or prints nothing, offer no adapter, leave every `enabled` value as it is, and report the error.
+3. `codex` has no question: set `adapters.codex.enabled: true` when it is installed, its family differs from the host's and `bash "$AD/codex.sh" health` reports `status` `ready` (it runs `codex login status` first); otherwise `false`, and say why (missing, same family or not signed in).
+4. For each of `antigravity` and `claude` that is installed, of a different family than the host, and logged in (`bash "$AD/<tool>.sh" health` reports `status` `ready`; any other status, an error or no output means it is not offered, and say why), show one decision request per adapter (format: Decision requests in the metaswarm plugin's `guides/delivery-scope.md`). Both ship `enabled: false`; nothing changes without an answer.
+
+**Decision 1: Enable the `<tool>` adapter for this project?**
+`.metaswarm/external-tools.yaml` is committed, so `enabled` applies to everyone on the repository. It uses each person's own `<tool>` login.
+
+**Option A: Not now** (Recommended)
+Leaves `adapters.<tool>.enabled: false`.
+- Pros: nothing changes, and nothing runs on anyone's `<tool>` login.
+- Cons: no cross-model review or coding with `<tool>`.
+- Why recommended: enabling is a choice for the whole repository; turn it on when the team wants it.
+
+**Option B: Enable for review only**
+Sets `adapters.<tool>.enabled: true` and nothing else. Reviews through an adapter get no shell and no edit tools.
+- Pros: cross-model review from another model family.
+- Cons: reviews spend each person's `<tool>` plan.
+
+**Option C: Enable for review and coding**
+Sets `adapters.<tool>.enabled: true`, then shows the consent decision request below. Coding with `<tool>` on this machine starts only if that second request is answered with its Option B.
+- Pros: cross-model review, and coding with `<tool>`.
+- Cons: a coding run can run any shell command as you; the risk statement in the next request says what that means.
+
+Reply with a letter. If there's no answer: nothing is enabled and nothing is granted.
+
+After B, nothing more is asked here: the orchestrator's once-per-session consent ask (the `external-tools` skill, section Consent) still applies before any coding run. A dismissed prompt, no answer or an unclear answer counts as A.
+
+5. Only after C, and after `enabled: true` is written, ask for consent. Consent for the `antigravity` and `claude` coding adapters is each person's own, per repository and per risk statement version: it is granted only after the user explicitly answers yes to the risk decision request (Option A is always "Not now"), and standing instructions such as "keep going" or "use your judgment" never count. On `consent_required`, skip the adapter, fall back to the next implementer and ask once per session. Run these from the project directory (consent is stored per repository, outside it, in the user's own config directory):
+   1. Run `"$MSH" consent <tool> --statement --json`. It prints `{"tool","risk_version","statement"}`; `risk_version` is `<N>`. If it exits non-zero or prints nothing, do not ask and do not run `--accept`: tell the user consent could not be read. The adapter stays enabled for review only.
+   2. Show the consent decision request below as its own message, with the `statement` in full. An answer given before the statement was shown never counts: the C above is not a yes to this request, and neither is any earlier or general instruction.
+   3. Run `"$MSH" consent <tool> --accept --risk-version <N>` only after the user explicitly answers B (or "Allow") to this request. Then run `"$MSH" consent <tool> --check`: it must exit 0. If it does not, tell the user the acknowledgement was not recorded; do not retry `--accept` without a new answer.
+   4. Any other reply (A, no answer, an unclear answer, a dismissed prompt, "keep going") means nothing is granted: do not run `--accept`. The adapter stays enabled for review only, and the orchestrator will come back to it next session.
+
+> **Decision 1: Allow the `<tool>` adapter to write code on this machine?**
+> <the `statement` from `consent <tool> --statement --json`, in full> (Risk statement version <N>.)
+>
+> **Option A: Not now** (Recommended)
+> Nothing is granted, and `<tool>` writes no code here.
+> - Pros: nothing runs as you; coding stays on the host and the other adapters.
+> - Cons: no cross-model coding with `<tool>`; the question comes back next session.
+> - Why recommended: the other option gives a coding agent any shell command as you; choose it only after reading the statement.
+>
+> **Option B: Allow**
+> Records your own acknowledgement for this repository on this machine, for risk statement version <N>.
+> - Pros: cross-model coding with `<tool>`.
+> - Cons: the risk in the statement: any shell command as you, with effects outside the worktree that metaswarm cannot see.
+>
+> Reply with a letter. If there's no answer: nothing is granted.
+
+   Tell the user that `"$MSH" consent <tool> --revoke` withdraws the acknowledgement, printing the command with its absolute path.
+
+6. Update `.metaswarm/external-tools.yaml`: change only the `enabled` values decided above, and show the user what changed.
 
 ### 5.2 Visual Review (if enabled)
 
@@ -441,6 +565,24 @@ Run these with the `PLUGIN_ROOT` resolved in Phase 3 Step 1 (shell variables don
 
    It adds a ruleset named `metaswarm: required CI check` and does nothing if that ruleset already exists. Once it succeeds, the default branch takes no direct pushes, so tell the user to land the setup files through a PR: commit them on a branch and open one, which is also the first run of the new check. If it exits 1 (no `gh`, not logged in, or no admin rights), show the user the manual steps it printed. A private repo on GitHub Free can't use rulesets or branch protection at all; say so if GitHub's error mentions the plan. On No, put those steps in the summary tips: Settings → Rules → Rulesets, target the default branch, and require the status check `CI checks`.
 
+### 5.5 Stale Codex skill links (Antigravity only)
+
+An old clone-based Codex install left `~/.agents/skills/metaswarm-*` symlinks, which `agy` also loads, so the same skills appear twice and the linked copies are out of date. When the platform is `antigravity`, run this check:
+
+```bash
+# Reports stale links only; it deletes nothing.
+codex_clone="${CODEX_HOME:-$HOME/.codex}/metaswarm"
+for link in "$HOME"/.agents/skills/metaswarm-*; do
+  [ -L "$link" ] || continue
+  target="$(readlink "$link")"
+  case "$target" in
+    "$codex_clone"/*) printf 'Stale Codex skill link: %s -> %s\n  To remove it, run: rm %q\n' "$link" "$target" "$link" ;;
+  esac
+done
+```
+
+Show the user every line it prints. Setup deletes nothing: the user runs the printed `rm` commands if they want the links gone.
+
 ---
 
 ## Phase 6: Summary
@@ -461,6 +603,7 @@ Setup complete! Here's what was configured:
   Git hooks:       {hooks or "None"}
   External tools:  {Enabled/Disabled}
   Visual review:   {Enabled/Disabled}
+  Harnesses:       You're running with {N} harness(es): orchestrator {host}; helpers: {name (review|review and coding), ...|none}.
 
 Mandatory files:
   ✔ {instruction file} — {written new / appended metaswarm section / already had it}
@@ -476,6 +619,8 @@ You're all set! Run the platform's start command to begin working.
 **Restart note**: if `.claude/agents/` did not exist before Phase 3 and `generate` created it, tell the user to restart the session (Claude Code only watches agent directories that existed at session start). Until then the plugin's default phase models apply.
 
 **Command naming**: When recommending metaswarm skills to the user, use `$name` forms (`$start`, `$setup`, `$status`, `$pr-shepherd`) unless the active platform has already created and selected its own command shims.
+
+**Harnesses label rule**: begin the call with the `PLUGIN_ROOT` resolution block and the `MSH=` line from 5.1, then run `"$MSH" reviewers` (JSON with `host`, `review`, `implement`, `excluded`, `warnings`; "host" in a list means the orchestrator itself, not a helper). Helpers are the adapters in `.review` other than "host"; each is "review and coding" when it is also in `.implement`, else "review". N = 1 + the number of helpers ("harness" when 1, "harnesses" otherwise). The orchestrator is the display name for `host`: Claude Code (claude), Codex (codex), Antigravity (antigravity). If the call fails, print N = 1 with the orchestrator from 1.9.1 and no helpers, and say the routing check failed.
 
 Offer 1-2 relevant tips based on configuration:
 - If external tools enabled: "Use `$external-tools` to check tool status."
@@ -495,7 +640,7 @@ If `$start` is invoked and `.metaswarm/project-profile.json` does not exist, the
 
 - If any Bash command fails, report the error and offer to skip that step or retry.
 - If a file cannot be read, note it and continue with other detection.
-- If AskUserQuestion is dismissed, use defaults: 100% coverage, no external tools, no visual review.
+- If AskUserQuestion is dismissed, use defaults: 100% coverage, no external tools, no visual review. A dismissed adapter or consent request is always Option A (Not now): nothing is enabled and nothing is granted.
 - Never leave the project half-configured. The pre-flight check allows re-running setup to completion.
 - All template paths are hardcoded in this skill. Never construct file paths from user-provided input.
 
@@ -506,7 +651,8 @@ If `$start` is invoked and `.metaswarm/project-profile.json` does not exist, the
 Before saying "setup complete", run this Bash command to verify the 3 mandatory files:
 
 ```bash
-platform="${METASWARM_PLATFORM:-${CLAUDE_PLUGIN_ROOT:+claude}}"
+platform="${ANTIGRAVITY_AGENT:+antigravity}"   # first: agy shares AGENTS.md with Codex, and other hosts' variables leak into it
+platform="${platform:-${METASWARM_PLATFORM:-${CLAUDE_PLUGIN_ROOT:+claude}}}"
 platform="${platform:-${extensionPath:+gemini}}"
 platform="${platform:-${CODEX_HOME:+codex}}"
 platform="${platform:-${PLUGIN_ROOT:+codex}}"
@@ -515,9 +661,13 @@ case "$platform" in
   claude) instruction_file="CLAUDE.md" ;;
   gemini) instruction_file="GEMINI.md" ;;
   codex) instruction_file="AGENTS.md" ;;
+  antigravity) instruction_file="AGENTS.md" ;;
   *) echo "UNKNOWN PLATFORM: $platform"; exit 1 ;;
 esac
 echo "$instruction_file:"; grep -c "metaswarm" "$instruction_file" 2>/dev/null || echo "MISSING"
+if [ "$platform" = "antigravity" ]; then
+  echo "antigravity section:"; grep -c "metaswarm on Antigravity" "$instruction_file" 2>/dev/null || echo "MISSING"
+fi
 echo "coverage:"; ls .coverage-thresholds.json 2>/dev/null || echo "MISSING"
 if [ "$platform" = "claude" ]; then
   echo "shims:"; ls .claude/commands/start-task.md .claude/commands/prime.md .claude/commands/brainstorm.md 2>/dev/null || echo "MISSING"

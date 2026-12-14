@@ -41,17 +41,15 @@ Before starting any new task:
 
 ### 0.5. External Tools Check (informational only — never blocks the task)
 
-Check if external AI tools (Codex, Gemini) are available for cost savings and cross-model review:
+Check which external AI tools of another model family are usable for cost savings and cross-model review:
 
-- Run the health check scripts to detect installed tools:
+- Find the resolver (outside Antigravity the plugin's `bin/` is on PATH) and list what is routed on this host, or run `/external-tools-health`:
   ```bash
-  command -v codex >/dev/null 2>&1 && echo "codex: available" || echo "codex: not found"
-  command -v gemini >/dev/null 2>&1 && echo "gemini: available" || echo "gemini: not found"
+  MS_BIN="${ANTIGRAVITY_AGENT:+${PLUGIN_ROOT:-$HOME/.gemini/config/plugins/metaswarm}/bin}"; MS_BIN="${MS_BIN:-$(dirname "$(command -v metaswarm-agents.sh 2>/dev/null || echo "${CLAUDE_PLUGIN_ROOT:-${PLUGIN_ROOT:-.}}/bin/metaswarm-agents.sh")")}"
+  "$MS_BIN/metaswarm-host.sh" reviewers
   ```
-- **If tools are detected but `.metaswarm/external-tools.yaml` does not exist**: Suggest the user enable them:
-  > "External tools (Codex/Gemini) are installed but not configured. Run `mkdir -p .metaswarm && cp templates/external-tools.yaml .metaswarm/` to enable cost-saving delegation."
-- **If no tools are detected**: Briefly mention they can be installed:
-  > "Optional: Install Codex and Gemini CLIs for cost savings and cross-model review — see `templates/external-tools-setup.md`."
+- **If adapters of another family are installed but `.metaswarm/external-tools.yaml` does not exist**: Suggest running `/setup`, which offers to enable them.
+- **If none are installed**: No message needed; the host's own reviewers run.
 - **If tools are configured and working**: No message needed — proceed silently.
 
 This check is informational only. Always proceed to the task regardless of the result.

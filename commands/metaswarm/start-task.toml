@@ -4,4 +4,6 @@ prompt = """Follow the metaswarm /start-task command: read `commands/start-task.
 Arguments provided by the user: {{args}}
 
 Its workflow: Pre-Task Checklist, Task Assessment, route to Simple or Complex flow.
+
+This is the Gemini CLI: pass --host gemini to metaswarm-host.sh and every adapter.
 """

@@ -741,9 +741,13 @@ for dir in agents skills/start/agents; do
 done
 
 # External-tool adapters.
-for a in skills/external-tools/adapters/codex.sh skills/external-tools/adapters/gemini.sh; do
+for a in skills/external-tools/adapters/codex.sh skills/external-tools/adapters/gemini.sh \
+         skills/external-tools/adapters/antigravity.sh skills/external-tools/adapters/claude.sh; do
+  [ -f "$REPO_ROOT/$a" ] && pass "$a exists" || fail "$a exists"
   assert_in "$a: footer asks for the signal fields" "$(readf "$a")" "${SIG[@]}"
 done
+assert_in "antigravity.sh: JSON keys carry the signal fields" "$(readf skills/external-tools/adapters/antigravity.sh)" \
+  '"theme", plus "needs_user", "origin" and "assumption" on blockers'
 assert_in "gemini.sh: JSON example carries the signal fields" "$(readf skills/external-tools/adapters/gemini.sh)" \
   '"theme":' '"needs_user":' '"origin":' '"assumption":'
 assert_in "codex.sh: JSON keys carry the signal fields" "$(readf skills/external-tools/adapters/codex.sh)" \

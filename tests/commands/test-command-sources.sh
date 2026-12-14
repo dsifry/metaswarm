@@ -54,6 +54,20 @@ for adapter in codex gemini; do
 done
 has "$F" "For a \`\"status\":\"error\"\` row" && pass "$F step 4 gives adapter errors their own remedy" || fail "$F step 4 gives adapter errors their own remedy"
 has "$F" "adapter error" && pass "$F reports an adapter error as such" || fail "$F reports an adapter error as such"
+# Each fenced bash block runs in a fresh shell: a block that uses $MS_BIN (or $AD, the adapters
+# directory built from it) must set it itself, MS_BIN with the agy-first one-liner.
+for cf in "$REPO_ROOT"/commands/*.md; do
+  bad="$(awk '
+    /^ *```bash/ { inb = 1; um = 0; sm = 0; ua = 0; sa = 0; start = NR; next }
+    inb && /^ *```/ { if ((um && !sm) || (ua && !sa)) printf " block@%d", start; inb = 0; next }
+    inb && /^ *MS_BIN="\$\{ANTIGRAVITY_AGENT:\+/ { sm = 1 }
+    inb && /^ *AD=/ { sa = 1 }
+    inb && /\$MS_BIN|\$\{MS_BIN/ && !/^ *MS_BIN=/ { um = 1 }
+    inb && /\$AD\/|\$\{AD\}/ { ua = 1 }
+  ' "$cf")"
+  rel="${cf#"$REPO_ROOT"/}"
+  [ -z "$bad" ] && pass "$rel: every bash block that uses \$MS_BIN or \$AD sets it" || fail "$rel: every bash block that uses \$MS_BIN or \$AD sets it:$bad"
+done
 if has "$F" "bash bin/external-tools-verify.sh"; then
   fail "$F does not run the repo self-test as a health check"
 else
@@ -142,7 +156,7 @@ echo "No nonexistent 'metaswarm install' command"
 # no match, anything above 1 is a real error and fails the check.
 INSTALL_RC=0
 INSTALL_HITS="$(git -C "$REPO_ROOT" grep -nIE 'metaswarm(@[A-Za-z0-9.]+)? install([^A-Za-z0-9_-]|$)' -- . \
-  ':!CHANGELOG.md' ':!docs/plans/' ':!.beads/' ':!tests/commands/test-command-sources.sh')" || INSTALL_RC=$?
+  ':!CHANGELOG.md' ':!docs/plans/' ':!docs/superpowers/' ':!.beads/' ':!tests/commands/test-command-sources.sh')" || INSTALL_RC=$?
 if [ "$INSTALL_RC" -gt 1 ]; then
   fail "'metaswarm install' check: git grep failed (rc=$INSTALL_RC)"
 else
@@ -157,7 +171,7 @@ BIN_RC=0
 # (/usr/bin/env, #!/usr/bin/env bash, ~/bin) and node_modules/.bin/ can be told
 # apart from the plugin's bin/. Any extension counts, or none (bin/metaswarm-usage).
 BIN_REFS="$(git -C "$REPO_ROOT" grep -ohIE "[^[:space:]\"'\`()<>|]*bin/[A-Za-z0-9_-]+(\.[A-Za-z0-9]+)?" -- . \
-  ':!CHANGELOG.md' ':!docs/plans/' ':!.beads/' ':!tests/')" || BIN_RC=$?
+  ':!CHANGELOG.md' ':!docs/plans/' ':!docs/superpowers/' ':!.beads/' ':!tests/')" || BIN_RC=$?
 if [ "$BIN_RC" -gt 1 ]; then
   fail "bin/ reference check: git grep failed (rc=$BIN_RC)"
 else

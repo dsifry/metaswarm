@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "metaswarm review verdict",
+  "description": "The verdict an external reviewer returns. Findings follow the finding contract in guides/delivery-scope.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["verdict", "summary", "findings"],
+  "properties": {
+    "verdict": { "type": "string", "enum": ["PASS", "FAIL"] },
+    "summary": { "type": "string" },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["title", "description", "severity", "protects", "evidence", "blocker", "theme"],
+        "properties": {
+          "title": { "type": "string" },
+          "description": { "type": "string" },
+          "severity": { "type": "string", "enum": ["critical", "major", "minor", "nit"] },
+          "protects": {
+            "type": "string",
+            "description": "The user scenario, requirement or DoD item the finding protects; empty when it names none."
+          },
+          "evidence": { "type": "string" },
+          "blocker": { "type": "string", "enum": ["yes", "no"] },
+          "theme": { "type": "string" },
+          "needs_user": { "type": "string", "enum": ["yes", "no"] },
+          "origin": { "type": "string" },
+          "assumption": { "type": "string" },
+          "options": { "type": "array", "items": { "type": "string" } },
+          "file": { "type": "string" },
+          "line": { "type": "integer" }
+        }
+      }
+    },
+    "criteria_applied": {
+      "type": "string",
+      "description": "The rubrics and criteria the reviewer applied (the criteria receipt)."
+    },
+    "security_verdict": {
+      "type": "array",
+      "description": "One line per section S1-S8 of rubrics/security-implementation-rubric.md, when the spec carries that rubric.",
+      "items": { "type": "string" }
+    }
+  }
+}

@@ -1,0 +1,1 @@
+{"metaswarm":{"SessionStart":[{"type":"command","command":"./hooks/session-start.sh --antigravity","timeout":30}],"PreInvocation":[{"type":"command","command":"./hooks/explain-waiting.sh --antigravity","timeout":10}]}}

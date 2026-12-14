@@ -1,0 +1,10 @@
+{
+  "loggedIn": false,
+  "authMethod": "none",
+  "apiProvider": "firstParty",
+  "analyticsDisabled": false,
+  "projectsDirectory": "/tmp/metaswarm-probe/claudehome/.claude/projects",
+  "configDirectory": "/tmp/metaswarm-probe/claudehome/.claude",
+  "loginExpiresAt": null,
+  "consoleProfileSignInOffered": true
+}

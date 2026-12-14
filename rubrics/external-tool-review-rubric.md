@@ -85,6 +85,15 @@ The reviewer MUST check each of these against the spec:
 - [ ] No command injection, SQL injection, or XSS vectors
 - [ ] No unsafe file operations (path traversal, world-writable files)
 
+### 6. External Claims
+
+When the change documents or depends on an outside service's behaviour (vendor processes, platform settings, plan limits, certificate rules, setting names, lifetimes, error messages), check each such claim against the official docs and give the source URL in `evidence`. Report inside the findings; add no new keys.
+
+- WRONG (the official docs say otherwise): a finding with severity major, `protects:` the reader following the instruction, `blocker: yes`, if a reader would act on it.
+- UNVERIFIABLE (no official source reachable, for example no web access): a finding with severity minor, title starting `UNVERIFIABLE external claim:`, naming the URL it would need in `evidence`. It is not a blocker by itself; the orchestrator checks it before the commit or files a follow-up.
+- A reviewer that could not open the official source marks the claim UNVERIFIABLE, never WRONG from memory.
+- CONFIRMED claims need no finding.
+
 ## Evidence Requirements
 
 Every finding, whatever its severity, MUST include the six contract fields:

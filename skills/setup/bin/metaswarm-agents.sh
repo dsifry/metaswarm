@@ -4,11 +4,15 @@
 #   metaswarm-agents.sh generate [--force]   write .claude/agents/metaswarm-<role>.md
 #   metaswarm-agents.sh check                report hand-edited, stale, orphan, missing files
 #   metaswarm-agents.sh clean                remove generated files (header-bearing only)
-#   metaswarm-agents.sh resolve <role> [claude|codex|gemini]   print the configured model
+#   metaswarm-agents.sh resolve <role> [claude|codex|gemini|antigravity]   print the configured model
 #   metaswarm-agents.sh codex-models         print the strong/everyday Codex models from Codex's model list
 #   metaswarm-agents.sh refresh-codex [--if-template]   set the tiered roles' codex: values from that list
 #                                            (--if-template: only when models.yaml is the unmodified plugin template)
 #   metaswarm-agents.sh stale-codex          list codex: pins that are retired, legacy or unknown (exit 1)
+#   metaswarm-agents.sh antigravity-models   print the model ids agy lists (agy models; exit 1 without agy)
+#   metaswarm-agents.sh refresh-antigravity [--if-template]   replace antigravity: pins agy no longer lists
+#                                            (--if-template: a notice only; the template has no antigravity: keys)
+#   metaswarm-agents.sh stale-antigravity    list antigravity: pins that are not in agy's model list (exit 1)
 #
 # Can be sourced: resolve_role_model <role> <host> prints the configured model.
 # Bash 3.2 compatible (no associative arrays, no mapfile).
@@ -138,6 +142,12 @@ parse_models() {
             esac ;;
           codex|gemini)
             [ "$section" = roles ] || parse_error "$n" "unknown key '$key' under escalation" ;;
+          antigravity)
+            # The value goes to agy --model: an id only (no leading dash, no whitespace), and
+            # never a Claude model (agy lists them, metaswarm does not run them there).
+            [ "$section" = roles ] || parse_error "$n" "unknown key '$key' under escalation"
+            case "$val" in claude-*) parse_error "$n" "claude-* models are not allowed for antigravity" ;; esac
+            printf '%s' "$val" | LC_ALL=C grep -Eq '^[A-Za-z0-9][A-Za-z0-9._-]*$' || parse_error "$n" "invalid antigravity model id" ;;
           after_failures)
             [ "$section" = escalation ] || parse_error "$n" "unknown host key '$key'"
             printf '%s' "$val" | grep -Eq '^[0-9]+$' || parse_error "$n" "after_failures must be an integer" ;;
@@ -168,7 +178,7 @@ claude_model() {
 }
 
 # resolve_role_model <role> <host>: configured model, else the plugin default
-# (agents/<role>.md frontmatter for claude; empty for codex/gemini = adapter built-in).
+# (agents/<role>.md frontmatter for claude; empty for codex/gemini/antigravity = adapter built-in).
 resolve_role_model() {
   local m
   init_env
@@ -481,6 +491,172 @@ cmd_stale_codex() {
   else echo "Codex pins checked only for the retired default ($CM_REASON)"; fi
 }
 
+# --- Antigravity model list (agy models) ---
+
+# agy_model_ids: prints the ids agy lists (the first tab-separated field of each `agy models`
+# line; lines that are not a model id are dropped). Sets AG_REASON and returns 1 when agy is
+# missing, fails, takes longer than 30 s or lists nothing.
+agy_model_ids() {
+  local tmp pid dog rc=0 ids
+  AG_REASON=""
+  if ! command -v agy >/dev/null 2>&1; then AG_REASON="agy not found"; return 1; fi
+  tmp="$(mktemp 2>/dev/null)" || { AG_REASON="cannot create a temporary file"; return 1; }
+  agy models </dev/null >"$tmp" 2>/dev/null &
+  pid=$!
+  # The watchdog must not hold the caller's stdout or stderr open after this script exits.
+  ( sleep 30; kill "$pid" 2>/dev/null ) </dev/null >/dev/null 2>&1 &
+  dog=$!
+  wait "$pid" 2>/dev/null || rc=$?
+  kill "$dog" 2>/dev/null
+  wait "$dog" 2>/dev/null
+  if [ "$rc" -ne 0 ]; then rm -f "$tmp"; AG_REASON="agy models failed"; return 1; fi
+  ids="$(cut -f1 "$tmp" | LC_ALL=C grep -E '^[A-Za-z0-9][A-Za-z0-9._-]*$')"
+  rm -f "$tmp"
+  if [ -z "$ids" ]; then AG_REASON="agy models listed nothing"; return 1; fi
+  printf '%s\n' "$ids"
+}
+
+# The fallback for a pinned id agy no longer lists: the best listed tier in the order
+# Carbon > Neon > Hydrogen, at the pinned effort or the nearest lower one (xhigh > high > medium
+# > low; an id without an effort suffix starts at high). Only gemini-4-<tier>-<effort> ids are
+# ever picked. antigravity.sh carries the same rule (a test keeps the two answers equal).
+AGY_FALLBACK_AWK='
+  function agy_fallback(id,    n, parts, start, t, e, cand) {
+    n = split(id, parts, "-")
+    start = 2
+    if (parts[n] == "xhigh") start = 1
+    else if (parts[n] == "medium") start = 3
+    else if (parts[n] == "low") start = 4
+    for (t = 1; t <= 3; t++)
+      for (e = start; e <= 4; e++) {
+        cand = "gemini-4-" AGY_TIER[t] "-" AGY_EFFORT[e]
+        if (cand in AGY_LISTED) return cand
+      }
+    return ""
+  }
+  BEGIN {
+    AGY_TIER[1] = "carbon"; AGY_TIER[2] = "neon"; AGY_TIER[3] = "hydrogen"
+    AGY_EFFORT[1] = "xhigh"; AGY_EFFORT[2] = "high"; AGY_EFFORT[3] = "medium"; AGY_EFFORT[4] = "low"
+  }
+  FILENAME == LIST { if ($0 != "") AGY_LISTED[$0] = 1; next }'
+
+# agy_fallback_model <id> <list-file>: prints the fallback for <id>, or nothing when the list
+# has no gemini-4 tier at or below the pinned effort.
+agy_fallback_model() {
+  awk -v LIST="$2" -v ID="$1" "$AGY_FALLBACK_AWK"'
+    END { printf "%s", agy_fallback(ID) }' "$2"
+}
+
+cmd_antigravity_models() {
+  local ids
+  if ids="$(agy_model_ids)"; then printf '%s\n' "$ids"; return 0; fi
+  # A command substitution runs in a subshell, so ask again for the reason.
+  agy_model_ids >/dev/null || true
+  echo "${AG_REASON:-agy models unavailable}" >&2
+  return 1
+}
+
+cmd_refresh_antigravity() {
+  local flag="${1:-}" ids list_file="" temp_file="" changes_file="" real_path real_dir
+  case "$flag" in ""|--if-template) ;; *) echo "usage: metaswarm-agents.sh refresh-antigravity [--if-template]" >&2; return 64 ;; esac
+  if [ "$flag" = "--if-template" ]; then
+    echo "the metaswarm template has no antigravity: keys; nothing to refresh (the adapter's built-in tiers apply)"
+    return 0
+  fi
+  if [ ! -f "$MS_CONFIG" ]; then
+    if [ -e "$MS_CONFIG" ] || [ -L "$MS_CONFIG" ]; then
+      echo ".metaswarm/models.yaml is a broken symlink or not a regular file; not refreshing" >&2
+      return 1
+    fi
+    echo "no models.yaml — nothing to refresh"; return 0
+  fi
+  if [ ! -r "$MS_CONFIG" ]; then echo "cannot read .metaswarm/models.yaml (permission denied)" >&2; return 2; fi
+  parse_models
+  if ! ids="$(agy_model_ids)"; then
+    agy_model_ids >/dev/null || true
+    echo "agy model list unavailable (${AG_REASON:-unknown}); antigravity pins left as they are"
+    return 0
+  fi
+  # A symlinked models.yaml is rewritten in place at its real location; the link stays a link.
+  real_path="$(resolve_link "$MS_CONFIG")"
+  real_dir="$(dirname "$real_path")"
+  # Every write step is checked; on any failure models.yaml is left as it was.
+  refresh_fail() {
+    rm -f "$temp_file" "$changes_file" "$list_file"
+    echo "could not write $real_path: $1" >&2
+    return 1
+  }
+  list_file="$(mktemp 2>/dev/null)" || { list_file=""; refresh_fail "cannot create a temporary file"; return 1; }
+  printf '%s\n' "$ids" > "$list_file"
+  changes_file="$(mktemp 2>/dev/null)" || { changes_file=""; refresh_fail "cannot create a temporary file"; return 1; }
+  temp_file="$(mktemp "$real_path.XXXXXX" 2>/dev/null)" || { temp_file=""; refresh_fail "cannot create a temporary file in $real_dir"; return 1; }
+  # cp -p gives the temp file the original mode; the awk redirect below keeps it.
+  cp -p "$real_path" "$temp_file" 2>/dev/null || { refresh_fail "cannot copy the file mode"; return 1; }
+  # Rewrite only the value token of antigravity: lines under roles whose id agy does not list;
+  # everything else passes through. A trailing CR (CRLF files) is set aside and put back.
+  awk -v LIST="$list_file" -v CHG="$changes_file" "$AGY_FALLBACK_AWK"'
+    /^[^ #\r]/ { in_roles = ($0 ~ /^roles:/); role = "" }
+    in_roles && /^  [A-Za-z0-9_-]+:/ { r = $0; sub(/^  /, "", r); sub(/:.*/, "", r); role = r }
+    in_roles && role != "" && /^    antigravity:/ {
+      line = $0; cr = ""
+      if (line ~ /\r$/) { cr = "\r"; sub(/\r$/, "", line) }
+      rest = substr(line, 17)
+      match(rest, /^ */); sp = substr(rest, 1, RLENGTH); rest = substr(rest, RLENGTH + 1)
+      c = substr(rest, 1, 1); q = ""
+      if (c == "\"" || c == "\047") {
+        e = index(substr(rest, 2), c)
+        if (e > 0) { old = substr(rest, 2, e - 1); tail = substr(rest, e + 2); q = c } else { old = "" }
+      } else {
+        match(rest, /^[^ ]*/); old = substr(rest, 1, RLENGTH); tail = substr(rest, RLENGTH + 1)
+      }
+      if (old != "" && !(old in AGY_LISTED)) {
+        nv = agy_fallback(old)
+        if (nv != "") {
+          print "roles." role ".antigravity: " old " -> " nv > CHG
+          printf "    antigravity:%s%s%s%s%s%s\n", sp, q, nv, q, tail, cr
+          next
+        }
+      }
+    }
+    { print }
+  ' "$list_file" "$real_path" 2>/dev/null > "$temp_file" || {
+    # A read-only models.yaml makes the temp copy read-only too (cp -p), so the redirect above fails.
+    if [ -w "$real_path" ]; then refresh_fail "rewrite failed"; else refresh_fail "file is read-only"; fi
+    return 1
+  }
+  if [ -s "$changes_file" ]; then
+    mv "$temp_file" "$real_path" 2>/dev/null || { refresh_fail "cannot replace the file"; return 1; }
+    cat "$changes_file"
+  else
+    rm -f "$temp_file"
+    echo "antigravity pins already current (or no listed fallback for a stale pin: run stale-antigravity)"
+  fi
+  rm -f "$changes_file" "$list_file"
+  return 0
+}
+
+cmd_stale_antigravity() {
+  local line key model role ids stale=0
+  if [ ! -f "$MS_CONFIG" ]; then echo "no models.yaml"; return 0; fi
+  if [ ! -r "$MS_CONFIG" ]; then echo "cannot read .metaswarm/models.yaml (permission denied)" >&2; return 2; fi
+  parse_models
+  if ! ids="$(agy_model_ids)"; then
+    agy_model_ids >/dev/null || true
+    echo "agy model list unavailable (${AG_REASON:-unknown}); antigravity pins not checked" >&2
+    return 0
+  fi
+  while IFS= read -r line; do
+    case "$line" in roles.*.antigravity=*) ;; *) continue ;; esac
+    key="${line%%=*}"; model="${line#*=}"
+    role="${key#roles.}"; role="${role%.antigravity}"
+    if ! printf '%s\n' "$ids" | grep -qxF -- "$model"; then
+      echo "roles.$role.antigravity: $model — not in agy's model list"; stale=1
+    fi
+  done <<< "$MS_CFG"
+  [ "$stale" -eq 0 ] || return 1
+  echo "antigravity pins are current"
+}
+
 main() {
   init_env
   case "${1:-}" in
@@ -493,7 +669,10 @@ main() {
     codex-models) cmd_codex_models ;;
     refresh-codex) cmd_refresh_codex "${2:-}"; exit $? ;;
     stale-codex) cmd_stale_codex ;;
-    *) echo "usage: metaswarm-agents.sh generate [--force] | check | clean | resolve <role> [claude|codex|gemini] | codex-models | refresh-codex [--if-template] | stale-codex" >&2; exit 64 ;;
+    antigravity-models) cmd_antigravity_models ;;
+    refresh-antigravity) cmd_refresh_antigravity "${2:-}"; exit $? ;;
+    stale-antigravity) cmd_stale_antigravity ;;
+    *) echo "usage: metaswarm-agents.sh generate [--force] | check | clean | resolve <role> [claude|codex|gemini|antigravity] | codex-models | refresh-codex [--if-template] | stale-codex | antigravity-models | refresh-antigravity [--if-template] | stale-antigravity" >&2; exit 64 ;;
   esac
 }
 

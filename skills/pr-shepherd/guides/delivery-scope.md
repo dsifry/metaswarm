@@ -8,7 +8,7 @@ Optimize for getting testable software to users and accelerating learning.
 
 **Block delivery only for:**
 
-- a credible normal-usage failure
+- a credible normal-usage failure (including a wrong instruction a user would follow, such as a doc that misstates an outside service's behaviour)
 - a missing or contradictory requirement
 - a broken key happy path
 - an important error or recovery-path failure
@@ -67,6 +67,7 @@ Every review finding carries six core fields (the signal fields below are added 
 - **Title and description.** `title` is a single line of about 80 characters or fewer that names the finding. `description` is 1-3 sentences on what is wrong and why it matters. `evidence` stays the proof.
 - **Long titles.** A title over ~80 characters is advisory, not malformed: the orchestrator may truncate it for tables, but never re-requests or escalates a finding over title length.
 - **Verdict.** FAIL only if there is at least one `blocker: yes` finding; otherwise PASS. The design gate keeps APPROVED/NEEDS_REVISION, and NEEDS_REVISION follows the same rule as FAIL.
+- **UNVERIFIABLE external claims.** A claim about an outside service that a reviewer marked UNVERIFIABLE (for example, no web access) never blocks by itself; a reviewer that could not open the official source marks UNVERIFIABLE, never WRONG from memory. Before the commit the orchestrator checks it against the official docs, or files a follow-up.
 - **Findings without `protects` are advisory.** A critical or major finding that cannot name the credible user scenario or explicit requirement it protects is advisory, not a blocker. It becomes a follow-up.
 - **Mapping from existing check tables.** Rubric tables keep their wording and are read as:
   - "BLOCKING if …" checks produce critical or major findings. They block only with `protects`. A rubric entry is not itself a requirement: `protects` names a DoD item, the spec, a credible user scenario, or a written project standard (CLAUDE.md, coding standards, lint or tsconfig settings).
@@ -178,7 +179,7 @@ The orchestrator keeps the round history and writes it after every round, one fi
 
 ```bash
 # HISTORY is the path of the review-history file, e.g. HISTORY=.beads/context/review-history/<file>.json
-RR=lib/review-rule.js; { [ -f ./lib/review-rule.js ] && grep -q '"name": *"metaswarm"' package.json 2>/dev/null; } || { RR="${CLAUDE_PLUGIN_ROOT:-$(dirname "$(dirname "$(command -v metaswarm-agents.sh 2>/dev/null)")")}/lib/review-rule.js"; [ -f "$RR" ] || RR=lib/review-rule.js; }; node "$RR" "$HISTORY"
+RR=lib/review-rule.js; { [ -f ./lib/review-rule.js ] && grep -q '"name": *"metaswarm"' package.json 2>/dev/null; } || { RR="${ANTIGRAVITY_AGENT:+${PLUGIN_ROOT:-$HOME/.gemini/config/plugins/metaswarm}}"; RR="${RR:-${CLAUDE_PLUGIN_ROOT:-$(dirname "$(dirname "$(command -v metaswarm-agents.sh 2>/dev/null)")")}}/lib/review-rule.js"; [ -f "$RR" ] || RR=lib/review-rule.js; }; node "$RR" "$HISTORY"
 ```
 
 It prints `{line, action, signals, capHit}` and exits 0. `signals` is a list of `{id, detail}`. It computes PASS (line 1), clarify (line 2, from C1–C4), the cap (line 3) and the iterate lines (6 and 7). Recurring or disputed (line 4) and overengineering (line 5) need judgement, so they arrive as the per-round booleans. A `closed` file returns `action: closed` with no rule evaluation, and `clarify-pending` returns `action: re-ask` with `line` 2 and the current signals. `capHit` is true when the round is 10 or later, whichever line wins.
@@ -205,7 +206,7 @@ The helper exits 2 on bad input:
 
 Omit a field you do not know rather than writing `null`: `null` fails validation for the validated fields, and only `mergedInto` and `pendingClarify` accept it. On exit 2, fix the history file and run the helper again. Apply the rule by hand only if the helper cannot run.
 
-This guide's rule block is authoritative and the helper implements it; a test compares the guide's rule block with the helper's exported `RULE_LINES`. A disagreement is a bug to fix, not a tie for the orchestrator to break. The command uses `lib/review-rule.js` in the current repo when that repo is metaswarm (`./lib/review-rule.js` exists and `package.json` is named `metaswarm`), so developing metaswarm never runs an older installed copy. Otherwise it takes the plugin root from `CLAUDE_PLUGIN_ROOT` if it is set, or from `metaswarm-agents.sh` on PATH (the plugin `bin/`), and falls back to `lib/review-rule.js` in the current repo. If neither file exists or Node is unavailable (a Codex symlink install has no `lib/`), the orchestrator applies the rule by hand.
+This guide's rule block is authoritative and the helper implements it; a test compares the guide's rule block with the helper's exported `RULE_LINES`. A disagreement is a bug to fix, not a tie for the orchestrator to break. The command uses `lib/review-rule.js` in the current repo when that repo is metaswarm (`./lib/review-rule.js` exists and `package.json` is named `metaswarm`), so developing metaswarm never runs an older installed copy. Otherwise it takes the plugin root from `CLAUDE_PLUGIN_ROOT` if it is set, or from `metaswarm-agents.sh` on PATH (the plugin `bin/`) (inside Antigravity, the plugin's own directory first), and falls back to `lib/review-rule.js` in the current repo. If neither file exists or Node is unavailable (a Codex symlink install has no `lib/`), the orchestrator applies the rule by hand.
 
 ## Follow-ups
 

@@ -5,9 +5,19 @@
 # Requires:  gemini CLI (https://github.com/google-gemini/gemini-cli)
 #
 # Usage:
-#   gemini.sh health [--role <role>]
-#   gemini.sh implement --worktree <path> --prompt-file <path> [--context-dir <dir>] [--timeout <secs>] [--attempt <n>] [--role <role>]
-#   gemini.sh review   --worktree <path> --rubric-file <path> --spec-file <path> [--timeout <secs>] [--attempt <n>] [--role <role>]
+#   gemini.sh health [--role <role>] [--host <host>]
+#   gemini.sh implement --worktree <path> --prompt-file <path> [--context-dir <dir>] [--timeout <secs>] [--attempt <n>] [--role <role>] [--host <host>]
+#   gemini.sh review   --worktree <path> --rubric-file <path> --spec-file <path> [--timeout <secs>] [--attempt <n>] [--role <role>] [--host <host>]
+#
+# Deprecated for consumer plans (0.99.3): use the antigravity adapter. Kept for API-key and
+# enterprise users. implement and review print one deprecation line on stderr; health prints it
+# only when adapters.gemini.enabled is true.
+#
+# --host <claude|codex|antigravity|gemini> names the orchestrating CLI (see bin/metaswarm-host.sh).
+# Under a host of the same model family (an Antigravity or Gemini CLI host) health reports
+# "unavailable" with reason "same family as host", and implement/review refuse with error_type
+# "same_family". implement/review also refuse with "nested_run" when called from inside an
+# adapter run.
 
 set -euo pipefail
 
@@ -22,6 +32,7 @@ source "$(cd "$(dirname "$0")" && pwd)/_common.sh"
 TOOL_NAME="gemini"
 TOOL_CMD="gemini"
 DEFAULT_MODEL="pro"
+DEPRECATION_LINE="gemini.sh is deprecated for consumer plans: set adapters.antigravity.enabled: true in .metaswarm/external-tools.yaml (coding also needs your own consent); see 'Upgrading to 0.99.3' in docs/README.antigravity.md"
 
 # =========================================================================
 # health — Preflight check
@@ -33,9 +44,28 @@ cmd_health() {
   local status="ready"
   local version="unknown"
   local auth_valid=false
+  local reason=""
+
+  # Deprecation notice, only for a project that still has this adapter switched on. The exit
+  # code of the config read is checked before its value: an unreadable config is not "enabled".
+  local gemini_enabled=""
+  if gemini_enabled="$(ms_config_value "adapters.gemini.enabled")" && [[ "$gemini_enabled" == "true" ]]; then
+    printf '%s\n' "$DEPRECATION_LINE" >&2
+  fi
+
+  # Same model family as the host: this adapter is not a cross-model reviewer here. A lookup
+  # that fails leaves health as it was before 0.99.3, with a warning on stderr.
+  family_check "$TOOL_NAME"
+  print_warnings_stderr
+  if [[ "$XT_FAMILY_CHECK" == "same" ]]; then reason="same family as host"; fi
 
   # Check if gemini binary exists
   if ! command -v "$TOOL_CMD" >/dev/null 2>&1; then
+    if [[ -n "$reason" ]]; then
+      printf '{"tool":"%s","status":"unavailable","version":"not_installed","auth_valid":false,"model":"%s","reason":"%s"}\n' \
+        "$TOOL_NAME" "$model" "$reason"
+      return 0
+    fi
     printf '{"tool":"%s","status":"unavailable","version":"not_installed","auth_valid":false,"model":"%s"}\n' \
       "$TOOL_NAME" "$model"
     return 0
@@ -66,6 +96,9 @@ cmd_health() {
   if [[ "$auth_valid" == "false" ]]; then
     status="unavailable"
   fi
+  if [[ -n "$reason" ]]; then
+    status="unavailable"
+  fi
 
   # Emit health JSON
   if command -v jq >/dev/null 2>&1; then
@@ -75,7 +108,12 @@ cmd_health() {
       --arg version "$version" \
       --argjson auth_valid "$auth_valid" \
       --arg model "$model" \
-      '{tool: $tool, status: $status, version: $version, auth_valid: $auth_valid, model: $model}'
+      --arg reason "$reason" \
+      '{tool: $tool, status: $status, version: $version, auth_valid: $auth_valid, model: $model}
+       + (if $reason == "" then {} else {reason: $reason} end)'
+  elif [[ -n "$reason" ]]; then
+    printf '{"tool":"%s","status":"%s","version":"%s","auth_valid":%s,"model":"%s","reason":"%s"}\n' \
+      "$TOOL_NAME" "$status" "$version" "$auth_valid" "$model" "$reason"
   else
     printf '{"tool":"%s","status":"%s","version":"%s","auth_valid":%s,"model":"%s"}\n' \
       "$TOOL_NAME" "$status" "$version" "$auth_valid" "$model"
@@ -87,6 +125,12 @@ cmd_health() {
 # =========================================================================
 cmd_implement() {
   parse_args "$@"
+  printf '%s\n' "$DEPRECATION_LINE" >&2
+  # Refusals come first, before anything is resolved or run: a nested call from inside an
+  # adapter run, then an adapter of the host's own model family.
+  refuse_if_nested "$TOOL_NAME" "implement" "$DEFAULT_MODEL" "$XT_ATTEMPT" || return 1
+  refuse_if_same_family "$TOOL_NAME" "implement" "$DEFAULT_MODEL" "$XT_ATTEMPT" || return 1
+  print_warnings_stderr
   local model
   model="$(resolve_model "$TOOL_NAME" "$XT_ROLE")" || return 1
 
@@ -130,6 +174,7 @@ cmd_implement() {
       PATH="$PATH" \
       GEMINI_API_KEY="${GEMINI_API_KEY:-}" \
       GOOGLE_APPLICATION_CREDENTIALS="${GOOGLE_APPLICATION_CREDENTIALS:-}" \
+      METASWARM_ADAPTER_RUN=1 \
     "$TOOL_CMD" \
       --yolo \
       --output-format json \
@@ -143,14 +188,11 @@ cmd_implement() {
   end_time="$(date +%s)"
   local duration=$(( end_time - start_time ))
 
-  # Save raw output to log directory
-  mkdir -p "$LOG_DIR"
+  # Save raw output to log directory (private: directory 700, file 600)
   local log_timestamp
   log_timestamp="$(date +%Y%m%dT%H%M%S)"
-  local raw_log_file="${LOG_DIR}/${TOOL_NAME}-implement-${log_timestamp}.json"
-  if [[ -f "$stdout_file" ]]; then
-    cp "$stdout_file" "$raw_log_file"
-  fi
+  local raw_log_file
+  raw_log_file="$(save_raw_log "$stdout_file" "${TOOL_NAME}-implement-${log_timestamp}" "json")"
 
   # Handle errors
   if [[ "$exit_code" -ne 0 ]]; then
@@ -236,6 +278,12 @@ cmd_implement() {
 # =========================================================================
 cmd_review() {
   parse_args "$@"
+  printf '%s\n' "$DEPRECATION_LINE" >&2
+  # Refusals come first, before anything is resolved or run: a nested call from inside an
+  # adapter run, then an adapter of the host's own model family.
+  refuse_if_nested "$TOOL_NAME" "review" "$DEFAULT_MODEL" "$XT_ATTEMPT" || return 1
+  refuse_if_same_family "$TOOL_NAME" "review" "$DEFAULT_MODEL" "$XT_ATTEMPT" || return 1
+  print_warnings_stderr
   local model
   model="$(resolve_model "$TOOL_NAME" "$XT_ROLE")" || return 1
 
@@ -355,6 +403,7 @@ PROMPT_EOF
       PATH="$PATH" \
       GEMINI_API_KEY="${GEMINI_API_KEY:-}" \
       GOOGLE_APPLICATION_CREDENTIALS="${GOOGLE_APPLICATION_CREDENTIALS:-}" \
+      METASWARM_ADAPTER_RUN=1 \
     "$TOOL_CMD" \
       --sandbox \
       --output-format json \
@@ -367,14 +416,11 @@ PROMPT_EOF
   end_time="$(date +%s)"
   local duration=$(( end_time - start_time ))
 
-  # Save raw output to log directory
-  mkdir -p "$LOG_DIR"
+  # Save raw output to log directory (private: directory 700, file 600)
   local log_timestamp
   log_timestamp="$(date +%Y%m%dT%H%M%S)"
-  local raw_log_file="${LOG_DIR}/${TOOL_NAME}-review-${log_timestamp}.json"
-  if [[ -f "$stdout_file" ]]; then
-    cp "$stdout_file" "$raw_log_file"
-  fi
+  local raw_log_file
+  raw_log_file="$(save_raw_log "$stdout_file" "${TOOL_NAME}-review-${log_timestamp}" "json")"
 
   # Handle errors
   if [[ "$exit_code" -ne 0 ]]; then
@@ -460,11 +506,13 @@ Options (implement):
   --prompt-file <path>    Path to the prompt file (required)
   --context-dir <dir>     Restrict changes to this directory
   --role <role>           metaswarm role; model from .metaswarm/models.yaml
+  --host <host>           the orchestrating CLI (claude|codex|antigravity|gemini)
   --timeout <seconds>     Command timeout (default: 300)
   --attempt <n>           Attempt number (default: 1)
 
 Options (health):
   --role <role>           metaswarm role; model from .metaswarm/models.yaml
+  --host <host>           the orchestrating CLI (claude|codex|antigravity|gemini)
 
 Options (review):
   --worktree <path>       Path to the git worktree (required)
@@ -473,6 +521,7 @@ Options (review):
   --timeout <seconds>     Command timeout (default: 300)
   --attempt <n>           Attempt number (default: 1)
   --role <role>           metaswarm role; model from .metaswarm/models.yaml
+  --host <host>           the orchestrating CLI (claude|codex|antigravity|gemini)
 USAGE
     exit 1
     ;;

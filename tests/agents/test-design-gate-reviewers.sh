@@ -191,7 +191,7 @@ echo "(i) stated agent and rubric counts match the files"
 # ---------------------------------------------------------------------------
 AGENTS_N="$(ls "$REPO_ROOT"/agents/*.md | wc -l | tr -d ' ')"
 RUBRICS_N="$(ls "$REPO_ROOT"/rubrics/*.md | wc -l | tr -d ' ')"
-for f in .claude-plugin/plugin.json .codex-plugin/plugin.json gemini-extension.json README.md; do
+for f in .claude-plugin/plugin.json .codex-plugin/plugin.json .antigravity-plugin/plugin.json gemini-extension.json README.md; do
   grep -q -F -e "$AGENTS_N agents" "$REPO_ROOT/$f" && pass "$f states $AGENTS_N agents" || fail "$f states $AGENTS_N agents"
 done
 grep -q -F -e "$RUBRICS_N quality review rubrics" "$REPO_ROOT/README.md" \
@@ -213,7 +213,7 @@ fr="$(cd "$REPO_ROOT" && ls rubrics/*.md | sort)"
 [ "$ur" = "$fr" ] && pass "USAGE.md rubric table lists exactly rubrics/*.md ($RUBRICS_N)" \
   || fail "USAGE.md rubric table differs from rubrics/*.md: $(diff <(echo "$fr") <(echo "$ur") | grep '^[<>]' | tr '\n' ' ')"
 # Drift guard: every two-digit agent count and every rubric count stated anywhere equals the files.
-CNT_EXCLUDES=(':!CHANGELOG.md' ':!docs/plans/' ':!docs/handoffs/' ':!.beads/' ':!tests/')
+CNT_EXCLUDES=(':!CHANGELOG.md' ':!docs/plans/' ':!docs/superpowers/' ':!docs/handoffs/' ':!.beads/' ':!tests/')
 bad=""
 while IFS= read -r hit; do
   [ -n "$hit" ] || continue
@@ -253,6 +253,7 @@ STALE_RE=(
 STALE_EXCLUDES=(
   ':!CHANGELOG.md'
   ':!docs/plans/'
+  ':!docs/superpowers/'
   ':!docs/handoffs/'
   ':!.beads/'
   ':!tests/'
