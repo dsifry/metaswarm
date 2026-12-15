@@ -564,6 +564,12 @@ load_settings() {
   # worktree of a bare or separate-git-dir repository) reads this checkout's own.
   if [ "$2" != "$3" ] && [ "$(basename "$3")" = .git ]; then
     main="$(dirname "$3")"
+    # As metaswarm-host.sh: no config there but one in this worktree means the main checkout
+    # cannot be trusted (a separate git dir itself named .git), so fail closed.
+    if [ ! -e "$main/.metaswarm/external-tools.yaml" ] && [ ! -L "$main/.metaswarm/external-tools.yaml" ] &&
+      { [ -e "$1/.metaswarm/external-tools.yaml" ] || [ -L "$1/.metaswarm/external-tools.yaml" ]; }; then
+      die "cannot locate the main checkout: git reports $main, which has no .metaswarm/external-tools.yaml while this worktree has one; create the file there"
+    fi
   else
     main="$1"
   fi

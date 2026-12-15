@@ -266,7 +266,9 @@ family_check() {
 #   resolves to its main checkout; a submodule to itself), so a run in a worktree reads the committed
 #   config. Run it before any cd into the adapter worktree, and pass the result to every
 #   ms_host config|reviewers call as --config. Returns 1 and prints nothing outside a git work
-#   tree. The file itself may be missing: that means "nothing configured".
+#   tree, and in a linked worktree whose main checkout cannot be located (the computed one has
+#   no config but this worktree has one: a separate git dir itself named .git). The file itself
+#   may be missing: that means "nothing configured".
 #
 # ms_config_value <key>
 #   Prints the JSON value of one key (null when unset) through metaswarm-host.sh config, using
@@ -275,7 +277,7 @@ family_check() {
 #   unreadable config is never taken for an unset key.
 # ---------------------------------------------------------------------------
 ms_config_path() {
-  local common gitdir root
+  local common gitdir root top
   common="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || return 1
   if [[ -z "$common" || "$common" != /* || "$common" == *$'\n'* ]]; then return 1; fi
   gitdir="$(git rev-parse --path-format=absolute --git-dir 2>/dev/null)" || return 1
@@ -287,6 +289,14 @@ ms_config_path() {
   # config). No top level fails, so a narrowed allowed_commands is never silently read as "unset".
   if [[ "$gitdir" != "$common" && "$(basename "$common")" == .git ]]; then
     root="$(dirname "$common")"
+    # As metaswarm-host.sh: no config there but one in this worktree means the main checkout
+    # cannot be trusted (a separate git dir itself named .git), so fail closed.
+    if [[ ! -e "$root/.metaswarm/external-tools.yaml" && ! -L "$root/.metaswarm/external-tools.yaml" ]]; then
+      top="$(git rev-parse --show-toplevel 2>/dev/null)" || top=""
+      if [[ -n "$top" && ( -e "$top/.metaswarm/external-tools.yaml" || -L "$top/.metaswarm/external-tools.yaml" ) ]]; then
+        return 1
+      fi
+    fi
   else
     root="$(git rev-parse --show-toplevel 2>/dev/null)" || return 1
   fi

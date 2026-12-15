@@ -371,6 +371,17 @@ git -C "$R" commit -q -am broken
 impl; refused "a malformed external-tools.yaml" config_error
 (cd "$TMP_BASE" && PATH="$FAKE:$SAFE_PATH" bash "$AD/antigravity.sh" implement --host claude --worktree "$R" --prompt-file "$PROMPT" >"$TMP_BASE/out" 2>/dev/null); RC=$?
 OUT="$(cat "$TMP_BASE/out")"; refused "implement started outside a git repository (no config to read)" config_error
+# A linked worktree of a repository whose separate git dir is itself named .git: the main checkout
+# cannot be found, so a worktree-local allowed_commands is refused, never dropped (run unrestricted).
+mkdir -p "$TMP_BASE/dg-dir"
+git init -q --separate-git-dir "$TMP_BASE/dg-dir/.git" "$TMP_BASE/dg-main"
+mkdir -p "$TMP_BASE/dg-main/.metaswarm"
+printf 'adapters:\n  antigravity:\n    enabled: true\n    allowed_commands: ["npm test"]\n' > "$TMP_BASE/dg-main/.metaswarm/external-tools.yaml"
+git -C "$TMP_BASE/dg-main" add -A
+git -C "$TMP_BASE/dg-main" -c user.name=t -c user.email=t@example.invalid -c core.hooksPath=/dev/null commit -q -m seed
+git -C "$TMP_BASE/dg-main" worktree add -q -b dg-wt "$TMP_BASE/dg-wt" HEAD
+run_ad "$TMP_BASE/dg-wt" implement --host claude --worktree "$TMP_BASE/dg-wt" --prompt-file "$PROMPT"
+refused "a linked worktree whose main checkout cannot be found (separate git dir named .git)" config_error
 
 # tool_not_installed comes before consent_required, unpinned_tools and auth_expired.
 mkrepo noconsent

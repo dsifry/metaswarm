@@ -658,6 +658,44 @@ for row in "$TMP_BASE/cfg-bare-wt|$T_PHYS/cfg-bare-wt|linked worktree of a bare 
   check "$label: ms_config_path and metaswarm-host.sh's default path name the same file (got: $OUT)" "$?"
   if [ -e "$TMP_BASE/cfg.keep" ]; then mv "$TMP_BASE/cfg.keep" "$want/.metaswarm/external-tools.yaml"; else rm -f "$want/.metaswarm/external-tools.yaml"; fi
 done
+# 7: a repository whose separate git dir is itself named .git (<dir>/.git, outside the checkout).
+# Git records no way back to the checkout, so from a linked worktree the "main checkout" looks
+# like <dir>. With no config at <dir> but one in the worktree, every reader fails closed (never
+# reads "unset", so a narrowed allowed_commands is never dropped).
+mkdir -p "$TMP_BASE/cfg-dg-dir"
+git init -q --separate-git-dir "$TMP_BASE/cfg-dg-dir/.git" "$TMP_BASE/cfg-dg"
+mkdir -p "$TMP_BASE/cfg-dg/.metaswarm"
+printf 'adapters:\n  antigravity:\n    allowed_commands: ["npm test"]\n' > "$TMP_BASE/cfg-dg/.metaswarm/external-tools.yaml"
+git -C "$TMP_BASE/cfg-dg" add -A
+git -C "$TMP_BASE/cfg-dg" -c user.name=t -c user.email=t@example.invalid commit -q -m seed
+git -C "$TMP_BASE/cfg-dg" worktree add -q -b dg-wt "$TMP_BASE/cfg-dg-wt" HEAD
+CM_DIR="$TMP_BASE/cfg-dg-wt" cm 'rc=0; p="$(ms_config_path)" || rc=$?; printf "%s|%s" "$rc" "$p"'
+[ "${OUT%%|*}" != 0 ] && [ -z "${OUT#*|}" ]
+check "separate git dir named .git, linked worktree, no config at its parent: ms_config_path fails closed (got: $OUT)" "$?"
+CM_DIR="$TMP_BASE/cfg-dg-wt" cm 'rc=0; v="$(ms_config_value adapters.antigravity.allowed_commands)" || rc=$?; printf "%s|%s" "$rc" "$v"'
+[ "${OUT%%|*}" = 2 ] && [ -z "${OUT#*|}" ]
+check "the same: allowed_commands is unreadable (exit 2, no value), never read as unset (got: $OUT)" "$?"
+CM_DIR="$TMP_BASE/cfg-dg-wt" cm 'ms_host config adapters.antigravity.allowed_commands'
+[ "$RC" = 2 ] && [ -z "$OUT" ] && printf '%s' "$ERR" | grep -qF 'cannot locate the main checkout; pass --config <path>'
+check "the same: metaswarm-host.sh config fails closed with 'pass --config <path>' (got: $RC $ERR)" "$?"
+# 7b: the same layout with a config at the computed path reads it (unchanged behaviour).
+DG_PHYS="$(cd -P "$TMP_BASE/cfg-dg-dir" && pwd -P)"
+mkdir -p "$TMP_BASE/cfg-dg-dir/.metaswarm"
+printf 'adapters:\n  codex:\n    timeout_seconds: 777\n' > "$TMP_BASE/cfg-dg-dir/.metaswarm/external-tools.yaml"
+CM_DIR="$TMP_BASE/cfg-dg-wt" cm 'p="$(ms_config_path)" && printf "%s|%s|%s" "$p" "$(ms_host config adapters.codex.timeout_seconds --config "$p" | jq -c .value)" "$(ms_host config adapters.codex.timeout_seconds | jq -c .value)"'
+[ "$RC" -eq 0 ] && [ "$OUT" = "$DG_PHYS/.metaswarm/external-tools.yaml|777|777" ]
+check "the same with a config at the computed path: both read it (got: $OUT)" "$?"
+# 8: paths with a space: a linked worktree of a normal repository still reads the main checkout's file.
+mkdir -p "$TMP_BASE/with space"
+git init -q "$TMP_BASE/with space/main"
+mkdir -p "$TMP_BASE/with space/main/.metaswarm"
+printf 'adapters:\n  codex:\n    timeout_seconds: 888\n' > "$TMP_BASE/with space/main/.metaswarm/external-tools.yaml"
+git -C "$TMP_BASE/with space/main" -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m seed
+git -C "$TMP_BASE/with space/main" worktree add -q -b sp-wt "$TMP_BASE/with space/wt" HEAD
+SP_PHYS="$(cd -P "$TMP_BASE/with space/main" && pwd -P)"
+CM_DIR="$TMP_BASE/with space/wt" cm 'p="$(ms_config_path)" && printf "%s|%s|%s" "$p" "$(ms_host config adapters.codex.timeout_seconds --config "$p" | jq -c .value)" "$(ms_host config adapters.codex.timeout_seconds | jq -c .value)"'
+[ "$RC" -eq 0 ] && [ "$OUT" = "$SP_PHYS/.metaswarm/external-tools.yaml|888|888" ]
+check "a path with a space: the linked worktree reads the main checkout's file (got: $OUT)" "$?"
 printf 'adapters:\n  antigravity:\n    allowed_commands: &x [a]\n' > "$MAIN/.metaswarm/external-tools.yaml"
 CM_DIR="$TMP_BASE/linked-wt" cm 'rc=0; v="$(ms_config_value adapters.antigravity.allowed_commands)" || rc=$?; printf "%s|%s" "$rc" "$v"'
 [ "${OUT%%|*}" != 0 ] && [ -z "${OUT#*|}" ]; check "ms_config_value: an unreadable config fails with no value (never 'unset')" "$?"

@@ -252,7 +252,7 @@ require_git_231() {
 # adapters and the snapshot agree from every linked worktree. Outside a git repository (or
 # without git) it is the current directory's, as the other metaswarm tools do.
 default_config_path() {
-  local common gitdir root
+  local common gitdir root top
   if ! command -v git >/dev/null 2>&1; then printf '%s\n' "$PWD/.metaswarm/external-tools.yaml"; return 0; fi
   require_git_231
   common="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || common=""
@@ -261,6 +261,15 @@ default_config_path() {
   if [ "$gitdir" != "$common" ] && [ "$(basename "$common")" = .git ]; then
     # A linked worktree of a normal repository: the main checkout holds the committed config.
     root="$(dirname "$common")"
+    # Git records no way back from a separate git dir that is itself named .git, so <dir>/.git
+    # looks like a main checkout <dir>. When that has no config but this worktree has one, the
+    # main checkout cannot be trusted: fail closed rather than read "nothing configured".
+    if [ ! -e "$root/.metaswarm/external-tools.yaml" ] && [ ! -L "$root/.metaswarm/external-tools.yaml" ]; then
+      top="$(git rev-parse --show-toplevel 2>/dev/null)" || top=""
+      if [ -n "$top" ] && { [ -e "$top/.metaswarm/external-tools.yaml" ] || [ -L "$top/.metaswarm/external-tools.yaml" ]; }; then
+        die "cannot locate the main checkout; pass --config <path>"
+      fi
+    fi
   else
     # The main checkout, a submodule, or a linked worktree of a bare repository or of one with a
     # separate git dir (no main checkout to find): this checkout's top level.

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.99.4
+
+### Fixed
+
+- **A linked worktree whose main checkout cannot be located now stops instead of reading no config.** In a linked worktree where metaswarm cannot be sure where the main checkout is (for example a repository whose separate git directory is itself named `.git`, such as `git init --separate-git-dir=<dir>/.git`), the host (`metaswarm-host.sh`), the adapters and the change check (`metaswarm-snapshot.sh`) now stop with "cannot locate the main checkout" (the host adds "pass --config <path>"; the adapters refuse with `config_error`) instead of silently reading no config, which could drop a narrowed `allowed_commands`. Git keeps no link back to that checkout, so metaswarm treats the case as unknown: it stops when the computed main checkout has no `.metaswarm/external-tools.yaml` but the worktree has one. A config at the computed path is still read.
+- **The 0.99.3 changelog now lists the fixes made during PR review.**
+
 ## 0.99.3
 
 ### Added
@@ -31,7 +38,7 @@
 - **Setup, update and status prompts on Gemini CLI and `agy` set `PLUGIN_ROOT`** before they look up `metaswarm-agents.sh`, which exited 127 without it (ms-dkl.1).
 - **Adapter commits no longer fail without a git identity.** On a machine with no `user.name`/`user.email` (fresh Linux, CI, containers, a sandboxed `HOME`), an `antigravity` or `claude` implement run failed with `tool_crash` "the adapter could not commit the run's changes". The commit now uses the tool's author identity for that one commit; a configured identity is still the committer.
 - **The consent store is locked from read to write.** Two sessions accepting or revoking at once could lose an update, including a just-revoked consent. The lock is a file created with an exclusive open, because `mkdir` is not atomic everywhere (uutils coreutils on Ubuntu 25.10 and later).
-- **Config, snapshot and cleanup agree on the main checkout.** Submodules and linked worktrees of bare or `--separate-git-dir` repositories read their own `.metaswarm/external-tools.yaml`; before, a submodule silently dropped a narrowed `allowed_commands`, and those worktrees refused to run.
+- **Config, snapshot and cleanup agree on the main checkout** (except when the separate git directory is itself named `.git`; see 0.99.4). Submodules and linked worktrees of bare or `--separate-git-dir` repositories read their own `.metaswarm/external-tools.yaml`; before, a submodule silently dropped a narrowed `allowed_commands`, and those worktrees refused to run.
 - **The read-only change check sees re-staged content.** A partially staged file whose staged content changed, with the same working-tree bytes, now counts as a change, with no command-line length limit for large staged sets.
 - **Antigravity's research roles get web search and page reading** (`search_web`, `read_url_content`). `/external-tools-health` sets its variables in every shell block, and adapter health reports a failed environment build as such, not as "not found on PATH".
 

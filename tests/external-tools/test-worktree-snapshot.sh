@@ -1563,6 +1563,27 @@ printf 'r\n' > "$SD/r.txt"; G -C "$SD" add -A; G -C "$SD" commit -q -m c
 layout_row "separate git dir repo" "$SD" "$SD"
 G -C "$SD" worktree add -q "$LAY/sep-wt" -b wts
 layout_row "separate git dir linked worktree" "$LAY/sep-wt" "$LAY/sep-wt"
+# 7 separate git dir itself named .git: from a linked worktree the main checkout cannot be found
+# (git sees <dir> as it). The worktree has its own config and <dir> has none: fail closed.
+mkdir -p "$LAY/dg-dir"
+DGW="$LAY/dgwork"; G init -q --separate-git-dir "$LAY/dg-dir/.git" "$DGW"
+mkdir -p "$DGW/.metaswarm"; printf '%s' "$CFGTXT" > "$DGW/.metaswarm/external-tools.yaml"
+printf 'r\n' > "$DGW/r.txt"; G -C "$DGW" add -A; G -C "$DGW" commit -q -m c
+G -C "$DGW" worktree add -q "$LAY/dg-wt" -b wtdg
+snap "$LAY/dg-wt"
+[ "$RC" = 2 ] && printf '%s' "$ERR" | grep -qF 'cannot locate the main checkout'
+check "separate git dir named .git, linked worktree, no config at its parent: the snapshot fails closed" $?
+hrc=0; (cd "$LAY/dg-wt" && env PATH="$RUNPATH" "$BASH" "$HOSTSH_T" config snapshot.exempt >/dev/null 2>&1) || hrc=$?
+[ "$hrc" = 2 ]; check "the same: metaswarm-host.sh fails closed too" $?
+# 7b the same with a config at the computed path: both read it.
+mkdir -p "$LAY/dg-dir/.metaswarm"; printf '%s' "$CFGTXT" > "$LAY/dg-dir/.metaswarm/external-tools.yaml"
+layout_row "separate git dir named .git with a config at its parent" "$LAY/dg-wt" "$LAY/dg-dir"
+# 8 paths with a space: a normal linked worktree reads the main checkout's config.
+SPM="$LAY/with space/main"; mkdir -p "$LAY/with space"; G init -q "$SPM"
+printf 'r\n' > "$SPM/r.txt"; G -C "$SPM" add -A; G -C "$SPM" commit -q -m c
+mkdir -p "$SPM/.metaswarm"; printf '%s' "$CFGTXT" > "$SPM/.metaswarm/external-tools.yaml"
+G -C "$SPM" worktree add -q "$LAY/with space/wt" -b wtsp
+layout_row "a path with a space (normal linked worktree)" "$LAY/with space/wt" "$SPM"
 
 echo "== a large staged set does not overflow the argument limit"
 BIG="$LAY/big"; G init -q "$BIG"; printf 's\n' > "$BIG/seed"; G -C "$BIG" add -A; G -C "$BIG" commit -q -m c
