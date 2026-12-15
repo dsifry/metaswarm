@@ -376,7 +376,7 @@ The new adapters add optional keys; existing consumers ignore them:
 - `message`: a one-line human explanation on an error envelope (for `same_family` it names the host and the usable adapters).
 - `verdict`: a review's structured verdict, copied unchanged from the tool (shared schema `skills/external-tools/review-verdict.schema.json`).
 
-When `agy` is newer than the tested range, `health` reports `ready` with a warning and only review refuses (`unpinned_tools`); implement still runs. Under `acceptEdits`, Claude Code auto-approves some file commands (for example `touch`) whatever `allowed_commands` says: the scope check after the run is the boundary, not the allow list.
+When `agy` is newer than the tested range, `health` reports `ready` with a warning and only review refuses (`unpinned_tools`); implement still runs. Under `acceptEdits`, Claude Code auto-approves some file commands (for example `touch`) whatever `allowed_commands` says: the scope check after the run is the boundary, not the allow list. A `claude` implement run gets no allow rule for `Edit` or `Write`, so Claude Code's file tools write only inside the worktree (reads work anywhere); a `permission_denied` message names the denied tool and its target. With the default `allowed_commands` (any command) the shell can still write anywhere, so this limit matters most when `allowed_commands` is narrowed.
 
 ## Read-only change check
 

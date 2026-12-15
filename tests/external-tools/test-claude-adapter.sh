@@ -103,6 +103,9 @@ calls_of() { # <first argument>: how many claude calls started with it
 }
 # allowed_tools: the argv elements after --allowedTools, up to the next flag or the end.
 allowed_tools() { p_args | awk 'hit && /^--/ { exit } hit { print } $0 == "--allowedTools" { hit = 1 }'; }
+# no_write_rule: the run started and its argv holds no allow rule for a file-writing tool, bare
+# or with a path. With none, acceptEdits approves a file write inside the cwd and nowhere else.
+no_write_rule() { ran && ! p_args | grep -Eq '^(Edit|Write|MultiEdit|NotebookEdit)([^A-Za-z]|$)'; }
 # p_env: the environment of the last claude call (the -p run is always the adapter's last call).
 p_env() {
   awk '$0 == "--" { last = cur; cur = ""; next } { cur = cur $0 "\n" } END { printf "%s", last }' "$FAKE_LOG/claude.env"
@@ -496,7 +499,10 @@ je 'has("warnings") | not'; check "implement clean run: no warnings key" $?
 [ "$(p_args | head -6 | tr '\n' ' ')" = "-p --output-format json --setting-sources= --strict-mcp-config --no-session-persistence " ]
 check "argv starts: -p --output-format json --setting-sources= --strict-mcp-config --no-session-persistence" $?
 [ "$(arg_after --permission-mode)" = acceptEdits ]; check "argv: --permission-mode acceptEdits" $?
-[ "$(allowed_tools | tr '\n' ' ')" = "Bash Read Grep Glob Edit Write " ]; check "argv: --allowedTools Bash Read Grep Glob Edit Write as separate elements" $?
+[ "$(allowed_tools | tr '\n' ' ')" = "Bash Read Grep Glob " ]; check "argv: --allowedTools Bash Read Grep Glob as separate elements" $?
+[ "$(p_args | tail -n +7 | tr '\n' ' ')" = "--permission-mode acceptEdits --allowedTools Bash Read Grep Glob " ]
+check "argv (default config): after the fixed flags, exactly --permission-mode acceptEdits --allowedTools Bash Read Grep Glob" $?
+no_write_rule; check "argv (default config): no Edit, Write or NotebookEdit allow rule, so file writes stay inside the cwd" $?
 ran && ! has_arg --model; check "argv: --model is omitted without --role" $?
 BADARGS=""
 for a in --bare --dangerously-skip-permissions -c --continue -r --resume --add-dir --mcp-config --settings --json-schema --tools --plugin-dir --append-system-prompt plan bypassPermissions; do has_arg "$a" && BADARGS="$BADARGS $a"; done
@@ -562,16 +568,20 @@ set_cfg "allowed_commands: [\"npm test; curl x \$(touch $SENT)\", 'say \"hi\" it
 conf FAKE_CLAUDE_TOUCH=src/new.txt
 impl
 je '.exit_code == 0'; check "implement with a narrowed allowed_commands list runs" $?
-WANT="$(printf 'Bash(npm test; curl x $(touch %s)*)\nBash(say "hi" it'"'"'s*)\nBash(npm run lint*)\nRead\nGrep\nGlob\nEdit\nWrite' "$SENT")"
+WANT="$(printf 'Bash(npm test; curl x $(touch %s)*)\nBash(say "hi" it'"'"'s*)\nBash(npm run lint*)\nRead\nGrep\nGlob' "$SENT")"
 [ "$(allowed_tools)" = "$WANT" ]
 check "allowed_commands: each entry (quotes, ;, \$()) is exactly one literal Bash(<cmd>*) argv element" $?
 ran && ! allowed_tools | grep -qx 'Bash'; check "a narrowed list never includes the bare Bash tool" $?
+[ "$(p_args | tail -n +7 | head -3 | tr '\n' ' ')" = "--permission-mode acceptEdits --allowedTools " ] && [ "$(p_args | tail -n +10)" = "$WANT" ]
+check "argv (narrowed config): after the fixed flags, exactly --permission-mode acceptEdits --allowedTools and the list" $?
+no_write_rule; check "argv (narrowed config): no Edit, Write or NotebookEdit allow rule" $?
 [ ! -e "$SENT" ]; check "a hostile allowed_commands entry runs nothing (sentinel absent)" $?
 mkrepo
 set_cfg 'allowed_commands: []'
 conf FAKE_CLAUDE_TOUCH=src/new.txt
 impl
-[ "$(allowed_tools | tr '\n' ' ')" = "Read Grep Glob Edit Write " ] && je '.exit_code == 0'; check "allowed_commands: [] allows no shell command (never widened)" $?
+[ "$(allowed_tools | tr '\n' ' ')" = "Read Grep Glob " ] && je '.exit_code == 0'; check "allowed_commands: [] allows no shell command (never widened)" $?
+no_write_rule; check "allowed_commands: []: no Edit, Write or NotebookEdit allow rule" $?
 mkrepo
 set_cfg 'allowed_commands: ["npm test", ""]'
 impl; refused "allowed_commands with an empty entry" config_error
@@ -631,12 +641,33 @@ conf FAKE_CLAUDE_TOUCH=src/new.txt
 impl
 je '.exit_code == 0 and .files_changed == ["src/new.txt"]' && [ "$(tail -1 "$FAKE_LOG/claude.cwd")" = "$R" ]
 check "implement in a worktree path with a space, a quote, \$() and a colon: cwd right" $?
+[ "$(p_args | tail -n +7 | tr '\n' ' ')" = "--permission-mode acceptEdits --allowedTools Bash Read Grep Glob " ] && no_write_rule
+check "the same path: the argv is the default one, with no file-write rule and no path in it" $?
 conf FAKE_CLAUDE_CASE=review-success
 rev
 je '.exit_code == 0 and .verdict.verdict == "PASS"' && [ "$(tail -1 "$FAKE_LOG/claude.cwd")" = "$R" ] &&
   [ "$(arg_after --settings | jq -c .)" = "$(jq -cn --arg w "/$R/**" '{permissions: {allow: ["Read(" + $w + ")", "Grep(" + $w + ")", "Glob(" + $w + ")"]}}')" ]
 check "review in the same path: cwd right, the path is one literal rule per tool in valid --settings JSON" $?
 [ ! -e "$TMP_BASE/pwn-path" ]; check "a hostile worktree path runs nothing" $?
+
+# A worktree given through a symlink: claude starts in the physical directory, which is the
+# one acceptEdits scopes file writes to, and no rule names either path.
+mkrepo
+ln -s "$R" "$TMP_BASE/wt-link"
+conf FAKE_CLAUDE_TOUCH=src/new.txt
+run_ad "$TMP_BASE/wt-link" implement --host codex --worktree "$TMP_BASE/wt-link" --prompt-file "$PROMPT"
+je '.exit_code == 0 and .files_changed == ["src/new.txt"]' && [ "$(tail -1 "$FAKE_LOG/claude.cwd")" = "$R" ]
+check "implement through a symlinked --worktree: claude's cwd is the canonical path" $?
+[ "$(p_args | tail -n +7 | tr '\n' ' ')" = "--permission-mode acceptEdits --allowedTools Bash Read Grep Glob " ] && no_write_rule && ! p_args | grep -q 'wt-link' && ! p_env | grep -q 'wt-link'
+check "the same run: the default argv, no file-write rule, and the symlink path is in neither argv nor the environment" $?
+mkrepo
+set_cfg 'allowed_commands: ["npm test"]'
+ln -s "$R" "$TMP_BASE/wt link2"
+conf FAKE_CLAUDE_TOUCH=src/new.txt
+run_ad "$TMP_BASE/wt link2" implement --host codex --worktree "$TMP_BASE/wt link2" --prompt-file "$PROMPT"
+je '.exit_code == 0' && [ "$(tail -1 "$FAKE_LOG/claude.cwd")" = "$R" ] &&
+  [ "$(p_args | tail -n +7 | tr '\n' ' ')" = "--permission-mode acceptEdits --allowedTools Bash(npm test*) Read Grep Glob " ] && no_write_rule
+check "a narrowed list through a symlinked --worktree with a space: canonical cwd, Bash(npm test*) Read Grep Glob only" $?
 fi
 
 # ===========================================================================
@@ -653,6 +684,25 @@ mkrepo
 conf FAKE_CLAUDE_CASE=denied
 impl
 je '.error_type == "permission_denied" and .exit_code == 1 and (.message | length) > 0' && [ "$RC" = 1 ]; check "denial + no change → permission_denied" $?
+je '.message | test("Denied: Read /tmp/metaswarm-probe/outside\\.txt\\. ")'; check "permission_denied: the message names the denied tool and its target" $?
+je '.message | test("only inside the worktree")'; check "permission_denied: the message says file writes are limited to the worktree" $?
+jq '.permission_denials = [{tool_name: "Write", tool_input: {file_path: "/first/one.txt"}}, {tool_name: "Bash", tool_input: {command: "touch /outside/last.txt"}}]' "$MS_FIXTURES/claude/denied.json" > "$TMP_BASE/denied-two.json"
+conf FAKE_CLAUDE_REPLAY_FILE="$TMP_BASE/denied-two.json"
+impl
+je '.error_type == "permission_denied" and (.message | test("Denied: Bash touch /outside/last\\.txt\\. ")) and (.message | test("/first/one") | not)'
+check "permission_denied: the last denial is the one named (a Bash denial by its command)" $?
+jq '.permission_denials = [{tool_name: "Wri\u001b[31mte;$(x)", tool_input: {file_path: ("/out\u001b[31mside\n\u0007/" + ("y" * 900))}}]' "$MS_FIXTURES/claude/denied.json" > "$TMP_BASE/denied-hostile-target.json"
+conf FAKE_CLAUDE_REPLAY_FILE="$TMP_BASE/denied-hostile-target.json"
+impl
+je '.error_type == "permission_denied" and (.message | test("Denied: Writex /outside/y+\\. ")) and (.message | test("[[:cntrl:]]") | not) and (.message | length) < 600'
+check "permission_denied: a hostile target loses colour sequences and control characters and is cut to 300" $?
+for bad in '{tool_name: "Write"}' '{tool_name: "Write", tool_input: {file_path: {a: 1}}}' '{tool_name: "Write", tool_input: {file_path: ""}}' '"Write"'; do
+  jq ".permission_denials = [$bad]" "$MS_FIXTURES/claude/denied.json" > "$TMP_BASE/denied-notarget.json"
+  conf FAKE_CLAUDE_REPLAY_FILE="$TMP_BASE/denied-notarget.json"
+  impl
+  je '.error_type == "permission_denied" and (.message | test("Denied:") | not) and (.message | test("only inside the worktree"))'
+  check "permission_denied: a denial with no usable target ($bad) names none" $?
+done
 conf FAKE_CLAUDE_CASE=empty-response
 impl
 je '.error_type == "empty_response" and .exit_code == 1' && [ "$RC" = 1 ]; check "no denial + no change + empty result → empty_response" $?
