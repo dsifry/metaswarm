@@ -52,8 +52,18 @@
 # config is compared by its PARSED values (git config --local --includes --list, which includes
 # the values of included files), leaving out a fixed allow-list of keys that ordinary branch
 # commands write and that define no program, hook, filter or alias. The allow-list, exactly:
-#   branch.<name>.remote, branch.<name>.merge, branch.<name>.rebase, branch.<name>.pushremote,
-#   branch.<name>.description (any change), and ADDED values of remote.<name>.fetch.
+#   branch.<name>.merge, branch.<name>.rebase, branch.<name>.description (any change);
+#   branch.<name>.remote and branch.<name>.pushremote, when the value is the name of a remote
+#     that has a url in the config as it is now (remote.<value>.url; a url change is never
+#     harmless, so that remote was there before). Any other value (a URL, a path, ".", a name
+#     with no such remote, no value) is compared like every other key;
+#   ADDED values of remote.<name>.fetch whose destination (the part after the one ":", after
+#     an optional leading "+") lies under refs/remotes/<name>/ of that same remote. A value
+#     with no destination (no ":", or a negative "^" refspec), with a destination anywhere
+#     else, or with ".." in it is compared like every other key.
+# A value of those two kinds that was there before the line was taken and stays as it is
+# changes nothing. Once it is unset or changed, the compare says git metadata changed: the
+# line holds hashes only, so it cannot be told from a new value (stricter, never a pass).
 # A removed or changed fetch value, every other key in any section (core.*, alias.*, filter.*,
 # include.*, remote.*.url, anything unknown), the config becoming a symlink, and every other
 # git metadata item above is still a git metadata change. A config git cannot parse is one too
@@ -244,15 +254,17 @@ meta_file() {
 TOP_RAW=""
 TOP_KIND=""
 CFG_RECS=()
+CFG_REMOTES=()
 CFG_NFETCH=0
 # top_config <common git dir>: reads the config of the common git directory, the raw bytes FIRST.
 # Sets TOP_RAW (the record of the raw file: link target, executable bit, content hash), TOP_KIND
 # (what it is, and a symlink's target, without its content), CFG_RECS (every "key<newline>value"
-# record git parses from it and from what it includes, in file order) and CFG_NFETCH (how many
-# of them are remote.<name>.fetch). Returns 1 when the raw file cannot be read and 2 when git
-# cannot parse the config. git config --list only reads.
+# record git parses from it and from what it includes, in file order), CFG_REMOTES (the name of
+# every remote that has a url) and CFG_NFETCH (how many of the records are remote.<name>.fetch).
+# Returns 1 when the raw file cannot be read and 2 when git cannot parse the config. git config
+# --list only reads.
 top_config() {
-  local c="$1/config" r ok=0
+  local c="$1/config" r k ok=0
   TOP_RAW="$(meta_file config "$c")" || return 1
   if [ -L "$c" ]; then
     r="$(readlink "$c")" || return 1
@@ -261,31 +273,64 @@ top_config() {
   elif [ -e "$c" ]; then TOP_KIND=o
   else TOP_KIND=missing; fi
   CFG_RECS=()
+  CFG_REMOTES=()
   CFG_NFETCH=0
   [ -f "$c" ] || return 0
   while IFS= read -r -d '' r; do
     if [ "$r" = '!ok' ]; then ok=1; continue; fi
     ok=0
     CFG_RECS[${#CFG_RECS[@]}]="$r"
-    case "${r%%$'\n'*}" in remote.?*.fetch) CFG_NFETCH=$((CFG_NFETCH + 1)) ;; esac
+    k="${r%%$'\n'*}"
+    case "$k" in
+      remote.?*.fetch) CFG_NFETCH=$((CFG_NFETCH + 1)) ;;
+      remote.?*.url) k="${k#remote.}"; CFG_REMOTES[${#CFG_REMOTES[@]}]="${k%.url}" ;;
+    esac
   done < <(sgit config --local --includes -z --list 2>/dev/null && printf '!ok\0')
   [ "$ok" = 1 ] || return 2
 }
 
+# names_remote <record>: the record has a value, and it is the name of a remote that has a url
+# (CFG_REMOTES). Compared as whole strings: a URL, a path, "." or a part of a name is no match.
+names_remote() {
+  local v n
+  case "$1" in *$'\n'*) v="${1#*$'\n'}" ;; *) return 1 ;; esac
+  for n in ${CFG_REMOTES[@]+"${CFG_REMOTES[@]}"}; do
+    if [ "$v" = "$n" ]; then return 0; fi
+  done
+  return 1
+}
+
+# fetch_own <remote.<name>.fetch record>: the refspec writes only under refs/remotes/<name>/
+# of that same remote: one ":" (after an optional leading "+"; a negative "^" refspec has no
+# destination), then refs/remotes/<name>/ and something more, with no ".." anywhere.
+fetch_own() {
+  local k="${1%%$'\n'*}" v dst pre
+  case "$1" in *$'\n'*) v="${1#*$'\n'}" ;; *) return 1 ;; esac
+  k="${k#remote.}"
+  pre="refs/remotes/${k%.fetch}/"
+  v="${v#+}"
+  case "$v" in ^* | *..* | *:*:*) return 1 ;; *:*) ;; *) return 1 ;; esac
+  dst="${v#*:}"
+  [ "${#dst}" -gt "${#pre}" ] && [ "${dst:0:${#pre}}" = "$pre" ]
+}
+
 # cfg_hash <all | fetch mask>: the hash of the CFG_RECS records. "all": every record. A number:
-# the records without the allow-list keys (the header lists them; git prints key names in
+# the records without the allow-list ones (the header lists them; git prints key names in
 # lower case, and a variable name holds no dot, so "branch.<anything>.remote" is that variable
 # of a [branch "<anything>"] section), and without the n-th remote.<name>.fetch record for
-# every bit n set in the mask (0: every fetch record is kept).
+# every bit n set in the mask when that record passes fetch_own (0: every fetch record is kept).
 cfg_hash() {
   local mask="$1" r n=0
   for r in ${CFG_RECS[@]+"${CFG_RECS[@]}"}; do
     if [ "$mask" != all ]; then
       case "${r%%$'\n'*}" in
-        branch.?*.remote | branch.?*.merge | branch.?*.rebase | branch.?*.pushremote | branch.?*.description) continue ;;
+        branch.?*.merge | branch.?*.rebase | branch.?*.description) continue ;;
+        branch.?*.remote | branch.?*.pushremote)
+          if names_remote "$r"; then continue; fi
+          ;;
         remote.?*.fetch)
           n=$((n + 1))
-          if [ $(((mask >> (n - 1)) & 1)) = 1 ]; then continue; fi
+          if [ $(((mask >> (n - 1)) & 1)) = 1 ] && fetch_own "$r"; then continue; fi
           ;;
       esac
     fi
@@ -680,7 +725,7 @@ load_settings() {
     # cannot be trusted (a separate git dir itself named .git), so fail closed.
     if [ ! -e "$main/.metaswarm/external-tools.yaml" ] && [ ! -L "$main/.metaswarm/external-tools.yaml" ] &&
       { [ -e "$1/.metaswarm/external-tools.yaml" ] || [ -L "$1/.metaswarm/external-tools.yaml" ]; }; then
-      die "cannot locate the main checkout: git reports $main, which has no .metaswarm/external-tools.yaml while this worktree has one; create the file there"
+      die "cannot locate the main checkout: the directory git reports for it has no .metaswarm/external-tools.yaml while this worktree has one; create the file there"
     fi
   else
     main="$1"

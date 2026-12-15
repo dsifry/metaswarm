@@ -1573,6 +1573,8 @@ G -C "$DGW" worktree add -q "$LAY/dg-wt" -b wtdg
 snap "$LAY/dg-wt"
 [ "$RC" = 2 ] && printf '%s' "$ERR" | grep -qF 'cannot locate the main checkout'
 check "separate git dir named .git, linked worktree, no config at its parent: the snapshot fails closed" $?
+case "$ERR" in *"$TMP_BASE"* | *dg-dir* | *dg-wt*) false ;; *) [ -n "$ERR" ] ;; esac
+check "the same: the message is a fixed string that echoes no path" $?
 hrc=0; (cd "$LAY/dg-wt" && env PATH="$RUNPATH" "$BASH" "$HOSTSH_T" config snapshot.exempt >/dev/null 2>&1) || hrc=$?
 [ "$hrc" = 2 ]; check "the same: metaswarm-host.sh fails closed too" $?
 # 7b the same with a config at the computed path: both read it.
@@ -1773,6 +1775,126 @@ G -C "$R" -c protocol.file.allow=always submodule -q add "$SUBSRC" bsub 2>/dev/n
 snap "$R"; BEFORE="$OUT"
 G -C "$R/bsub" config branch.x.description d
 changed "a harmless key written to a SUBMODULE's config (strict there)" '.git_meta_changed == true'
+# Tightened (#145 follow-up): branch.<name>.remote and .pushremote are harmless only when the
+# value names a remote that has a url in the config as it is now; an added fetch refspec only
+# when its destination lies under refs/remotes/<that remote>/.
+# cfg_changed2 / cfg_harmless2 <label> <git config arguments...>: as cfg_changed, in a
+# repository that also has a second remote ("second", with a url) before the line is taken.
+sib2_fresh() {
+  sib_fresh
+  G -C "$MAINREPO" remote add second "$ORIGIN"
+  snap "$R"; BEFORE="$OUT"
+}
+cfg_changed2() {
+  local label="$1"
+  shift
+  sib2_fresh
+  G -C "$SIB" config "$@"
+  changed "$label" '.git_meta_changed == true and .git_meta_benign_changed == false and .files == []'
+}
+cfg_harmless2() {
+  local label="$1"
+  shift
+  sib2_fresh
+  G -C "$SIB" config "$@"
+  harmless "$label"
+}
+cfg_changed2 "branch.<name>.remote set to a URL" branch.x.remote https://example.invalid/evil.git
+cfg_changed2 "branch.<name>.remote set to a path" branch.x.remote /somewhere/else.git
+cfg_changed2 "branch.<name>.remote set to '.' (the local repository)" branch.x.remote .
+cfg_changed2 "branch.<name>.pushremote set to a URL" branch.x.pushRemote https://example.invalid/evil.git
+cfg_changed2 "branch.<name>.remote naming a remote that does not exist" branch.x.remote nosuch
+cfg_changed2 "branch.<name>.remote naming a prefix of a remote name (secon)" branch.x.remote secon
+cfg_changed2 "branch.<name>.remote set to an empty value" branch.x.remote ''
+cfg_harmless2 "branch.<name>.remote naming an existing second remote" branch.x.remote second
+cfg_harmless2 "branch.<name>.pushremote naming an existing second remote" branch.x.pushRemote second
+sib2_fresh
+printf '[branch "x"]\n\tremote\n' >> "$MAINREPO/.git/config"
+changed "branch.<name>.remote with no value at all" '.git_meta_changed == true and .git_meta_benign_changed == false'
+# A remote that exists only as a fetch value has no url: git would use its NAME as the url.
+sib2_fresh
+G -C "$SIB" config --add remote./somewhere/else.git.fetch '+refs/heads/*:refs/remotes//somewhere/else.git/*'
+G -C "$SIB" config branch.x.remote /somewhere/else.git
+changed "branch.<name>.remote naming a 'remote' that has only an added fetch value and no url" '.git_meta_changed == true and .git_meta_benign_changed == false'
+sib2_fresh
+G -C "$SIB" config --add remote.ghost.fetch '+refs/heads/*:refs/remotes/ghost/*'
+snap "$R"; BEFORE="$OUT"
+G -C "$SIB" config branch.x.remote ghost
+changed "branch.<name>.remote naming a remote that had a fetch value but no url before the run" '.git_meta_changed == true and .git_meta_benign_changed == false'
+cfg_changed2 "a fetch refspec added with destination refs/heads/x" --add remote.origin.fetch '+refs/heads/x:refs/heads/x'
+cfg_changed2 "a fetch refspec added with destination refs/replace/x" --add remote.origin.fetch 'refs/replace/*:refs/replace/*'
+cfg_changed2 "a fetch refspec added with destination under ANOTHER remote's namespace" --add remote.origin.fetch '+refs/heads/*:refs/remotes/second/*'
+cfg_changed2 "a fetch refspec added with destination refs/remotes/originx/ (a prefix, not the namespace)" --add remote.origin.fetch '+refs/heads/*:refs/remotes/originx/*'
+cfg_changed2 "a fetch refspec added with destination refs/remotes/origin (no ref under it)" --add remote.origin.fetch '+refs/heads/x:refs/remotes/origin'
+cfg_changed2 "a fetch refspec added with no colon" --add remote.origin.fetch 'refs/heads/x'
+cfg_changed2 "a fetch refspec added with no colon whose only ref is under refs/remotes/origin/" --add remote.origin.fetch 'refs/remotes/origin/x'
+cfg_changed2 "a fetch refspec added with destination refs/remotes/origin/ and nothing under it" --add remote.origin.fetch '+refs/heads/x:refs/remotes/origin/'
+cfg_changed2 "a fetch refspec added with an empty destination" --add remote.origin.fetch 'refs/heads/x:'
+cfg_changed2 "a negative fetch refspec added" --add remote.origin.fetch '^refs/heads/x'
+cfg_changed2 "a negative fetch refspec added that holds a colon" --add remote.origin.fetch '^refs/heads/x:refs/remotes/origin/x'
+cfg_changed2 "a fetch refspec added whose destination climbs out with .." --add remote.origin.fetch '+refs/heads/*:refs/remotes/origin/../../heads/*'
+cfg_changed2 "a fetch refspec added with two colons" --add remote.origin.fetch 'refs/heads/x:refs/remotes/origin/x:y'
+cfg_harmless2 "a fetch refspec added with destination under refs/remotes/origin/" --add remote.origin.fetch '+refs/notes/*:refs/remotes/origin/notes/*'
+cfg_harmless2 "a fetch refspec added without '+' and with destination under refs/remotes/origin/" --add remote.origin.fetch 'refs/tags/v1:refs/remotes/origin/tags/v1'
+cfg_harmless2 "a fetch refspec added to the second remote with destination under refs/remotes/second/" --add remote.second.fetch '+refs/pull/*/head:refs/remotes/second/pr/*'
+sib2_fresh
+G -C "$SIB" config --add remote.origin.fetch '+refs/notes/*:refs/remotes/origin/notes/*'
+G -C "$SIB" config --add remote.origin.fetch '+refs/heads/*:refs/heads/*'
+changed "one harmless fetch refspec added AND one with destination refs/heads/" '.git_meta_changed == true and .git_meta_benign_changed == false'
+# Unset or removed values, and values that were there before, behave as before.
+sib2_fresh
+G -C "$SIB" config branch.t.remote origin && G -C "$SIB" config branch.t.pushRemote second
+snap "$R"; BEFORE="$OUT"
+G -C "$SIB" config --unset branch.t.remote && G -C "$SIB" config --unset branch.t.pushRemote
+harmless "branch.<name>.remote and .pushremote unset"
+sib2_fresh
+G -C "$SIB" config branch.t.remote . && G -C "$SIB" config branch.t.merge refs/heads/other
+snap "$R"; BEFORE="$OUT"
+unchanged "branch.<name>.remote = . that was there BEFORE the line was taken"
+G -C "$SIB" config branch.u.remote origin && G -C "$SIB" config branch.u.merge "refs/heads/$MAINB"
+harmless "the same, and another branch then tracks origin"
+G -C "$SIB" config branch.t.remote /somewhere/else.git
+changed "a branch.<name>.remote = . from before the run changed to a path" '.git_meta_changed == true and .git_meta_benign_changed == false'
+# The known limit: the line holds hashes only, so a value from before the run that names no
+# remote cannot be told from a new one once it goes away. Stricter than needed, never a pass.
+sib2_fresh
+G -C "$SIB" config branch.t.remote .
+snap "$R"; BEFORE="$OUT"
+G -C "$SIB" config --unset branch.t.remote
+changed "(limit) a branch.<name>.remote = . from before the run unset" '.git_meta_changed == true'
+# Spoofed section and key names: the key git reports decides, never the text of the file.
+sib2_fresh
+printf '[Branch "X"]\n\tRemote = origin\n' >> "$MAINREPO/.git/config"
+[ "$(G -C "$MAINREPO" config --local --list --name-only | grep -c -x 'branch\.X\.remote')" = 1 ]
+check "(setup) git reports [Branch \"X\"] Remote as branch.X.remote" $?
+harmless "[Branch \"X\"] Remote naming an existing remote (the same key in other letter case)"
+sib2_fresh
+printf '[Branch "X"]\n\tRemote = Origin\n' >> "$MAINREPO/.git/config"
+changed "[Branch \"X\"] Remote = Origin (remote names are case-sensitive: no such remote)" '.git_meta_changed == true and .git_meta_benign_changed == false'
+sib2_fresh
+printf '[branch "a.core"]\n\thookspath = /nonexistent/hooks\n' >> "$MAINREPO/.git/config"
+changed "[branch \"a.core\"] hookspath" '.git_meta_changed == true and .git_meta_benign_changed == false'
+sib2_fresh
+printf '[core "branch.x"]\n\tremote = origin\n' >> "$MAINREPO/.git/config"
+changed "[core \"branch.x\"] remote" '.git_meta_changed == true and .git_meta_benign_changed == false'
+sib2_fresh
+printf '[includeIf "onbranch:*"]\n\tpath = ../extra.gitconfig\n' >> "$MAINREPO/.git/config"
+changed "includeIf.onbranch:*.path added" '.git_meta_changed == true and .git_meta_benign_changed == false'
+sib2_fresh
+printf '[includeIf "gitdir:**"]\n\tpath = ../extra.gitconfig\n' >> "$MAINREPO/.git/config"
+changed "includeIf.gitdir:**.path added" '.git_meta_changed == true and .git_meta_benign_changed == false'
+# The deprecated [branch.x] syntax: git reports branch.x.remote and treats it as that key.
+sib2_fresh
+printf '[branch.x]\n\tremote = origin\n' >> "$MAINREPO/.git/config"
+[ "$(G -C "$MAINREPO" config --local --get branch.x.remote)" = origin ]
+check "(setup) git reports the deprecated [branch.x] remote as branch.x.remote" $?
+harmless "the deprecated [branch.x] remote = origin (git's canonical key branch.x.remote)"
+sib2_fresh
+printf '[branch.x]\n\tremote = /somewhere/else.git\n' >> "$MAINREPO/.git/config"
+changed "the deprecated [branch.x] remote set to a path" '.git_meta_changed == true and .git_meta_benign_changed == false'
+sib2_fresh
+printf '[remote.origin]\n\tfetch = +refs/heads/*:refs/heads/*\n' >> "$MAINREPO/.git/config"
+changed "the deprecated [remote.origin] fetch with destination refs/heads/" '.git_meta_changed == true and .git_meta_benign_changed == false'
 SIB_CALLS="$(tail -n +"$((SIB_LOG_START + 1))" "$GITLOG" | wc -l | tr -d ' ')"
 [ "$SIB_CALLS" -gt 100 ] && ! tail -n +"$((SIB_LOG_START + 1))" "$GITLOG" | grep -v -x -e '-c|core.fsmonitor=false|-c|core.hooksPath=/dev/null' >/dev/null
 check "every git call of this section carried -c core.fsmonitor=false -c core.hooksPath=/dev/null ($SIB_CALLS calls)" $?

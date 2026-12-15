@@ -972,6 +972,8 @@ fscope src
 [ "$(sj -c .)" = '{"ok":true,"violation":"","reverted":[],"deleted":[]}' ]; check "#145: a git_meta_benign_changed that is not the boolean true adds no flag" "$?"
 # The real snapshot: a sibling's upstream write is harmless, core.hooksPath beside it is not.
 scope_setup
+# The upstream names a remote that exists (with a url) before the base line is taken.
+git -C "$SR" remote add origin "$TMP_BASE/origin-scope.git"; BASE_LINE="$(bash "$SNAPSHOT" -C "$WT")"; export BASE_LINE
 git -C "$SR" config branch.other-agent.remote origin; git -C "$SR" config branch.other-agent.merge refs/heads/main
 printf 'in\n' > "$WT/src/kept.txt"
 scope src
