@@ -9,7 +9,7 @@
 # Usage:
 #   antigravity.sh health [--role R] [--host H]
 #   antigravity.sh implement --worktree <path> --prompt-file <path> [--attempt N] [--timeout S]
-#                            [--context-dir <dir>] [--role R] [--host H]
+#                            [--context-dir <dir>] [--read-dir <dir>]... [--role R] [--host H]
 #   antigravity.sh review --worktree <path> --rubric-file <path> --spec-file <path>
 #                         [--diff-file <path>] [--test-output-file <path>] [--attempt N]
 #                         [--timeout S] [--role R] [--host H]
@@ -90,6 +90,10 @@ AGY_MODEL_ERR=""
 AGY_RESOLVER_DOWN=0
 AGY_DIFF_FILE=""
 AGY_TEST_OUTPUT_FILE=""
+AGY_READ_DIRS=()
+AGY_READ_RULES='[]'
+AGY_READ_LIST=""
+AGY_READ_ERR=""
 
 agy_cleanup() {
   if [[ -n "$AGY_TMP" && -d "$AGY_TMP" ]]; then rm -rf "$AGY_TMP"; fi
@@ -291,14 +295,21 @@ agy_refuse() {
   return 1
 }
 
-# agy_parse_extra <args...>: the two review flags parse_args does not know.
+# agy_parse_extra <args...>: the flags parse_args does not know: the two review flags and
+# implement's repeatable --read-dir (every value is kept, an empty or missing one too, so that
+# agy_read_dirs_check refuses it).
 agy_parse_extra() {
   AGY_DIFF_FILE=""
   AGY_TEST_OUTPUT_FILE=""
   AGY_DIFF_GIVEN=0
   AGY_TEST_OUTPUT_GIVEN=0
+  AGY_READ_DIRS=()
   while [[ $# -gt 0 ]]; do
     case "$1" in
+      --read-dir)
+        AGY_READ_DIRS+=("${2:-}")
+        shift
+        ;;
       --diff-file)
         AGY_DIFF_FILE="${2:-}"
         AGY_DIFF_GIVEN=1
@@ -312,6 +323,50 @@ agy_parse_extra() {
     esac
     shift || true
   done
+}
+
+# agy_read_dirs_check: turns implement's --read-dir values into READ-ONLY allow rules. Sets
+# AGY_READ_RULES (a JSON list with one read_file(<dir>) rule per directory) and AGY_READ_LIST
+# (the resolved directories, one per line). Returns 1 with AGY_READ_ERR set when a value is not
+# an existing directory, does not resolve to a one-line absolute path, or resolves to /, $HOME
+# or a directory above $HOME (a HOME that cannot be resolved refuses too: the check cannot be
+# made). Each directory is resolved physically (symlinks followed), and that path is the rule.
+# Recorded on the real agy (runtime-findings.json read_dir_notes): the rule alone lets
+# read_file read everything below the directory and nothing beside it; write_file and
+# edit_file there stay denied. --add-dir is never used for this: agy lets a run WRITE to a
+# directory added to the workspace.
+agy_read_dirs_check() {
+  local rd canon home="" ctl_re='[[:cntrl:]]'
+  AGY_READ_RULES='[]'
+  AGY_READ_LIST=""
+  AGY_READ_ERR=""
+  if [[ "${#AGY_READ_DIRS[@]}" -eq 0 ]]; then return 0; fi
+  if [[ -n "${HOME:-}" ]]; then home="$(cd -P -- "$HOME" 2>/dev/null && pwd -P)" || home=""; fi
+  for rd in "${AGY_READ_DIRS[@]}"; do
+    if [[ -z "$rd" || ! -d "$rd" ]]; then
+      AGY_READ_ERR="--read-dir must be an existing directory"
+      return 1
+    fi
+    # ./ keeps a relative value away from CDPATH and from being read as an option.
+    if [[ "$rd" != /* ]]; then rd="./${rd}"; fi
+    canon="$(cd -P -- "$rd" 2>/dev/null && pwd -P)" || canon=""
+    # -ef: the resolved path is that same directory (a name ending in a newline would not be).
+    if [[ "$canon" != /* || "$canon" =~ $ctl_re || ! "$canon" -ef "$rd" ]]; then
+      AGY_READ_ERR="--read-dir could not be resolved to a directory with a one-line path"
+      return 1
+    fi
+    if [[ -z "$home" || "$canon" == "/" || "$canon" == "$home" || "$home" == "$canon"/* ]]; then
+      AGY_READ_ERR="--read-dir may not be /, the home directory or a directory above it: pass the directory that holds the files agy needs"
+      return 1
+    fi
+    AGY_READ_RULES="$(printf '%s' "$AGY_READ_RULES" | jq -c --arg d "$canon" '. + ["read_file(" + $d + ")"]' 2>/dev/null)" || AGY_READ_RULES=""
+    if [[ -z "$AGY_READ_RULES" ]]; then
+      AGY_READ_ERR="--read-dir could not be turned into a rule for agy"
+      return 1
+    fi
+    AGY_READ_LIST+="${AGY_READ_LIST:+$'\n'}${canon}"
+  done
+  return 0
 }
 
 # agy_model_list: prints the ids agy lists, one per line, or nothing when the list is not
@@ -546,6 +601,30 @@ agy_denied_summary() {
       end' 2>/dev/null || true
 }
 
+# agy_denied_target <stdout_file>: "<tool> <target>" for the last tool step that agy's stream
+# reports as refused by a permission check (a step_update with state ERROR whose error message
+# says "permission"): the read_file Path, or the run_command CommandLine. Prints nothing when
+# the output holds no such step (plain JSON output never does) or is over
+# AGY_MAX_OUTPUT_BYTES. The target is whatever the model asked for, so it is untrusted:
+# terminal colour sequences and every control character are removed and it is cut to 300
+# characters; the tool name keeps letters, digits and _ only.
+agy_denied_target() {
+  local file="$1" size
+  [[ -f "$file" ]] || return 0
+  size="$(wc -c < "$file" | tr -d ' ')"
+  if [[ -z "$size" || "$size" -gt "$AGY_MAX_OUTPUT_BYTES" ]]; then return 0; fi
+  jq -rR '
+    (fromjson? // empty)
+    | select(type == "object" and .event == "step_update") | .step_update
+    | select(type == "object" and .state == "ERROR" and .step_type == "tool") | .tool_info
+    | select(type == "object" and ((.error | objects | .message | strings | test("permission"; "i")) // false))
+    | ((.parameters | objects | (.Path // .CommandLine) | strings) // "") as $raw
+    | ($raw | gsub("\u001b\\[[0-9;?]*[ -/]*[@-~]"; "") | gsub("[[:cntrl:]]"; "") | .[0:300]) as $target
+    | select(($target | length) > 0)
+    | ((.name // "") | tostring | gsub("[^A-Za-z0-9_]"; "") | .[0:40]) as $name
+    | (if $name == "" then "action" else $name end) + " " + $target' "$file" 2>/dev/null | tail -1 || true
+}
+
 # agy_emit_run_error <command> <exit_code> <error_type> <message>: the error envelope of a run
 # that was started (warnings and message added), logged and printed. Returns 1.
 agy_emit_run_error() {
@@ -694,6 +773,9 @@ cmd_implement() {
   if [[ -z "$XT_PROMPT_FILE" || ! -f "$XT_PROMPT_FILE" || ! -r "$XT_PROMPT_FILE" ]]; then
     agy_refuse implement usage_error "--prompt-file is required and must be a readable file" || return 1
   fi
+  if ! agy_read_dirs_check; then
+    agy_refuse implement usage_error "$AGY_READ_ERR" || return 1
+  fi
 
   # config_error: adapters.antigravity.allowed_commands (read by metaswarm-host.sh config from
   # the caller's main checkout). Unset = any command. A list is never widened: if it cannot be
@@ -779,12 +861,18 @@ cmd_implement() {
     if [[ -n "$XT_CONTEXT_DIR" ]]; then
       printf 'Change files only under this directory: %s\n' "$XT_CONTEXT_DIR"
     fi
+    if [[ -n "$AGY_READ_LIST" ]]; then
+      printf '%s\n' "You may read, but must not change, files under these directories outside the current directory:"
+      printf '%s\n' "$AGY_READ_LIST"
+    fi
     printf '\n'
     cat "$XT_PROMPT_FILE"
   } > "$prompt_file"
 
+  # The allow list: the command rules, then one read-only read_file rule per --read-dir. No
+  # write_file or edit_file rule and no --add-dir: outside the worktree agy may only read.
   local settings
-  settings="$(jq -cn --argjson allow "$allow_json" '{permissions: {allow: $allow}}')"
+  settings="$(jq -cn --argjson allow "$allow_json" --argjson read "$AGY_READ_RULES" '{permissions: {allow: ($allow + $read)}}')"
 
   agy_run implement "$wt" "$prompt_file" "$settings"
 
@@ -840,7 +928,13 @@ cmd_implement() {
   # The outcome is keyed on the scope-checked change.
   if [[ "$changed" != "true" ]]; then
     if [[ -n "$denied" ]]; then
-      agy_emit_run_error implement 1 permission_denied "agy was denied an action and changed nothing: ${denied#agy denied }" || return 1
+      # Headless agy ends the run at the first denied action. Name what was denied when the
+      # stream says, so the caller can pass the file's directory with --read-dir.
+      local denied_msg="agy was denied an action and changed nothing: ${denied#agy denied }" target=""
+      target="$(agy_denied_target "$AGY_STDOUT")"
+      if [[ -n "$target" ]]; then denied_msg+=". Denied: ${target}"; fi
+      denied_msg+=". If agy needs a file outside the worktree, pass its directory with --read-dir <dir>, or put the content in the prompt"
+      agy_emit_run_error implement 1 permission_denied "$denied_msg" || return 1
     fi
     if [[ "$response_empty" == "true" ]]; then
       agy_emit_run_error implement 1 empty_response "agy changed nothing and returned an empty response" || return 1
@@ -1118,6 +1212,9 @@ Options (implement):
   --attempt <N>           Attempt number (default: 1)
   --timeout <seconds>     Timeout in seconds (default: 300)
   --context-dir <dir>     Restrict changes to this directory
+  --read-dir <dir>        Let agy read (never change) files under a directory outside the
+                          worktree, for files the prompt cites; repeatable. Not /, your home
+                          directory or a directory above it
   --role <role>           metaswarm role; model from .metaswarm/models.yaml, else the built-in tier
   --host <host>           the orchestrating CLI (claude|codex|antigravity|gemini)
 

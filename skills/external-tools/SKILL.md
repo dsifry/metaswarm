@@ -170,7 +170,7 @@ If an external tool is selected as implementer:
 
 1. **Create worktree** -- `git worktree add "$WORKTREE_PATH" -b "external/$TOOL/$TASK_ID"` for isolation
 2. **Package context** -- Gather relevant files, spec, acceptance criteria into a prompt file in a secure temp dir (mode 700, trap cleanup). Token-budget the context to fit the model's window.
-3. **Invoke** -- `safe_invoke()` with timeout wrapper; capture JSON output
+3. **Invoke** -- `safe_invoke()` with timeout wrapper; capture JSON output. When the brief cites files outside the worktree (a plan, a design doc) and the implementer is `antigravity`, pass each such file's directory with `--read-dir <dir>` (repeatable, read-only), or put the content in the prompt: headless `agy` ends the run at the first read it is denied (`permission_denied`, with the file named in the message). Pass the directory that holds the files, never `/`, the home directory or a directory above it.
 4. **Scope check** -- Verify all file changes are within the declared file scope; revert any out-of-scope changes
 5. **Capture output** -- Facts only: exit code, files changed, diff stats, cost, duration
 
