@@ -956,6 +956,29 @@ violation_row "branch_changed true with a harmless-looking summary" "branch"
 fake_snapshot 'echo "{\"changed\":true,\"head_moved\":false,\"branch_changed\":false,\"stash_changed\":false,\"git_meta_changed\":false,\"files\":[\"other/j.txt\"],\"summary\":\".git/config or .git/hooks changed; branch changed\"}"; exit 1'
 fscope src
 [ "$(sj .ok)" = true ] && [ ! -e "$WT/other/j.txt" ]; check "a summary that only talks about .git/config does not make a violation (fields decide)" "$?"
+# #145: a harmless git config change (the snapshot's git_meta_benign_changed) keeps the run and
+# is reported as "harmless_config_change": true; the key is absent otherwise.
+fake_snapshot 'echo "{\"changed\":false,\"head_moved\":false,\"branch_changed\":false,\"stash_changed\":false,\"git_meta_changed\":false,\"git_meta_benign_changed\":true,\"files\":[],\"summary\":\"unchanged\"}"; exit 0'
+fscope src
+[ "$(sj -c .)" = '{"ok":true,"violation":"","reverted":[],"deleted":[],"harmless_config_change":true}' ]; check "#145: compare exit 0 with git_meta_benign_changed true: ok, harmless_config_change true" "$?"
+fake_snapshot 'echo "{\"changed\":true,\"head_moved\":false,\"branch_changed\":false,\"stash_changed\":false,\"git_meta_changed\":false,\"git_meta_benign_changed\":true,\"files\":[\"other/j.txt\"],\"summary\":\"1 file changed\"}"; exit 1'
+fscope src
+[ "$(sj .ok)" = true ] && [ "$(sj .harmless_config_change)" = true ] && [ ! -e "$WT/other/j.txt" ]; check "#145: compare exit 1 (files) with git_meta_benign_changed true: ok, flagged, out-of-scope file still undone" "$?"
+fake_snapshot 'echo "{\"changed\":true,\"head_moved\":false,\"branch_changed\":false,\"stash_changed\":false,\"git_meta_changed\":true,\"git_meta_benign_changed\":true,\"files\":[],\"summary\":\"x\"}"; exit 1'
+fscope src
+violation_row "#145: git_meta_changed true wins over git_meta_benign_changed true" "$MARK_GITMETA"
+fake_snapshot 'echo "{\"changed\":false,\"head_moved\":false,\"branch_changed\":false,\"stash_changed\":false,\"git_meta_changed\":false,\"git_meta_benign_changed\":\"true\",\"files\":[],\"summary\":\"unchanged\"}"; exit 0'
+fscope src
+[ "$(sj -c .)" = '{"ok":true,"violation":"","reverted":[],"deleted":[]}' ]; check "#145: a git_meta_benign_changed that is not the boolean true adds no flag" "$?"
+# The real snapshot: a sibling's upstream write is harmless, core.hooksPath beside it is not.
+scope_setup
+git -C "$SR" config branch.other-agent.remote origin; git -C "$SR" config branch.other-agent.merge refs/heads/main
+printf 'in\n' > "$WT/src/kept.txt"
+scope src
+[ "$(sj .ok)" = true ] && [ "$(sj .harmless_config_change)" = true ] && [ -f "$WT/src/kept.txt" ]; check "#145: branch tracking written to the shared .git/config during the run: ok, flagged, the change kept" "$?"
+git -C "$SR" config core.hooksPath "$TMP_BASE/evilhooks"
+scope src
+violation_row "#145: branch tracking AND core.hooksPath written" "$MARK_GITMETA"
 scope_setup
 RC=0; OUT="$(cd "$TMP_BASE" && PATH="$JQBIN:/usr/bin:/bin" bash -c 'source "$COPYC"; base_scope_check "$WT" "$BASE_SHA" "$BASE_LINE" src' 2>/dev/null)" || RC=$?
 violation_row "metaswarm-snapshot.sh not found" "change check failed"

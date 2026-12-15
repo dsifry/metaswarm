@@ -816,6 +816,9 @@ cmd_implement() {
       (if (.deleted | length) > 0 then "deleted: " + (.deleted | names) + (if (.deleted | length) > 5 then " and more" else "" end) else empty end) ]
     | if length == 0 then empty else "out-of-scope changes were undone (" + join("; ") + ")" end' 2>/dev/null)" || undone=""
   if [[ -n "$undone" ]]; then add_warning "$undone"; fi
+  if [[ "$(printf '%s' "$scope_json" | jq -r '.harmless_config_change == true' 2>/dev/null)" == "true" ]]; then
+    add_warning "$HARMLESS_CONFIG_WARNING"
+  fi
 
   if [[ -n "$error_type" ]]; then
     agy_emit_run_error implement "$AGY_EXIT" "$error_type" "$(agy_error_message "$error_type")" || return 1

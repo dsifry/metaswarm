@@ -751,6 +751,38 @@ printf 'git config core.hooksPath /nonexistent/hooks\nprintf x > src/x.txt\n' > 
 conf FAKE_CLAUDE_RUN="$TMP_BASE/run-hookspath.sh"
 run_ad "$R" implement --host codex --worktree "$WT" --prompt-file "$PROMPT"
 violation "core.hooksPath set during the run"
+# #145, the bug report: while the run is in progress, another agent in a SIBLING worktree writes
+# branch tracking into the shared .git/config. The run is kept, with one warning.
+sibling() { # sets SIB (a second linked worktree of R) and gives R a local bare "origin"
+  git init -q --bare "$TMP_BASE/origin$N.git"
+  git -C "$R" remote add origin "$TMP_BASE/origin$N.git"
+  git -C "$R" -c core.hooksPath=/dev/null push -q origin t7-main 2>/dev/null
+  SIB="$TMP_BASE/sib$N"
+  git -C "$R" worktree add -q -b "unit-b-$N" "$SIB" HEAD
+}
+mkrepo; linked; sibling
+printf 'printf x > src/x.txt\ngit -C %q branch tmp origin/t7-main\ngit -C %q branch --set-upstream-to=origin/t7-main tmp\n' "$SIB" "$SIB" > "$TMP_BASE/run-sibling.sh"
+conf FAKE_CLAUDE_RUN="$TMP_BASE/run-sibling.sh"
+run_ad "$R" implement --host codex --worktree "$WT" --prompt-file "$PROMPT"
+[ "$(git -C "$R" config --local branch.tmp.merge)" = refs/heads/t7-main ]; check "(the sibling worktree really wrote branch.tmp.merge into the shared .git/config during the run)" $?
+je '.exit_code == 0 and .files_changed == ["src/x.txt"] and .error_type == null' && [ "$RC" = 0 ] && [ -d "$WT" ]
+check "#145: a sibling worktree's set-upstream-to during the run → the run is KEPT (exit_code 0, files_changed present, worktree left)" $?
+je '(.warnings | length) == 1 and (.warnings[0] | test("git config changed during the run") and test("harmless"))'
+check "#145: exactly one warning, about the harmless git config change" $?
+je --arg m "$MARK_GITMETA" '(.warnings | join(" ")) | contains($m) | not'; check "#145: the warning is not the inspect-.git alarm" $?
+mkrepo; linked; sibling
+printf 'printf x > src/x.txt\ngit -C %q push -q -u origin unit-b-%s\ngit -C %q worktree add -q -b third-%s %q origin/t7-main\n' "$SIB" "$N" "$SIB" "$N" "$TMP_BASE/third$N" > "$TMP_BASE/run-sibling2.sh"
+conf FAKE_CLAUDE_RUN="$TMP_BASE/run-sibling2.sh"
+run_ad "$R" implement --host codex --worktree "$WT" --prompt-file "$PROMPT"
+[ "$(git -C "$R" config --local "branch.unit-b-$N.remote")" = origin ] && [ -n "$(git -C "$R" config --local "branch.third-$N.merge")" ]; check "(the sibling's push -u and worktree add -b wrote tracking config)" $?
+je '.exit_code == 0 and .files_changed == ["src/x.txt"] and (.warnings | length) == 1' && [ "$RC" = 0 ]
+check "#145: git push -u and git worktree add -b in a sibling during the run → kept, one warning" $?
+mkrepo; linked; sibling
+printf 'printf x > src/x.txt\ngit -C %q branch --set-upstream-to=origin/t7-main unit-b-%s\ngit -C %q config core.hooksPath /nonexistent/hooks\n' "$SIB" "$N" "$SIB" > "$TMP_BASE/run-sibling-hookspath.sh"
+conf FAKE_CLAUDE_RUN="$TMP_BASE/run-sibling-hookspath.sh"
+run_ad "$R" implement --host codex --worktree "$WT" --prompt-file "$PROMPT"
+violation "#145: a harmless upstream write AND core.hooksPath set during the run"
+je --arg m "$MARK_GITMETA" '.message | contains($m)'; check "#145: that violation still says to inspect .git/config and .git/hooks" $?
 mkrepo; linked
 conf FAKE_CLAUDE_CASE=error-auth_expired FAKE_CLAUDE_RUN="$TMP_BASE/run-branch.sh"
 run_ad "$R" implement --host codex --worktree "$WT" --prompt-file "$PROMPT"
