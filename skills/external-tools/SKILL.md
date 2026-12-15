@@ -349,7 +349,7 @@ When an adapter returns `exit_code != 0`, the `error_type` field determines the 
 | `output_parse_error` | Malformed JSON output | Log raw output for debugging, treat as failure |
 | `same_family` | Adapter is the host's own family | Skip adapter, no retry (deterministic) |
 | `usage_error` | Bad arguments to the CLI | Skip, no retry; report as a metaswarm bug |
-| `permission_denied` | Implement run was denied its actions and changed nothing | Skip, no retry |
+| `permission_denied` | Implement run was denied its actions and changed nothing | If the message names a file outside the worktree (`antigravity`), retry once with `--read-dir <its directory>`; otherwise skip, no retry |
 | `scope_violation` | Review changed the tree, or implement left its scope | Discard the result, skip the adapter for this work unit, report it |
 | `nested_run` | Called from inside an adapter run (`METASWARM_ADAPTER_RUN=1`) | Skip, no retry |
 | `unpinned_tools` | Review: `agy` lists tools not pinned, or is above the tested range | Skip, no retry; report the tool names and version |
