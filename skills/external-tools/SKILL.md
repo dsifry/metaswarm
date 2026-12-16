@@ -170,7 +170,7 @@ If an external tool is selected as implementer:
 
 1. **Create worktree** -- `git worktree add "$WORKTREE_PATH" -b "external/$TOOL/$TASK_ID"` for isolation
 2. **Package context** -- Gather relevant files, spec, acceptance criteria into a prompt file in a secure temp dir (mode 700, trap cleanup). Token-budget the context to fit the model's window.
-3. **Invoke** -- `safe_invoke()` with timeout wrapper; capture JSON output
+3. **Invoke** -- `safe_invoke()` with timeout wrapper; capture JSON output. When the brief cites files outside the worktree (a plan, a design doc) and the implementer is `antigravity`, pass each such file's directory with `--read-dir <dir>` (repeatable, read-only), or put the content in the prompt: headless `agy` ends the run at the first read it is denied (`permission_denied`, with the file named in the message). Pass the directory that holds the files, never `/`, the home directory or a directory above it.
 4. **Scope check** -- Verify all file changes are within the declared file scope; revert any out-of-scope changes
 5. **Capture output** -- Facts only: exit code, files changed, diff stats, cost, duration
 
@@ -349,7 +349,7 @@ When an adapter returns `exit_code != 0`, the `error_type` field determines the 
 | `output_parse_error` | Malformed JSON output | Log raw output for debugging, treat as failure |
 | `same_family` | Adapter is the host's own family | Skip adapter, no retry (deterministic) |
 | `usage_error` | Bad arguments to the CLI | Skip, no retry; report as a metaswarm bug |
-| `permission_denied` | Implement run was denied its actions and changed nothing | Skip, no retry |
+| `permission_denied` | Implement run was denied its actions and changed nothing | If the message names a file outside the worktree that the brief cites (`antigravity`), retry once with `--read-dir <its directory>`; otherwise skip, no retry |
 | `scope_violation` | Review changed the tree, or implement left its scope | Discard the result, skip the adapter for this work unit, report it |
 | `nested_run` | Called from inside an adapter run (`METASWARM_ADAPTER_RUN=1`) | Skip, no retry |
 | `unpinned_tools` | Review: `agy` lists tools not pinned, or is above the tested range | Skip, no retry; report the tool names and version |
@@ -376,7 +376,7 @@ The new adapters add optional keys; existing consumers ignore them:
 - `message`: a one-line human explanation on an error envelope (for `same_family` it names the host and the usable adapters).
 - `verdict`: a review's structured verdict, copied unchanged from the tool (shared schema `skills/external-tools/review-verdict.schema.json`).
 
-When `agy` is newer than the tested range, `health` reports `ready` with a warning and only review refuses (`unpinned_tools`); implement still runs. Under `acceptEdits`, Claude Code auto-approves some file commands (for example `touch`) whatever `allowed_commands` says: the scope check after the run is the boundary, not the allow list.
+When `agy` is newer than the tested range, `health` reports `ready` with a warning and only review refuses (`unpinned_tools`); implement still runs. Under `acceptEdits`, Claude Code auto-approves some file commands (for example `touch`) whatever `allowed_commands` says: the scope check after the run is the boundary, not the allow list. A `claude` implement run gets no allow rule for `Edit` or `Write`, so Claude Code's file tools write only inside the worktree (reads work anywhere); a `permission_denied` message names the denied tool and its target. With the default `allowed_commands` (any command) the shell can still write anywhere, so this limit matters most when `allowed_commands` is narrowed.
 
 ## Read-only change check
 

@@ -683,8 +683,10 @@ CWD="$LINKED" run_host config adapters.codex.timeout_seconds --config "$LINKED/.
 check "--config overrides the default path" $?
 rm "$MAIN/.metaswarm/external-tools.yaml"
 CWD="$LINKED" run_host config adapters.codex.timeout_seconds
-[ "$RC" = 0 ] && [ "$(j '.value | tojson')" = null ]
-check "default path: no config in the main checkout → null even when the linked worktree has one" $?
+# Indistinguishable from a separate git dir itself named .git (git sees <dir> as the main
+# checkout): no config there but one in the worktree fails closed, never "nothing configured".
+[ "$RC" = 2 ] && [ -z "$OUT" ] && printf '%s' "$ERR" | grep -qF 'cannot locate the main checkout; pass --config <path>'
+check "default path: no config in the main checkout but one in the linked worktree → exit 2 (fail closed)" $?
 
 HREPO="$HOSTILE_DIR/repo"
 mkdir -p "$HREPO/.metaswarm"

@@ -266,7 +266,9 @@ family_check() {
 #   resolves to its main checkout; a submodule to itself), so a run in a worktree reads the committed
 #   config. Run it before any cd into the adapter worktree, and pass the result to every
 #   ms_host config|reviewers call as --config. Returns 1 and prints nothing outside a git work
-#   tree. The file itself may be missing: that means "nothing configured".
+#   tree, and in a linked worktree whose main checkout cannot be located (the computed one has
+#   no config but this worktree has one: a separate git dir itself named .git). The file itself
+#   may be missing: that means "nothing configured".
 #
 # ms_config_value <key>
 #   Prints the JSON value of one key (null when unset) through metaswarm-host.sh config, using
@@ -275,7 +277,7 @@ family_check() {
 #   unreadable config is never taken for an unset key.
 # ---------------------------------------------------------------------------
 ms_config_path() {
-  local common gitdir root
+  local common gitdir root top
   common="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || return 1
   if [[ -z "$common" || "$common" != /* || "$common" == *$'\n'* ]]; then return 1; fi
   gitdir="$(git rev-parse --path-format=absolute --git-dir 2>/dev/null)" || return 1
@@ -287,6 +289,14 @@ ms_config_path() {
   # config). No top level fails, so a narrowed allowed_commands is never silently read as "unset".
   if [[ "$gitdir" != "$common" && "$(basename "$common")" == .git ]]; then
     root="$(dirname "$common")"
+    # As metaswarm-host.sh: no config there but one in this worktree means the main checkout
+    # cannot be trusted (a separate git dir itself named .git), so fail closed.
+    if [[ ! -e "$root/.metaswarm/external-tools.yaml" && ! -L "$root/.metaswarm/external-tools.yaml" ]]; then
+      top="$(git rev-parse --show-toplevel 2>/dev/null)" || top=""
+      if [[ -n "$top" && ( -e "$top/.metaswarm/external-tools.yaml" || -L "$top/.metaswarm/external-tools.yaml" ) ]]; then
+        return 1
+      fi
+    fi
   else
     root="$(git rev-parse --show-toplevel 2>/dev/null)" || return 1
   fi
@@ -1187,12 +1197,19 @@ xt_git() {
     git -C "$wt" -c core.hooksPath=/dev/null -c core.fsmonitor=false "$@"
 }
 
-# _xt_scope_result <ok> <violation> <reverted, one per line> <deleted, one per line>
+# _xt_scope_result <ok> <violation> <reverted, one per line> <deleted, one per line> [<harmless>]
+# <harmless> "true" adds "harmless_config_change": true (see base_scope_check).
 _xt_scope_result() {
-  jq -cn --arg ok "$1" --arg violation "$2" --arg reverted "$3" --arg deleted "$4" '
+  jq -cn --arg ok "$1" --arg violation "$2" --arg reverted "$3" --arg deleted "$4" --arg harmless "${5:-}" '
     def lines: split("\n") | map(select(length > 0));
-    {ok: ($ok == "true"), violation: $violation, reverted: ($reverted | lines), deleted: ($deleted | lines)}'
+    {ok: ($ok == "true"), violation: $violation, reverted: ($reverted | lines), deleted: ($deleted | lines)}
+    + (if $harmless == "true" then {harmless_config_change: true} else {} end)'
 }
+
+# HARMLESS_CONFIG_WARNING: the one warning an implement run carries when base_scope_check
+# reports "harmless_config_change" (#145).
+# shellcheck disable=SC2034  # read by the adapters that source this file
+HARMLESS_CONFIG_WARNING="git config changed during the run, only in harmless keys (branch tracking or description, or an added fetch refspec), most likely written by git in another worktree of this repository; the run was kept"
 
 # _xt_in_scope <path> <context_dir> [strict]: 0 when the path may change. An empty context dir
 # puts the whole tree in scope. .beads/ is never reverted or deleted (uncommitted changes);
@@ -1235,7 +1252,12 @@ _xt_name_list() {
 # ---------------------------------------------------------------------------
 # base_scope_check <worktree> <base_sha> <base_line> <context_dir>
 #   Prints one JSON line {"ok":bool,"violation":"<summary or empty>","reverted":[...],
-#   "deleted":[...]} and returns 0. ONLY "ok": true means the run stayed in scope; any other
+#   "deleted":[...]} and returns 0. With "ok": true the object also holds
+#   "harmless_config_change": true when the compare reported git_meta_benign_changed (#145: only
+#   allow-listed keys of the shared .git/config changed, such as branch tracking written by git
+#   in another worktree; metaswarm-snapshot.sh lists them). The run is kept and the adapter adds
+#   one warning (HARMLESS_CONFIG_WARNING). Any other .git/config or hooks change is still
+#   git_meta_changed. ONLY "ok": true means the run stayed in scope; any other
 #   outcome (ok false, no output, a non-zero return) is a scope violation for the caller, which
 #   then discards the worktree (scope_violation_cleanup) and commits nothing.
 #
@@ -1263,7 +1285,7 @@ base_scope_check() {
   local base="${2:?base_scope_check: base_sha required}"
   local base_line="${3:?base_scope_check: base_line required}"
   local ctx="${4:-}"
-  local snap="" out="" rc=0 tries=0 flags="" reverted="" deleted="" bad="" p="" tmp="" wt_phys=""
+  local snap="" out="" rc=0 tries=0 flags="" reverted="" deleted="" bad="" p="" tmp="" wt_phys="" harmless=""
   local nl=$'\n'
 
   # Normalise the context dir to a path relative to the worktree, with no ./, no trailing /.
@@ -1304,8 +1326,12 @@ base_scope_check() {
     tries=$((tries + 1))
     if [[ "$rc" -ne 2 || "$tries" -ge 2 ]]; then break; fi
   done
+  # Advisory only (it never decides ok): the literal boolean true, anything else is "no".
+  if [[ "$rc" -eq 0 || "$rc" -eq 1 ]]; then
+    harmless="$(printf '%s' "$out" | jq -r 'if type == "object" and .git_meta_benign_changed == true then "true" else "" end' 2>/dev/null)" || harmless=""
+  fi
   if [[ "$rc" -eq 0 ]]; then
-    _xt_scope_result true "" "" ""
+    _xt_scope_result true "" "" "" "$harmless"
     return 0
   fi
   if [[ "$rc" -eq 2 ]]; then
@@ -1442,7 +1468,7 @@ base_scope_check() {
     return 0
   fi
 
-  _xt_scope_result true "" "$reverted" "$deleted"
+  _xt_scope_result true "" "$reverted" "$deleted" "$harmless"
 }
 
 # ---------------------------------------------------------------------------

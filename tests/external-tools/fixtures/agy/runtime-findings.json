@@ -135,6 +135,7 @@
     "manage_task": "added implicitly to every custom agent; manages background tasks of the conversation; no network"
   },
   "review_path_rules": true,
+  "read_dir_notes": "agy 1.5.31, -p, accept-edits, cwd = the worktree. With allow [command(*)] only, read_file of a file outside the worktree was denied and the run ended there (status SUCCESS, empty response, denied_actions ReadFile; the stream's ERROR step_update carries tool_info.parameters.Path). Adding read_file(<absolute dir>) and no --add-dir: read_file of a file in that directory and in a subdirectory succeeded; a file in a sibling whose name starts with the same text (<dir>-sibling) was denied; a path through a symlink to the directory was allowed by the rule for the real path; write_file and edit_file in the directory were denied (denied_actions Edit). With --add-dir <dir> instead, write_file into that directory succeeded, so --add-dir is not used for read-only access. A denied run_command step carries tool_info.parameters.CommandLine.",
   "review_path_rules_notes": "In -p, read_file outside the workspace (cwd plus --add-dir dirs) is denied by default; read_file(<absolute path>) allow and deny rules work in default and accept-edits modes (a deny on a workspace file refused the read).",
   "readonly_agent_tools": [
     "read_file",
@@ -209,6 +210,8 @@
     "agy/auth-error.json": "recorded",
     "agy/crash.stderr": "synthesized",
     "agy/denied.json": "recorded",
+    "agy/denied-read.jsonl": "recorded",
+    "agy/denied-command.jsonl": "recorded",
     "agy/empty-response.json": "synthesized",
     "agy/flag-misuse.stderr": "recorded",
     "agy/hook-preinvocation-subagent.json": "recorded",

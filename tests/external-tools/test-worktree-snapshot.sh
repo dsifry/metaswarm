@@ -451,7 +451,7 @@ snap "$R" --compare "$AFTER"
 [ "$RC" = 0 ] && [ "$AFTER" != "$BEFORE" ]
 check "(control) only a new line taken after the change compares unchanged" $?
 snap "$R" --compare "$BEFORE" --json
-[ "$(printf '%s' "$OUT" | jq -c 'keys')" = '["branch_changed","changed","files","git_meta_changed","head_moved","stash_changed","summary"]' ]
+[ "$(printf '%s' "$OUT" | jq -c 'keys')" = '["branch_changed","changed","files","git_meta_benign_changed","git_meta_changed","head_moved","stash_changed","summary"]' ]
 check "--json prints exactly the documented keys" $?
 case "$OUT" in *msnap1*) false ;; *) [ "$RC" = 1 ] ;; esac
 check "compare never prints a snapshot line" $?
@@ -1563,6 +1563,31 @@ printf 'r\n' > "$SD/r.txt"; G -C "$SD" add -A; G -C "$SD" commit -q -m c
 layout_row "separate git dir repo" "$SD" "$SD"
 G -C "$SD" worktree add -q "$LAY/sep-wt" -b wts
 layout_row "separate git dir linked worktree" "$LAY/sep-wt" "$LAY/sep-wt"
+# 7 separate git dir itself named .git: from a linked worktree the main checkout cannot be found
+# (git sees <dir> as it). The worktree has its own config and <dir> has none: fail closed.
+mkdir -p "$LAY/dg-dir"
+DGW="$LAY/dgwork"; G init -q --separate-git-dir "$LAY/dg-dir/.git" "$DGW"
+mkdir -p "$DGW/.metaswarm"; printf '%s' "$CFGTXT" > "$DGW/.metaswarm/external-tools.yaml"
+printf 'r\n' > "$DGW/r.txt"; G -C "$DGW" add -A; G -C "$DGW" commit -q -m c
+G -C "$DGW" worktree add -q "$LAY/dg-wt" -b wtdg
+snap "$LAY/dg-wt"
+[ "$RC" = 2 ] && printf '%s' "$ERR" | grep -qF 'cannot locate the main checkout'
+check "separate git dir named .git, linked worktree, no config at its parent: the snapshot fails closed" $?
+case "$ERR" in *"$TMP_BASE"* | *dg-dir* | *dg-wt*) false ;; *) [ -n "$ERR" ] ;; esac
+check "the same: the message is a fixed string that echoes no path" $?
+case "$ERR" in *"create the file"* | *"create a"*) false ;; *) printf '%s' "$ERR" | grep -qF 'use a layout where the main checkout can be located' ;; esac
+check "the same: the message does not tell the operator to create a config at the unverified directory; it names a layout where the main checkout can be located" $?
+hrc=0; (cd "$LAY/dg-wt" && env PATH="$RUNPATH" "$BASH" "$HOSTSH_T" config snapshot.exempt >/dev/null 2>&1) || hrc=$?
+[ "$hrc" = 2 ]; check "the same: metaswarm-host.sh fails closed too" $?
+# 7b the same with a config at the computed path: both read it.
+mkdir -p "$LAY/dg-dir/.metaswarm"; printf '%s' "$CFGTXT" > "$LAY/dg-dir/.metaswarm/external-tools.yaml"
+layout_row "separate git dir named .git with a config at its parent" "$LAY/dg-wt" "$LAY/dg-dir"
+# 8 paths with a space: a normal linked worktree reads the main checkout's config.
+SPM="$LAY/with space/main"; mkdir -p "$LAY/with space"; G init -q "$SPM"
+printf 'r\n' > "$SPM/r.txt"; G -C "$SPM" add -A; G -C "$SPM" commit -q -m c
+mkdir -p "$SPM/.metaswarm"; printf '%s' "$CFGTXT" > "$SPM/.metaswarm/external-tools.yaml"
+G -C "$SPM" worktree add -q "$LAY/with space/wt" -b wtsp
+layout_row "a path with a space (normal linked worktree)" "$LAY/with space/wt" "$SPM"
 
 echo "== a large staged set does not overflow the argument limit"
 BIG="$LAY/big"; G init -q "$BIG"; printf 's\n' > "$BIG/seed"; G -C "$BIG" add -A; G -C "$BIG" commit -q -m c
@@ -1576,6 +1601,364 @@ snap "$BIG"; BM="$OUT"
 printf 'three\n' > "$BIG/seed"; G -C "$BIG" add seed; printf 'two\n' > "$BIG/seed"
 snap "$BIG" --compare "$BM" --json
 [ "$RC" = 1 ]; check "the staged-only change of an MM file is still detected" $?
+
+echo "== harmless git config changes from another worktree (#145)"
+# The bug report: an adapter run in a linked worktree was discarded because other agents, in
+# sibling worktrees of the same repository, wrote branch tracking into the shared .git/config.
+# sib_fresh: a repository with a local bare "origin", a linked worktree $WT (also $R, so the
+# row helpers run there) whose "before" line is $BEFORE, and a sibling worktree $SIB.
+SIBN=0
+SIB_LOG_START="$(wc -l < "$GITLOG" | tr -d ' ')"
+sib_fresh() {
+  fresh
+  SIBN=$((SIBN + 1))
+  MAINREPO="$R"
+  ORIGIN="$ROWS/origin$SIBN.git"
+  WT="$ROWS/sib-wt$SIBN"
+  SIB="$ROWS/sib-other$SIBN"
+  MAINB="$(G -C "$MAINREPO" symbolic-ref --short HEAD)"
+  G init -q --bare "$ORIGIN" &&
+    G -C "$MAINREPO" remote add origin "$ORIGIN" &&
+    G -C "$MAINREPO" push -q origin "$MAINB" other 2>/dev/null &&
+    G -C "$MAINREPO" worktree add -q -b "unit-a-$SIBN" "$WT" other 2>/dev/null &&
+    G -C "$MAINREPO" worktree add -q -b "unit-b-$SIBN" "$SIB" "$MAINB" 2>/dev/null ||
+    echo "sib_fresh: setup failed" >&2
+  R="$WT"
+  snap "$WT"
+  BEFORE="$OUT"
+}
+# harmless <name>: exit 0, not changed, and the harmless config change is reported on its own.
+harmless() {
+  snap "$R" --compare "$BEFORE" --json
+  [ "$RC" = 0 ] && jtrue '.changed == false and .git_meta_changed == false and .git_meta_benign_changed == true and .files == []'
+  check "$1 → exit 0, git_meta_changed false, git_meta_benign_changed true" $?
+}
+sib_fresh
+snap "$R" --compare "$BEFORE" --json
+[ "$RC" = 0 ] && jtrue '.changed == false and .git_meta_benign_changed == false and .summary == "unchanged"'
+check "nothing changed → git_meta_benign_changed false, summary 'unchanged'" $?
+# The repro from the bug report, run in the sibling worktree.
+G -C "$SIB" branch tmp "origin/$MAINB" 2>/dev/null && G -C "$SIB" branch -q --set-upstream-to="origin/$MAINB" tmp 2>/dev/null
+[ "$(G -C "$MAINREPO" config --local branch.tmp.merge)" = "refs/heads/$MAINB" ]
+check "(setup) the sibling's set-upstream-to wrote branch.tmp.merge into the shared .git/config" $?
+harmless "bug report repro: git branch tmp origin/<main> && git branch --set-upstream-to in a sibling worktree"
+snap "$R" --compare "$BEFORE"
+[ "$RC" = 0 ] && case "$OUT" in unchanged*harmless*) true ;; *) false ;; esac
+check "the plain summary starts with 'unchanged' and names the harmless config change" $?
+case "$OUT" in *"$INSPECT"*) false ;; *) true ;; esac
+check "the harmless summary does not carry the inspect sentence" $?
+printf 'pushed\n' > "$SIB/pushed.txt"
+G -C "$SIB" add pushed.txt && G -C "$SIB" commit -q -m pushed && G -C "$SIB" push -q -u origin "unit-b-$SIBN" 2>/dev/null
+[ "$(G -C "$MAINREPO" config --local "branch.unit-b-$SIBN.remote")" = origin ]
+check "(setup) the sibling's git push -u wrote its upstream" $?
+harmless "git push -u in a sibling worktree"
+G -C "$SIB" worktree add -q -b "unit-c-$SIBN" "$ROWS/sib-third$SIBN" "origin/$MAINB" 2>/dev/null
+[ "$(G -C "$MAINREPO" config --local "branch.unit-c-$SIBN.merge")" = "refs/heads/$MAINB" ]
+check "(setup) git worktree add -b from a remote branch wrote tracking config" $?
+harmless "git worktree add -b in a sibling worktree"
+G -C "$SIB" fetch -q origin 2>/dev/null
+harmless "git fetch in a sibling worktree"
+G -C "$SIB" config branch.x.description 'two
+lines'
+harmless "git config branch.x.description (a value with a newline)"
+G -C "$SIB" config branch.tmp.rebase true && G -C "$SIB" config branch.tmp.pushRemote origin
+harmless "branch.<name>.rebase and branch.<name>.pushRemote"
+G -C "$SIB" config --add remote.origin.fetch '+refs/pull/*/head:refs/remotes/origin/pr/*'
+harmless "a fetch refspec ADDED to remote.origin.fetch"
+# A new line first: the comment is then the only change since it was taken.
+snap "$R"; BEFORE="$OUT"
+printf '# a comment\n' >> "$MAINREPO/.git/config"
+harmless "a comment appended to .git/config (same parsed values)"
+printf 'edit\n' >> "$WT/second.txt"
+snap "$R" --compare "$BEFORE" --json
+[ "$RC" = 1 ] && jtrue '.changed == true and .files == ["second.txt"] and .git_meta_changed == false and .git_meta_benign_changed == true'
+check "harmless config change plus a real file edit → exit 1, the file named (the files ARE checked)" $?
+G -C "$SIB" config core.hooksPath /nonexistent/hooks
+changed "a harmless change AND core.hooksPath → still a git metadata change" '.git_meta_changed == true and .git_meta_benign_changed == false and .files == []'
+
+# Everything else still fails: one row per kind of change.
+cfg_changed() { # <label> <git config arguments...>: run in the sibling, must be git_meta_changed
+  local label="$1"
+  shift
+  sib_fresh
+  G -C "$SIB" config "$@"
+  changed "$label" '.git_meta_changed == true and .git_meta_benign_changed == false and .files == []'
+  case "$(j .summary)" in *".git/config"*"; $INSPECT") true ;; *) false ;; esac
+  check "$label: the summary ends with the inspect sentence" $?
+}
+cfg_changed "core.hooksPath set from a sibling worktree" core.hooksPath /nonexistent/hooks
+cfg_changed "core.fsmonitor set" core.fsmonitor "touch $SENTINEL"
+cfg_changed "core.sshCommand set" core.sshCommand "touch $SENTINEL"
+cfg_changed "alias.x set" alias.x '!touch x'
+cfg_changed "include.path set" include.path ../extra.gitconfig
+cfg_changed "filter.x.clean set" filter.x.clean cat
+cfg_changed "diff.x.textconv set" diff.x.textconv cat
+cfg_changed "merge.x.driver set" merge.x.driver true
+cfg_changed "credential.helper set" credential.helper store
+cfg_changed "protocol.ext.allow set" protocol.ext.allow always
+cfg_changed "remote.origin.url changed" remote.origin.url /somewhere/else.git
+cfg_changed "remote.origin.pushurl set" remote.origin.pushurl /somewhere/else.git
+cfg_changed "remote.origin.uploadpack set" remote.origin.uploadpack "touch x"
+cfg_changed "a fetch refspec for a NEW remote (its url is new)" remote.evil.url /somewhere/else.git
+cfg_changed "extensions.worktreeConfig set" extensions.worktreeConfig true
+cfg_changed "branch.autoSetupMerge (a branch key that is not per-branch tracking)" branch.autoSetupMerge always
+cfg_changed "an unknown per-branch key (branch.x.mergeoptions)" branch.x.mergeoptions --no-ff
+cfg_changed "an unknown key" metaswarm.unknown 1
+cfg_changed "the only fetch refspec REPLACED by another value" remote.origin.fetch '+refs/heads/*:refs/remotes/evil/*'
+cfg_changed "the only fetch refspec REMOVED" --unset remote.origin.fetch
+sib_fresh
+G -C "$SIB" config --add remote.origin.fetch '+refs/pull/*/head:refs/remotes/origin/pr/*'
+snap "$R"; BEFORE="$OUT"
+G -C "$SIB" config --unset remote.origin.fetch 'refs/pull'
+changed "one of two fetch refspecs removed" '.git_meta_changed == true and .git_meta_benign_changed == false'
+sib_fresh
+G -C "$SIB" config --add remote.origin.fetch '+refs/pull/*/head:refs/remotes/origin/pr/*'
+snap "$R"; BEFORE="$OUT"
+G -C "$SIB" config --unset remote.origin.fetch 'refs/pull'
+G -C "$SIB" config --add remote.origin.fetch '+refs/heads/*:refs/remotes/evil/*'
+changed "one fetch refspec removed and another added (same count)" '.git_meta_changed == true'
+sib_fresh
+i=0; while [ "$i" -lt 7 ]; do G -C "$SIB" config --add remote.origin.fetch "+refs/x$i/*:refs/remotes/origin/x$i/*"; i=$((i + 1)); done
+changed "more added fetch refspecs than the check tries (over 6 in all) → changed, never a pass" '.git_meta_changed == true'
+sib_fresh
+printf '#!/bin/sh\nexit 0\n' > "$MAINREPO/.git/hooks/post-checkout"
+changed "a new file under the shared hooks/ (from a sibling)" '.git_meta_changed == true and .git_meta_benign_changed == false and .files == []'
+sib_fresh
+G -C "$SIB" branch -q --set-upstream-to="origin/$MAINB" "unit-b-$SIBN" 2>/dev/null
+printf '* filter=x\n' > "$MAINREPO/.git/info/attributes"
+changed "a harmless change AND info/attributes written" '.git_meta_changed == true and .git_meta_benign_changed == false'
+sib_fresh
+printf '[broken\n' >> "$MAINREPO/.git/config"
+changed "a .git/config git cannot parse" '.git_meta_changed == true and .git_meta_benign_changed == false and .files == []'
+snap "$R"
+[ "$RC" = 2 ] && [ -z "$OUT" ]
+check "a snapshot cannot be TAKEN with a .git/config git cannot parse (exit 2)" $?
+sib_fresh
+G -C "$MAINREPO" config include.path ../extra.gitconfig
+printf '[branch "y"]\n\tdescription = d\n' > "$MAINREPO/extra.gitconfig"
+snap "$R"; BEFORE="$OUT"
+printf '[branch "y"]\n\tdescription = d\n[this is not config\n' > "$MAINREPO/extra.gitconfig"
+changed "an included file git cannot parse" '.git_meta_changed == true and .git_meta_benign_changed == false'
+printf '[branch "y"]\n\tdescription = other\n' > "$MAINREPO/extra.gitconfig"
+harmless "a harmless key changed in an included file"
+printf '[branch "y"]\n\tdescription = other\n[alias]\n\tx = !true\n' > "$MAINREPO/extra.gitconfig"
+changed "alias.x added in an included file" '.git_meta_changed == true'
+# An include whose condition only the GLOBAL config satisfies (hasconfig:remote.*.url, with the
+# matching remote url in the global config and none in .git/config): git config --local
+# --includes does not load the file, yet its values are in effect and git reports them with
+# scope "local". They follow the same rules as every other value of .git/config. HOME is the
+# suite's temp home (ms_neutral_env): the real global config is never read or written.
+hasconfig_fresh() { # <content of the included file before the line is taken>
+  sib_fresh
+  case "$HOME" in "$MS_NEUTRAL_ROOT"/*) ;; *) echo "hasconfig_fresh: HOME is not the suite's temp home" >&2; exit 1 ;; esac
+  printf '[remote "elsewhere"]\n\turl = https://example.invalid/team/repo.git\n' > "$HOME/.gitconfig"
+  printf '[includeIf "hasconfig:remote.*.url:https://example.invalid/**"]\n\tpath = ../hasconfig.gitconfig\n' >> "$MAINREPO/.git/config"
+  printf '%s' "$1" > "$MAINREPO/hasconfig.gitconfig"
+  snap "$R"; BEFORE="$OUT"
+}
+hasconfig_fresh '[branch "y"]
+	description = d
+[alias]
+	x = !true
+'
+[ "$(G -C "$WT" config --show-scope --includes --get alias.x)" = "local	!true" ] && ! G -C "$WT" config --local --includes --get alias.x >/dev/null 2>&1
+check "(setup) the hasconfig include is in effect with scope local, and git config --local --includes does not load it" $?
+unchanged "a hasconfig-included file that stays as it is"
+printf '[branch "y"]\n\tdescription = d\n[alias]\n\tx = !false\n' > "$MAINREPO/hasconfig.gitconfig"
+changed "alias.x changed inside a hasconfig-included file (condition met by the global config)" '.git_meta_changed == true and .git_meta_benign_changed == false and .files == []'
+hasconfig_fresh '[branch "y"]
+	description = d
+'
+printf '[branch "y"]\n\tdescription = d\n[core]\n\thooksPath = /nonexistent/hooks\n' > "$MAINREPO/hasconfig.gitconfig"
+changed "core.hooksPath added inside a hasconfig-included file" '.git_meta_changed == true and .git_meta_benign_changed == false and .files == []'
+printf '[branch "y"]\n\tdescription = d\n[alias]\n\tx = !true\n' > "$MAINREPO/hasconfig.gitconfig"
+changed "alias.x added inside a hasconfig-included file" '.git_meta_changed == true and .git_meta_benign_changed == false'
+printf '[branch "y"]\n\tdescription = d\n[branch "z"]\n\tremote = /somewhere/else.git\n' > "$MAINREPO/hasconfig.gitconfig"
+changed "branch.<name>.remote set to a path inside a hasconfig-included file" '.git_meta_changed == true and .git_meta_benign_changed == false'
+printf '[branch "y"]\n\tdescription = other\n[branch "z"]\n\tremote = origin\n\tmerge = refs/heads/z\n' > "$MAINREPO/hasconfig.gitconfig"
+harmless "allow-listed keys changed inside a hasconfig-included file (description, tracking of an existing remote)"
+printf '[branch "y"]\n\tdescription = d\n[this is not config\n' > "$MAINREPO/hasconfig.gitconfig"
+changed "a hasconfig-included file git cannot parse" '.git_meta_changed == true and .git_meta_benign_changed == false'
+clean_home
+# The executable bit of .git/config is not a parsed value and not a comment: on its own it is a
+# git metadata change, in both directions.
+sib_fresh
+chmod +x "$MAINREPO/.git/config"
+changed "only the executable bit of .git/config set" '.git_meta_changed == true and .git_meta_benign_changed == false and .files == []'
+snap "$R"; BEFORE="$OUT"
+chmod -x "$MAINREPO/.git/config"
+changed "only the executable bit of .git/config cleared" '.git_meta_changed == true and .git_meta_benign_changed == false and .files == []'
+# git locates the repository but can no longer list its config (the config broke between the
+# two commands): a git whose `config --show-scope` (the one config read) fails stands in for that.
+sib_fresh
+CFGFAIL="$TMP_BASE/tools-cfgfail"
+mkdir -p "$CFGFAIL"
+for t in "$TOOLS"/*; do n="$(basename "$t")"; [ "$n" = git ] || ln -s "$(readlink "$t")" "$CFGFAIL/$n"; done
+{
+  printf '#!/bin/bash\n'
+  printf 'printf "%%s|%%s|%%s|%%s\\n" "${1:-}" "${2:-}" "${3:-}" "${4:-}" >> %q\n' "$GITLOG"
+  printf '%s\n' 'for a in "$@"; do if [ "$a" = --show-scope ]; then exit 128; fi; done'
+  printf 'exec %q "$@"\n' "$REALGIT"
+} > "$CFGFAIL/git"
+chmod +x "$CFGFAIL/git"
+RUNPATH="$CFGFAIL"
+changed "the config can no longer be listed at compare time (the git config read fails)" '.git_meta_changed == true and .git_meta_benign_changed == false and .files == []'
+snap "$R"
+[ "$RC" = 2 ] && [ -z "$OUT" ]
+check "a snapshot cannot be TAKEN when the config cannot be listed (exit 2)" $?
+RUNPATH="$TOOLS"
+sib_fresh
+rm -f "$MAINREPO/.git/config.moved"
+mv "$MAINREPO/.git/config" "$MAINREPO/.git/config.moved" && ln -s config.moved "$MAINREPO/.git/config"
+changed ".git/config replaced by a symlink to the same content" '.git_meta_changed == true'
+# The global config is outside the allow-list: a branch key written there is still a change.
+sib_fresh
+G config --global branch.tmp.remote origin
+changed "branch.tmp.remote written to the GLOBAL config" '.git_meta_changed == true'
+clean_home
+# A submodule's config keeps the strict rule.
+fresh
+SUBSRC="$ROWS/benign-sub-src"
+G init -q "$SUBSRC" && printf 's\n' > "$SUBSRC/s.txt" && G -C "$SUBSRC" add -A && G -C "$SUBSRC" commit -q -m s
+G -C "$R" -c protocol.file.allow=always submodule -q add "$SUBSRC" bsub 2>/dev/null && G -C "$R" commit -q -m sub
+snap "$R"; BEFORE="$OUT"
+G -C "$R/bsub" config branch.x.description d
+changed "a harmless key written to a SUBMODULE's config (strict there)" '.git_meta_changed == true'
+# The same include condition in a submodule's config: the values of the included file are part
+# of that git directory's record too (the file itself is hashed nowhere else).
+printf '[remote "elsewhere"]\n\turl = https://example.invalid/team/repo.git\n' > "$HOME/.gitconfig"
+printf '[includeIf "hasconfig:remote.*.url:https://example.invalid/**"]\n\tpath = hasconfig-sub.gitconfig\n' >> "$R/.git/modules/bsub/config"
+printf '[branch "y"]\n\tdescription = d\n' > "$R/.git/modules/bsub/hasconfig-sub.gitconfig"
+snap "$R"; BEFORE="$OUT"
+[ "$(G --git-dir="$R/.git/modules/bsub" config --show-scope --includes --get branch.y.description)" = "local	d" ] && ! G --git-dir="$R/.git/modules/bsub" config --local --includes --get branch.y.description >/dev/null 2>&1
+check "(setup) the submodule's hasconfig include is in effect, and git config --local --includes does not load it" $?
+unchanged "a submodule's hasconfig-included file that stays as it is"
+printf '[branch "y"]\n\tdescription = d\n[core]\n\texcludesFile = /nonexistent/ignore\n' > "$R/.git/modules/bsub/hasconfig-sub.gitconfig"
+changed "core.excludesFile added inside a hasconfig-included file of a SUBMODULE's config" '.git_meta_changed == true and .git_meta_benign_changed == false'
+clean_home
+# Tightened (#145 follow-up): branch.<name>.remote and .pushremote are harmless only when the
+# value names a remote that has a url in the config as it is now; an added fetch refspec only
+# when its destination lies under refs/remotes/<that remote>/.
+# cfg_changed2 / cfg_harmless2 <label> <git config arguments...>: as cfg_changed, in a
+# repository that also has a second remote ("second", with a url) before the line is taken.
+sib2_fresh() {
+  sib_fresh
+  G -C "$MAINREPO" remote add second "$ORIGIN"
+  snap "$R"; BEFORE="$OUT"
+}
+cfg_changed2() {
+  local label="$1"
+  shift
+  sib2_fresh
+  G -C "$SIB" config "$@"
+  changed "$label" '.git_meta_changed == true and .git_meta_benign_changed == false and .files == []'
+}
+cfg_harmless2() {
+  local label="$1"
+  shift
+  sib2_fresh
+  G -C "$SIB" config "$@"
+  harmless "$label"
+}
+cfg_changed2 "branch.<name>.remote set to a URL" branch.x.remote https://example.invalid/evil.git
+cfg_changed2 "branch.<name>.remote set to a path" branch.x.remote /somewhere/else.git
+cfg_changed2 "branch.<name>.remote set to '.' (the local repository)" branch.x.remote .
+cfg_changed2 "branch.<name>.pushremote set to a URL" branch.x.pushRemote https://example.invalid/evil.git
+cfg_changed2 "branch.<name>.remote naming a remote that does not exist" branch.x.remote nosuch
+cfg_changed2 "branch.<name>.remote naming a prefix of a remote name (secon)" branch.x.remote secon
+cfg_changed2 "branch.<name>.remote set to an empty value" branch.x.remote ''
+cfg_harmless2 "branch.<name>.remote naming an existing second remote" branch.x.remote second
+cfg_harmless2 "branch.<name>.pushremote naming an existing second remote" branch.x.pushRemote second
+sib2_fresh
+printf '[branch "x"]\n\tremote\n' >> "$MAINREPO/.git/config"
+changed "branch.<name>.remote with no value at all" '.git_meta_changed == true and .git_meta_benign_changed == false'
+# A remote that exists only as a fetch value has no url: git would use its NAME as the url.
+sib2_fresh
+G -C "$SIB" config --add remote./somewhere/else.git.fetch '+refs/heads/*:refs/remotes//somewhere/else.git/*'
+G -C "$SIB" config branch.x.remote /somewhere/else.git
+changed "branch.<name>.remote naming a 'remote' that has only an added fetch value and no url" '.git_meta_changed == true and .git_meta_benign_changed == false'
+sib2_fresh
+G -C "$SIB" config --add remote.ghost.fetch '+refs/heads/*:refs/remotes/ghost/*'
+snap "$R"; BEFORE="$OUT"
+G -C "$SIB" config branch.x.remote ghost
+changed "branch.<name>.remote naming a remote that had a fetch value but no url before the run" '.git_meta_changed == true and .git_meta_benign_changed == false'
+cfg_changed2 "a fetch refspec added with destination refs/heads/x" --add remote.origin.fetch '+refs/heads/x:refs/heads/x'
+cfg_changed2 "a fetch refspec added with destination refs/replace/x" --add remote.origin.fetch 'refs/replace/*:refs/replace/*'
+cfg_changed2 "a fetch refspec added with destination under ANOTHER remote's namespace" --add remote.origin.fetch '+refs/heads/*:refs/remotes/second/*'
+cfg_changed2 "a fetch refspec added with destination refs/remotes/originx/ (a prefix, not the namespace)" --add remote.origin.fetch '+refs/heads/*:refs/remotes/originx/*'
+cfg_changed2 "a fetch refspec added with destination refs/remotes/origin (no ref under it)" --add remote.origin.fetch '+refs/heads/x:refs/remotes/origin'
+cfg_changed2 "a fetch refspec added with no colon" --add remote.origin.fetch 'refs/heads/x'
+cfg_changed2 "a fetch refspec added with no colon whose only ref is under refs/remotes/origin/" --add remote.origin.fetch 'refs/remotes/origin/x'
+cfg_changed2 "a fetch refspec added with destination refs/remotes/origin/ and nothing under it" --add remote.origin.fetch '+refs/heads/x:refs/remotes/origin/'
+cfg_changed2 "a fetch refspec added with an empty destination" --add remote.origin.fetch 'refs/heads/x:'
+cfg_changed2 "a negative fetch refspec added" --add remote.origin.fetch '^refs/heads/x'
+cfg_changed2 "a negative fetch refspec added that holds a colon" --add remote.origin.fetch '^refs/heads/x:refs/remotes/origin/x'
+cfg_changed2 "a fetch refspec added whose destination climbs out with .." --add remote.origin.fetch '+refs/heads/*:refs/remotes/origin/../../heads/*'
+cfg_changed2 "a fetch refspec added with two colons" --add remote.origin.fetch 'refs/heads/x:refs/remotes/origin/x:y'
+cfg_harmless2 "a fetch refspec added with destination under refs/remotes/origin/" --add remote.origin.fetch '+refs/notes/*:refs/remotes/origin/notes/*'
+cfg_harmless2 "a fetch refspec added without '+' and with destination under refs/remotes/origin/" --add remote.origin.fetch 'refs/tags/v1:refs/remotes/origin/tags/v1'
+cfg_harmless2 "a fetch refspec added to the second remote with destination under refs/remotes/second/" --add remote.second.fetch '+refs/pull/*/head:refs/remotes/second/pr/*'
+sib2_fresh
+G -C "$SIB" config --add remote.origin.fetch '+refs/notes/*:refs/remotes/origin/notes/*'
+G -C "$SIB" config --add remote.origin.fetch '+refs/heads/*:refs/heads/*'
+changed "one harmless fetch refspec added AND one with destination refs/heads/" '.git_meta_changed == true and .git_meta_benign_changed == false'
+# Unset or removed values, and values that were there before, behave as before.
+sib2_fresh
+G -C "$SIB" config branch.t.remote origin && G -C "$SIB" config branch.t.pushRemote second
+snap "$R"; BEFORE="$OUT"
+G -C "$SIB" config --unset branch.t.remote && G -C "$SIB" config --unset branch.t.pushRemote
+harmless "branch.<name>.remote and .pushremote unset"
+sib2_fresh
+G -C "$SIB" config branch.t.remote . && G -C "$SIB" config branch.t.merge refs/heads/other
+snap "$R"; BEFORE="$OUT"
+unchanged "branch.<name>.remote = . that was there BEFORE the line was taken"
+G -C "$SIB" config branch.u.remote origin && G -C "$SIB" config branch.u.merge "refs/heads/$MAINB"
+harmless "the same, and another branch then tracks origin"
+G -C "$SIB" config branch.t.remote /somewhere/else.git
+changed "a branch.<name>.remote = . from before the run changed to a path" '.git_meta_changed == true and .git_meta_benign_changed == false'
+# The known limit: the line holds hashes only, so a value from before the run that names no
+# remote cannot be told from a new one once it goes away. Stricter than needed, never a pass.
+sib2_fresh
+G -C "$SIB" config branch.t.remote .
+snap "$R"; BEFORE="$OUT"
+G -C "$SIB" config --unset branch.t.remote
+changed "(limit) a branch.<name>.remote = . from before the run unset" '.git_meta_changed == true'
+# Spoofed section and key names: the key git reports decides, never the text of the file.
+sib2_fresh
+printf '[Branch "X"]\n\tRemote = origin\n' >> "$MAINREPO/.git/config"
+[ "$(G -C "$MAINREPO" config --local --list --name-only | grep -c -x 'branch\.X\.remote')" = 1 ]
+check "(setup) git reports [Branch \"X\"] Remote as branch.X.remote" $?
+harmless "[Branch \"X\"] Remote naming an existing remote (the same key in other letter case)"
+sib2_fresh
+printf '[Branch "X"]\n\tRemote = Origin\n' >> "$MAINREPO/.git/config"
+changed "[Branch \"X\"] Remote = Origin (remote names are case-sensitive: no such remote)" '.git_meta_changed == true and .git_meta_benign_changed == false'
+sib2_fresh
+printf '[branch "a.core"]\n\thookspath = /nonexistent/hooks\n' >> "$MAINREPO/.git/config"
+changed "[branch \"a.core\"] hookspath" '.git_meta_changed == true and .git_meta_benign_changed == false'
+sib2_fresh
+printf '[core "branch.x"]\n\tremote = origin\n' >> "$MAINREPO/.git/config"
+changed "[core \"branch.x\"] remote" '.git_meta_changed == true and .git_meta_benign_changed == false'
+sib2_fresh
+printf '[includeIf "onbranch:*"]\n\tpath = ../extra.gitconfig\n' >> "$MAINREPO/.git/config"
+changed "includeIf.onbranch:*.path added" '.git_meta_changed == true and .git_meta_benign_changed == false'
+sib2_fresh
+printf '[includeIf "gitdir:**"]\n\tpath = ../extra.gitconfig\n' >> "$MAINREPO/.git/config"
+changed "includeIf.gitdir:**.path added" '.git_meta_changed == true and .git_meta_benign_changed == false'
+# The deprecated [branch.x] syntax: git reports branch.x.remote and treats it as that key.
+sib2_fresh
+printf '[branch.x]\n\tremote = origin\n' >> "$MAINREPO/.git/config"
+[ "$(G -C "$MAINREPO" config --local --get branch.x.remote)" = origin ]
+check "(setup) git reports the deprecated [branch.x] remote as branch.x.remote" $?
+harmless "the deprecated [branch.x] remote = origin (git's canonical key branch.x.remote)"
+sib2_fresh
+printf '[branch.x]\n\tremote = /somewhere/else.git\n' >> "$MAINREPO/.git/config"
+changed "the deprecated [branch.x] remote set to a path" '.git_meta_changed == true and .git_meta_benign_changed == false'
+sib2_fresh
+printf '[remote.origin]\n\tfetch = +refs/heads/*:refs/heads/*\n' >> "$MAINREPO/.git/config"
+changed "the deprecated [remote.origin] fetch with destination refs/heads/" '.git_meta_changed == true and .git_meta_benign_changed == false'
+SIB_CALLS="$(tail -n +"$((SIB_LOG_START + 1))" "$GITLOG" | wc -l | tr -d ' ')"
+[ "$SIB_CALLS" -gt 100 ] && ! tail -n +"$((SIB_LOG_START + 1))" "$GITLOG" | grep -v -x -e '-c|core.fsmonitor=false|-c|core.hooksPath=/dev/null' >/dev/null
+check "every git call of this section carried -c core.fsmonitor=false -c core.hooksPath=/dev/null ($SIB_CALLS calls)" $?
 
 echo ""
 echo "Results: $PASS passed, $FAIL failed"

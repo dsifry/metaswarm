@@ -8,7 +8,12 @@
 #   metaswarm-snapshot.sh [-C <dir>] --compare "<line>" [--json]
 #       exit 0 unchanged, 1 changed, 2 error. Prints one summary line ("unchanged", or e.g.
 #       "HEAD moved; 2 files changed"); with --json one object instead:
-#       {"changed","head_moved","branch_changed","stash_changed","git_meta_changed","files","summary"}
+#       {"changed","head_moved","branch_changed","stash_changed","git_meta_changed",
+#        "git_meta_benign_changed","files","summary"}
+#       git_meta_benign_changed (#145) is true when the only git metadata change is a harmless
+#       one (see "harmless config" below). It never makes "changed" true and never changes the
+#       exit code; the plain summary then reads "unchanged; harmless git config change ignored
+#       (...)", or names it beside the real changes.
 #
 # The one rule (C18): the "before" line is taken once and never replaced. ONLY exit 0 means the
 # tree is unchanged. Exit 1 is a real change. Exit 2 is "could not check" (not a git work tree, a
@@ -41,6 +46,40 @@
 #             entry (with the flags above) and its content. A gitlink with no .git is hashed
 #             whole. A gitlink whose files cannot be listed is an error (exit 2).
 #   HEAD, the branch (or detached), the stash (count and tip).
+#
+# Harmless config (#145): linked worktrees share the common .git/config, and ordinary git
+# commands in a sibling worktree write branch tracking into it. So the common git directory's
+# config is compared by its PARSED values: the records git reports with scope "local" in ONE
+# read of every scope (git config --show-scope --includes --list), which holds the values of
+# every file that config includes, also when only a value in another scope (a remote url in the
+# global config, for includeIf "hasconfig:remote.*.url:...") makes the include apply. A fixed
+# allow-list of keys that ordinary branch commands write and that define no program, hook,
+# filter or alias is left out. The allow-list, exactly:
+#   branch.<name>.merge, branch.<name>.rebase, branch.<name>.description (any change);
+#   branch.<name>.remote and branch.<name>.pushremote, when the value is the name of a remote
+#     that has a url in the config as it is now (remote.<value>.url; a url change is never
+#     harmless, so that remote was there before). Any other value (a URL, a path, ".", a name
+#     with no such remote, no value) is compared like every other key;
+#   ADDED values of remote.<name>.fetch whose destination (the part after the one ":", after
+#     an optional leading "+") lies under refs/remotes/<name>/ of that same remote. A value
+#     with no destination (no ":", or a negative "^" refspec), with a destination anywhere
+#     else, or with ".." in it is compared like every other key.
+# A value of those two kinds that was there before the line was taken and stays as it is
+# changes nothing. Once it is unset or changed, the compare says git metadata changed: the
+# line holds hashes only, so it cannot be told from a new value (stricter, never a pass).
+# A removed or changed fetch value, every other key in any section (core.*, alias.*, filter.*,
+# include.*, remote.*.url, anything unknown), the config becoming a symlink, a change to its
+# executable bit, and every other git metadata item above is still a git metadata change. A
+# config git cannot parse is one too (a snapshot cannot be taken of one: exit 2). Added fetch
+# values are found by trying to leave out current ones, so they are recognised only while the
+# config holds at most MAX_FETCH remote.*.fetch values; above that an added one is a git
+# metadata change. The rule covers only the common git directory's own config: a submodule's
+# config, config.worktree and the global and system config are compared whole.
+# The <gitmeta_sha256> field is two halves of 32 hex characters (128 bits each): the first is
+# the hash without the allow-list keys and without the raw bytes of the config, the second the
+# hash of everything, raw bytes included. First half differs: git metadata changed. Only the
+# second differs: a harmless change (git_meta_benign_changed), and the files are checked as
+# usual. A line printed by an older version compares as a git metadata change.
 #
 # Git indirection (one class, closed here): git state outside the working files that changes
 # WHAT git compares the working tree with, or WHERE git reads its repository, index or objects
@@ -88,6 +127,7 @@ set -o pipefail
 
 INSPECT="inspect .git/config and .git/hooks before running git in this repo"
 MAX_NAMES=200
+MAX_FETCH=6
 MAX_LINE=2048
 HEX_RE='^([0-9a-f]{40}|[0-9a-f]{64})$'
 LINE_RE='^msnap1 [0-9a-f]{64} [0-9a-f]{64} ([0-9a-f]{40}|[0-9a-f]{64}|unborn) ([A-Za-z0-9+/=]+|DETACHED) [0-9]{1,9}:([0-9a-f]{40}|[0-9a-f]{64}|none) [0-9]{1,9} [0-9]{1,12}$'
@@ -212,25 +252,149 @@ meta_file() {
   if [ -e "$2" ] || [ -L "$2" ]; then leaf "$2" meta; else printf 'missing\n'; fi
 }
 
-# gitdir_meta <git dir> <top|sub>: the raw config FIRST, then what it includes, the replace refs,
-# hooks, attributes, excludes, the per-worktree configs and the indirection files (grafts,
-# alternates, shallow, commondir) of one git directory. top is the common git directory of this
-# worktree (unreadable settings or refs are an error); sub is any other one. git config --list
-# and git for-each-ref only read.
+# --- the common git directory's config (#145: parsed, with an allow-list of harmless keys) ---
+
+TOP_RAW=""
+TOP_KIND=""
+CFG_RECS=()
+CFG_REMOTES=()
+CFG_NFETCH=0
+OUTSIDE_H=""
+# top_config <common git dir>: reads the config of the common git directory, the raw bytes FIRST,
+# then every config value in effect in ONE git config read of every scope. Run from the worktree
+# root. Sets TOP_RAW (the record of the raw file: link target, executable bit, content hash),
+# TOP_KIND (what it is: a file with its executable bit, or a symlink with its target; never its
+# content), CFG_RECS (every "key<newline>value" record git reports with scope "local": the
+# config's own values and those of every file it includes, in file order), CFG_REMOTES (the
+# name of every remote that has a url among them), CFG_NFETCH (how many of them are
+# remote.<name>.fetch) and OUTSIDE_H (the hash of every record of any other scope: system,
+# global, this worktree's config.worktree, the command line, and what they include, as
+# "<scope> NUL <key><newline><value> NUL" pairs). Each record goes to exactly one of the two,
+# by the scope git reports, so an include that only another scope's value turns on (includeIf
+# "hasconfig:remote.*.url:...") is under the same rules as the rest of the local config, and
+# all the values come from the same observation.
+# Returns 1 when the raw file or a hash cannot be read, and 2 when git cannot list the config
+# or the list is not whole pairs. git config --list only reads.
+top_config() {
+  local c="$1/config" scope r k x ok=0 out=()
+  TOP_RAW="$(meta_file config "$c")" || return 1
+  if [ -L "$c" ]; then
+    r="$(readlink "$c")" || return 1
+    TOP_KIND="$(printf 'l %q' "$r")"
+  elif [ -f "$c" ]; then
+    x=-
+    if [ -x "$c" ]; then x=x; fi
+    TOP_KIND="f $x"
+  elif [ -e "$c" ]; then TOP_KIND=o
+  else TOP_KIND=missing; fi
+  CFG_RECS=()
+  CFG_REMOTES=()
+  CFG_NFETCH=0
+  OUTSIDE_H=""
+  while IFS= read -r -d '' scope; do
+    if [ "$scope" = '!ok' ]; then ok=1; break; fi
+    IFS= read -r -d '' r || return 2
+    if [ "$scope" != local ]; then
+      out[${#out[@]}]="$scope"
+      out[${#out[@]}]="$r"
+      continue
+    fi
+    CFG_RECS[${#CFG_RECS[@]}]="$r"
+    k="${r%%$'\n'*}"
+    case "$k" in
+      remote.?*.fetch) CFG_NFETCH=$((CFG_NFETCH + 1)) ;;
+      remote.?*.url) k="${k#remote.}"; CFG_REMOTES[${#CFG_REMOTES[@]}]="${k%.url}" ;;
+    esac
+  done < <(sgit config --show-scope --includes -z --list 2>/dev/null && printf '!ok\0')
+  [ "$ok" = 1 ] || return 2
+  OUTSIDE_H="$(if [ "${#out[@]}" -gt 0 ]; then printf '%s\0' "${out[@]}"; fi | sha_stdin)" || return 1
+}
+
+# names_remote <record>: the record has a value, and it is the name of a remote that has a url
+# (CFG_REMOTES). Compared as whole strings: a URL, a path, "." or a part of a name is no match.
+names_remote() {
+  local v n
+  case "$1" in *$'\n'*) v="${1#*$'\n'}" ;; *) return 1 ;; esac
+  for n in ${CFG_REMOTES[@]+"${CFG_REMOTES[@]}"}; do
+    if [ "$v" = "$n" ]; then return 0; fi
+  done
+  return 1
+}
+
+# fetch_own <remote.<name>.fetch record>: the refspec writes only under refs/remotes/<name>/
+# of that same remote: one ":" (after an optional leading "+"; a negative "^" refspec has no
+# destination), then refs/remotes/<name>/ and something more, with no ".." anywhere.
+fetch_own() {
+  local k="${1%%$'\n'*}" v dst pre
+  case "$1" in *$'\n'*) v="${1#*$'\n'}" ;; *) return 1 ;; esac
+  k="${k#remote.}"
+  pre="refs/remotes/${k%.fetch}/"
+  v="${v#+}"
+  case "$v" in ^* | *..* | *:*:*) return 1 ;; *:*) ;; *) return 1 ;; esac
+  dst="${v#*:}"
+  [ "${#dst}" -gt "${#pre}" ] && [ "${dst:0:${#pre}}" = "$pre" ]
+}
+
+# cfg_hash <all | fetch mask>: the hash of the CFG_RECS records. "all": every record. A number:
+# the records without the allow-list ones (the header lists them; git prints key names in
+# lower case, and a variable name holds no dot, so "branch.<anything>.remote" is that variable
+# of a [branch "<anything>"] section), and without the n-th remote.<name>.fetch record for
+# every bit n set in the mask when that record passes fetch_own (0: every fetch record is kept).
+cfg_hash() {
+  local mask="$1" r n=0
+  for r in ${CFG_RECS[@]+"${CFG_RECS[@]}"}; do
+    if [ "$mask" != all ]; then
+      case "${r%%$'\n'*}" in
+        branch.?*.merge | branch.?*.rebase | branch.?*.description) continue ;;
+        branch.?*.remote | branch.?*.pushremote)
+          if names_remote "$r"; then continue; fi
+          ;;
+        remote.?*.fetch)
+          n=$((n + 1))
+          if [ $(((mask >> (n - 1)) & 1)) = 1 ] && fetch_own "$r"; then continue; fi
+          ;;
+      esac
+    fi
+    printf '%s\0' "$r"
+  done | sha_stdin
+}
+
+REST_H=""
+# strict_half <fetch mask>: the first half of the git metadata field: what the config is, its
+# parsed values without the allow-list keys, and every other git metadata item (REST_H).
+strict_half() {
+  local h
+  h="$(cfg_hash "$1")" || return 1
+  h="$(printf 'M config-kind %s\neffective-strict %s\nrest %s\n' "$TOP_KIND" "$h" "$REST_H" | sha_stdin)" || return 1
+  printf '%s\n' "${h:0:32}"
+}
+# full_half: the second half: the raw config record, every parsed value and REST_H.
+full_half() {
+  local h
+  h="$(cfg_hash all)" || return 1
+  h="$(printf '%s\neffective %s\nrest %s\n' "$TOP_RAW" "$h" "$REST_H" | sha_stdin)" || return 1
+  printf '%s\n' "${h:0:32}"
+}
+
+# gitdir_meta <git dir> <top|sub>: the replace refs, hooks, attributes, excludes, the
+# per-worktree configs and the indirection files (grafts, alternates, shallow, commondir) of one
+# git directory. sub (any git directory but the common one of this worktree) starts with its
+# raw config and then every config value in effect for it (compared whole); top is the common
+# git directory of this worktree, whose config top_config has already read (unreadable refs
+# are an error). git config --list and git for-each-ref only read.
 gitdir_meta() {
   local c="$1" h
-  meta_file config "$c/config" || return 1
-  if [ -f "$c/config" ]; then
-    if [ "$2" = top ]; then
-      h="$(sgit config --local --includes -z --list 2>/dev/null | sha_stdin)" || return 1
-    else
+  if [ "$2" != top ]; then
+    meta_file config "$c/config" || return 1
+    if [ -f "$c/config" ]; then
       # Not every directory under modules/ that holds a HEAD is a git directory (a remote with
       # a branch named "config" gives refs/remotes/<remote>/{HEAD,config}). One that git cannot
       # read gets a fixed mark: its raw config is hashed above, and it becoming readable later
-      # changes this record.
-      h="$(sgit --git-dir="$c" config --local --includes -z --list 2>/dev/null | sha_stdin)" || h=unreadable
+      # changes this record. Every scope is listed, as in top_config: an include that only a
+      # value of another scope turns on is in effect for this git directory too.
+      h="$(sgit --git-dir="$c" config --show-scope --includes -z --list 2>/dev/null | sha_stdin)" || h=unreadable
+      printf 'effective %s\n' "$h"
     fi
-    printf 'effective %s\n' "$h"
   fi
   # Every replace ref, by name and target. They are never followed (GIT_NO_REPLACE_OBJECTS); a
   # new, deleted or re-pointed one is still a change to what plain git would show.
@@ -291,12 +455,12 @@ outside_file() {
 }
 
 # outside_meta: the git config outside the repository that decides what git status lists and
-# which filter it starts: every config value in effect (system, global, and what they include),
-# then the global ignore and attributes files. Run from the worktree root.
+# which filter it starts: every config value in effect there (OUTSIDE_H, which top_config set
+# from the same read as the local values), then the global ignore and attributes files. Run
+# from the worktree root, after top_config.
 outside_meta() {
-  local h
-  h="$(sgit config --includes -z --list 2>/dev/null | sha_stdin)" || return 1
-  printf 'config-all %s\n' "$h"
+  [ "${#OUTSIDE_H}" = 64 ] || return 1
+  printf 'config-all %s\n' "$OUTSIDE_H"
   outside_file global-ignore core.excludesFile ignore || return 1
   outside_file global-attributes core.attributesFile attributes || return 1
 }
@@ -356,8 +520,8 @@ gitlink_meta() {
 }
 
 # gitmeta_manifest <absolute common git dir> <absolute git dir>: where this worktree's repository
-# is read from (its .git, and a linked worktree's own pointers), the common git directory, the
-# git config outside the repository, then every git directory under modules/ (a directory that
+# is read from (its .git, and a linked worktree's own pointers), the common git directory
+# (without its config: top_config), the git config outside the repository, then every git directory under modules/ (a directory that
 # holds a HEAD; submodules of submodules live deeper in the same tree), then the .git of every
 # gitlink in the index, nested ones too. Run from the worktree root.
 gitmeta_manifest() {
@@ -564,6 +728,12 @@ load_settings() {
   # worktree of a bare or separate-git-dir repository) reads this checkout's own.
   if [ "$2" != "$3" ] && [ "$(basename "$3")" = .git ]; then
     main="$(dirname "$3")"
+    # As metaswarm-host.sh: no config there but one in this worktree means the main checkout
+    # cannot be trusted (a separate git dir itself named .git), so fail closed.
+    if [ ! -e "$main/.metaswarm/external-tools.yaml" ] && [ ! -L "$main/.metaswarm/external-tools.yaml" ] &&
+      { [ -e "$1/.metaswarm/external-tools.yaml" ] || [ -L "$1/.metaswarm/external-tools.yaml" ]; }; then
+      die "cannot locate the main checkout: the directory git reports for it has no .metaswarm/external-tools.yaml while this worktree has one; use a layout where the main checkout can be located (a repository whose .git directory is inside its main checkout)"
+    fi
   else
     main="$1"
   fi
@@ -706,11 +876,70 @@ else
   die "no SHA-256 tool found (sha256sum or shasum)"
 fi
 
+head_moved=false
+branch_changed=false
+stash_changed=false
+meta_changed=false
+meta_benign=false
+files_changed=false
+summary=""
+BENIGN_NOTE="harmless git config change ignored (branch tracking or description, or an added fetch refspec)"
+add_part() { summary="$summary${summary:+; }$1"; }
+# meta_changed_parts: the verdict "git metadata changed". No git status after it: the changed
+# config could define a filter that it would start.
+meta_changed_parts() {
+  meta_changed=true
+  add_part ".git/config or .git/hooks changed"
+  add_part "files not checked"
+  add_part "$INSPECT"
+}
+# finish: prints the compare result and exits 0 (unchanged) or 1 (changed).
+finish() {
+  local changed=false
+  if [ "$head_moved" = true ] || [ "$branch_changed" = true ] || [ "$stash_changed" = true ] ||
+    [ "$meta_changed" = true ] || [ "$files_changed" = true ]; then
+    changed=true
+    if [ "$meta_benign" = true ]; then add_part "$BENIGN_NOTE"; fi
+  elif [ "$meta_benign" = true ]; then
+    summary="unchanged; $BENIGN_NOTE"
+  else
+    summary=unchanged
+  fi
+  if [ "$JSON" = 1 ]; then
+    jq -cn --argjson changed "$changed" --argjson head_moved "$head_moved" \
+      --argjson branch_changed "$branch_changed" --argjson stash_changed "$stash_changed" \
+      --argjson git_meta_changed "$meta_changed" --argjson git_meta_benign_changed "$meta_benign" \
+      --arg summary "$summary" \
+      '{changed: $changed, head_moved: $head_moved, branch_changed: $branch_changed,
+        stash_changed: $stash_changed, git_meta_changed: $git_meta_changed,
+        git_meta_benign_changed: $git_meta_benign_changed,
+        files: [$ARGS.positional[] | .[2:]], summary: $summary}' \
+      --args ${NAMES[@]+"${NAMES[@]}"} || die "could not print the result"
+  else
+    printf '%s\n' "$summary" || die "could not print the result"
+  fi
+  if [ "$changed" = true ]; then exit 1; fi
+  exit 0
+}
+
 if [ "$DIR_SET" = 1 ]; then
   cd "$DIR" 2>/dev/null || die "cannot enter the directory given with -C"
 fi
 TOP="$(sgit rev-parse --show-toplevel 2>/dev/null)" || TOP=""
-[ -n "$TOP" ] || die "not inside a git work tree"
+if [ -z "$TOP" ]; then
+  # Fail closed (#145): a config git can no longer parse is a git metadata change for a compare,
+  # not an unchanged tree. Git's own message (LC_ALL=C) says so; only the fixed words are
+  # matched and nothing of it is printed. Anything else stays "could not check" (exit 2).
+  if [ "$MODE" = compare ]; then
+    case "$(sgit rev-parse --show-toplevel 2>&1 >/dev/null)" in
+      *"bad config"*)
+        meta_changed_parts
+        finish
+        ;;
+    esac
+  fi
+  die "not inside a git work tree"
+fi
 cd "$TOP" 2>/dev/null || die "cannot enter the worktree root"
 TOP="$(pwd -P)"
 COMMON="$(sgit rev-parse --git-common-dir 2>/dev/null)" || COMMON=""
@@ -723,7 +952,20 @@ EPOCH="$(date +%s)"
 case "$EPOCH" in '' | *[!0-9]*) die "could not read the clock" ;; esac
 
 # Git metadata first: the raw config is read before any git command that acts on the tree.
-META_NOW="$(gitmeta_manifest "$COMMON" "$GITDIR" | sha_stdin)" || die "could not read the git metadata (.git/config, .git/hooks)"
+META_ERR="could not read the git metadata (.git/config, .git/hooks)"
+rc=0
+top_config "$COMMON" || rc=$?
+if [ "$rc" = 2 ] && [ "$MODE" = compare ]; then
+  # Fail closed: the config (or a file it includes) can no longer be listed.
+  meta_changed_parts
+  finish
+fi
+[ "$rc" = 0 ] || die "$META_ERR"
+REST_H="$(gitmeta_manifest "$COMMON" "$GITDIR" | sha_stdin)" || die "$META_ERR"
+STRICT_NOW="$(strict_half 0)" || die "$META_ERR"
+FULL_NOW="$(full_half)" || die "$META_ERR"
+[ "${#STRICT_NOW}" = 32 ] && [ "${#FULL_NOW}" = 32 ] || die "$META_ERR"
+META_NOW="$STRICT_NOW$FULL_NOW"
 capture_refs
 
 # files_state: sets FILES_NOW and DIRTY_NOW from the settings and the tree, or exits 2.
@@ -742,23 +984,30 @@ if [ "$MODE" = snapshot ]; then
   exit 0
 fi
 
-head_moved=false
-branch_changed=false
-stash_changed=false
-meta_changed=false
-files_changed=false
-summary=""
-add_part() { summary="$summary${summary:+; }$1"; }
+# meta_verdict: sets meta_changed or meta_benign from the two halves of the line's field. Only
+# a first half that matches clears the git metadata: as it is, or with some of the current
+# remote.<name>.fetch values left out (they were added since the line was taken).
+meta_verdict() {
+  local l_strict="${L_META:0:32}" mask=1 h
+  if [ "$META_NOW" = "$L_META" ]; then return 0; fi
+  if [ "$STRICT_NOW" = "$l_strict" ]; then meta_benign=true; return 0; fi
+  if [ "$CFG_NFETCH" -ge 1 ] && [ "$CFG_NFETCH" -le "$MAX_FETCH" ]; then
+    while [ "$mask" -lt $((2 ** CFG_NFETCH)) ]; do
+      h="$(strict_half "$mask")" || die "$META_ERR"
+      if [ "$h" = "$l_strict" ]; then meta_benign=true; return 0; fi
+      mask=$((mask + 1))
+    done
+  fi
+  meta_changed=true
+}
 
 if [ "$HEAD_NOW" != "$L_HEAD" ]; then head_moved=true; add_part "HEAD moved"; fi
 if [ "$BRANCH_NOW" != "$L_BRANCH" ]; then branch_changed=true; add_part "branch changed"; fi
 if [ "$STASH_NOW" != "$L_STASH" ]; then stash_changed=true; add_part "stash changed"; fi
-if [ "$META_NOW" != "$L_META" ]; then
-  # No git status from here on: the changed config could define a filter that it would start.
-  meta_changed=true
-  add_part ".git/config or .git/hooks changed"
-  add_part "files not checked"
-  add_part "$INSPECT"
+meta_verdict
+if [ "$meta_changed" = true ]; then
+  meta_changed=false
+  meta_changed_parts
 else
   files_state
   if [ "$FILES_NOW" != "$L_FILES" ]; then
@@ -774,24 +1023,4 @@ else
   fi
 fi
 
-changed=false
-if [ "$head_moved" = true ] || [ "$branch_changed" = true ] || [ "$stash_changed" = true ] ||
-  [ "$meta_changed" = true ] || [ "$files_changed" = true ]; then
-  changed=true
-else
-  summary=unchanged
-fi
-
-if [ "$JSON" = 1 ]; then
-  jq -cn --argjson changed "$changed" --argjson head_moved "$head_moved" \
-    --argjson branch_changed "$branch_changed" --argjson stash_changed "$stash_changed" \
-    --argjson git_meta_changed "$meta_changed" --arg summary "$summary" \
-    '{changed: $changed, head_moved: $head_moved, branch_changed: $branch_changed,
-      stash_changed: $stash_changed, git_meta_changed: $git_meta_changed,
-      files: [$ARGS.positional[] | .[2:]], summary: $summary}' \
-    --args ${NAMES[@]+"${NAMES[@]}"} || die "could not print the result"
-else
-  printf '%s\n' "$summary" || die "could not print the result"
-fi
-if [ "$changed" = true ]; then exit 1; fi
-exit 0
+finish

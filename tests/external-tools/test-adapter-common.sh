@@ -658,6 +658,44 @@ for row in "$TMP_BASE/cfg-bare-wt|$T_PHYS/cfg-bare-wt|linked worktree of a bare 
   check "$label: ms_config_path and metaswarm-host.sh's default path name the same file (got: $OUT)" "$?"
   if [ -e "$TMP_BASE/cfg.keep" ]; then mv "$TMP_BASE/cfg.keep" "$want/.metaswarm/external-tools.yaml"; else rm -f "$want/.metaswarm/external-tools.yaml"; fi
 done
+# 7: a repository whose separate git dir is itself named .git (<dir>/.git, outside the checkout).
+# Git records no way back to the checkout, so from a linked worktree the "main checkout" looks
+# like <dir>. With no config at <dir> but one in the worktree, every reader fails closed (never
+# reads "unset", so a narrowed allowed_commands is never dropped).
+mkdir -p "$TMP_BASE/cfg-dg-dir"
+git init -q --separate-git-dir "$TMP_BASE/cfg-dg-dir/.git" "$TMP_BASE/cfg-dg"
+mkdir -p "$TMP_BASE/cfg-dg/.metaswarm"
+printf 'adapters:\n  antigravity:\n    allowed_commands: ["npm test"]\n' > "$TMP_BASE/cfg-dg/.metaswarm/external-tools.yaml"
+git -C "$TMP_BASE/cfg-dg" add -A
+git -C "$TMP_BASE/cfg-dg" -c user.name=t -c user.email=t@example.invalid commit -q -m seed
+git -C "$TMP_BASE/cfg-dg" worktree add -q -b dg-wt "$TMP_BASE/cfg-dg-wt" HEAD
+CM_DIR="$TMP_BASE/cfg-dg-wt" cm 'rc=0; p="$(ms_config_path)" || rc=$?; printf "%s|%s" "$rc" "$p"'
+[ "${OUT%%|*}" != 0 ] && [ -z "${OUT#*|}" ]
+check "separate git dir named .git, linked worktree, no config at its parent: ms_config_path fails closed (got: $OUT)" "$?"
+CM_DIR="$TMP_BASE/cfg-dg-wt" cm 'rc=0; v="$(ms_config_value adapters.antigravity.allowed_commands)" || rc=$?; printf "%s|%s" "$rc" "$v"'
+[ "${OUT%%|*}" = 2 ] && [ -z "${OUT#*|}" ]
+check "the same: allowed_commands is unreadable (exit 2, no value), never read as unset (got: $OUT)" "$?"
+CM_DIR="$TMP_BASE/cfg-dg-wt" cm 'ms_host config adapters.antigravity.allowed_commands'
+[ "$RC" = 2 ] && [ -z "$OUT" ] && printf '%s' "$ERR" | grep -qF 'cannot locate the main checkout; pass --config <path>'
+check "the same: metaswarm-host.sh config fails closed with 'pass --config <path>' (got: $RC $ERR)" "$?"
+# 7b: the same layout with a config at the computed path reads it (unchanged behaviour).
+DG_PHYS="$(cd -P "$TMP_BASE/cfg-dg-dir" && pwd -P)"
+mkdir -p "$TMP_BASE/cfg-dg-dir/.metaswarm"
+printf 'adapters:\n  codex:\n    timeout_seconds: 777\n' > "$TMP_BASE/cfg-dg-dir/.metaswarm/external-tools.yaml"
+CM_DIR="$TMP_BASE/cfg-dg-wt" cm 'p="$(ms_config_path)" && printf "%s|%s|%s" "$p" "$(ms_host config adapters.codex.timeout_seconds --config "$p" | jq -c .value)" "$(ms_host config adapters.codex.timeout_seconds | jq -c .value)"'
+[ "$RC" -eq 0 ] && [ "$OUT" = "$DG_PHYS/.metaswarm/external-tools.yaml|777|777" ]
+check "the same with a config at the computed path: both read it (got: $OUT)" "$?"
+# 8: paths with a space: a linked worktree of a normal repository still reads the main checkout's file.
+mkdir -p "$TMP_BASE/with space"
+git init -q "$TMP_BASE/with space/main"
+mkdir -p "$TMP_BASE/with space/main/.metaswarm"
+printf 'adapters:\n  codex:\n    timeout_seconds: 888\n' > "$TMP_BASE/with space/main/.metaswarm/external-tools.yaml"
+git -C "$TMP_BASE/with space/main" -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m seed
+git -C "$TMP_BASE/with space/main" worktree add -q -b sp-wt "$TMP_BASE/with space/wt" HEAD
+SP_PHYS="$(cd -P "$TMP_BASE/with space/main" && pwd -P)"
+CM_DIR="$TMP_BASE/with space/wt" cm 'p="$(ms_config_path)" && printf "%s|%s|%s" "$p" "$(ms_host config adapters.codex.timeout_seconds --config "$p" | jq -c .value)" "$(ms_host config adapters.codex.timeout_seconds | jq -c .value)"'
+[ "$RC" -eq 0 ] && [ "$OUT" = "$SP_PHYS/.metaswarm/external-tools.yaml|888|888" ]
+check "a path with a space: the linked worktree reads the main checkout's file (got: $OUT)" "$?"
 printf 'adapters:\n  antigravity:\n    allowed_commands: &x [a]\n' > "$MAIN/.metaswarm/external-tools.yaml"
 CM_DIR="$TMP_BASE/linked-wt" cm 'rc=0; v="$(ms_config_value adapters.antigravity.allowed_commands)" || rc=$?; printf "%s|%s" "$rc" "$v"'
 [ "${OUT%%|*}" != 0 ] && [ -z "${OUT#*|}" ]; check "ms_config_value: an unreadable config fails with no value (never 'unset')" "$?"
@@ -918,6 +956,33 @@ violation_row "branch_changed true with a harmless-looking summary" "branch"
 fake_snapshot 'echo "{\"changed\":true,\"head_moved\":false,\"branch_changed\":false,\"stash_changed\":false,\"git_meta_changed\":false,\"files\":[\"other/j.txt\"],\"summary\":\".git/config or .git/hooks changed; branch changed\"}"; exit 1'
 fscope src
 [ "$(sj .ok)" = true ] && [ ! -e "$WT/other/j.txt" ]; check "a summary that only talks about .git/config does not make a violation (fields decide)" "$?"
+# #145: a harmless git config change (the snapshot's git_meta_benign_changed) keeps the run and
+# is reported as "harmless_config_change": true; the key is absent otherwise.
+fake_snapshot 'echo "{\"changed\":false,\"head_moved\":false,\"branch_changed\":false,\"stash_changed\":false,\"git_meta_changed\":false,\"git_meta_benign_changed\":true,\"files\":[],\"summary\":\"unchanged\"}"; exit 0'
+fscope src
+[ "$(sj -c .)" = '{"ok":true,"violation":"","reverted":[],"deleted":[],"harmless_config_change":true}' ]; check "#145: compare exit 0 with git_meta_benign_changed true: ok, harmless_config_change true" "$?"
+fake_snapshot 'echo "{\"changed\":true,\"head_moved\":false,\"branch_changed\":false,\"stash_changed\":false,\"git_meta_changed\":false,\"git_meta_benign_changed\":true,\"files\":[\"other/j.txt\"],\"summary\":\"1 file changed\"}"; exit 1'
+printf 'j\n' > "$WT/other/j.txt"
+[ -f "$WT/other/j.txt" ]; check "(setup) the out-of-scope file is there before the call" "$?"
+fscope src
+[ "$(sj .ok)" = true ] && [ "$(sj .harmless_config_change)" = true ] && [ ! -e "$WT/other/j.txt" ]; check "#145: compare exit 1 (files) with git_meta_benign_changed true: ok, flagged, out-of-scope file still undone" "$?"
+fake_snapshot 'echo "{\"changed\":true,\"head_moved\":false,\"branch_changed\":false,\"stash_changed\":false,\"git_meta_changed\":true,\"git_meta_benign_changed\":true,\"files\":[],\"summary\":\"x\"}"; exit 1'
+fscope src
+violation_row "#145: git_meta_changed true wins over git_meta_benign_changed true" "$MARK_GITMETA"
+fake_snapshot 'echo "{\"changed\":false,\"head_moved\":false,\"branch_changed\":false,\"stash_changed\":false,\"git_meta_changed\":false,\"git_meta_benign_changed\":\"true\",\"files\":[],\"summary\":\"unchanged\"}"; exit 0'
+fscope src
+[ "$(sj -c .)" = '{"ok":true,"violation":"","reverted":[],"deleted":[]}' ]; check "#145: a git_meta_benign_changed that is not the boolean true adds no flag" "$?"
+# The real snapshot: a sibling's upstream write is harmless, core.hooksPath beside it is not.
+scope_setup
+# The upstream names a remote that exists (with a url) before the base line is taken.
+git -C "$SR" remote add origin "$TMP_BASE/origin-scope.git"; BASE_LINE="$(bash "$SNAPSHOT" -C "$WT")"; export BASE_LINE
+git -C "$SR" config branch.other-agent.remote origin; git -C "$SR" config branch.other-agent.merge refs/heads/main
+printf 'in\n' > "$WT/src/kept.txt"
+scope src
+[ "$(sj .ok)" = true ] && [ "$(sj .harmless_config_change)" = true ] && [ -f "$WT/src/kept.txt" ]; check "#145: branch tracking written to the shared .git/config during the run: ok, flagged, the change kept" "$?"
+git -C "$SR" config core.hooksPath "$TMP_BASE/evilhooks"
+scope src
+violation_row "#145: branch tracking AND core.hooksPath written" "$MARK_GITMETA"
 scope_setup
 RC=0; OUT="$(cd "$TMP_BASE" && PATH="$JQBIN:/usr/bin:/bin" bash -c 'source "$COPYC"; base_scope_check "$WT" "$BASE_SHA" "$BASE_LINE" src' 2>/dev/null)" || RC=$?
 violation_row "metaswarm-snapshot.sh not found" "change check failed"

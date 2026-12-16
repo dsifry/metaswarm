@@ -33,15 +33,22 @@
 #   env -i <allowlist> CLAUDE_CODE_DISABLE_CLAUDE_MDS=1 CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 \
 #     claude -p --output-format json --setting-sources= --strict-mcp-config \
 #     --no-session-persistence [--model <m>] <command flags>
-#   implement: --permission-mode acceptEdits --allowedTools Bash Read Grep Glob Edit Write
+#   implement: --permission-mode acceptEdits --allowedTools Bash Read Grep Glob
 #              (with allowed_commands: one Bash(<cmd>*) element per entry in place of Bash)
+#              Edit, Write and NotebookEdit get NO allow rule: acceptEdits then approves a file
+#              write inside the cwd (the canonical worktree) and nothing approves one outside
+#              it, so a headless run denies it. Seen on claude 2.1.347: outside paths, ".."
+#              paths and symlinks that leave the worktree are denied. A bare Edit or Write rule
+#              would allow every path. Read, Grep and Glob stay bare: reads work anywhere.
 #   review:    --tools Read,Grep,Glob --settings <read rules> --json-schema <inline schema>
 # --bare is never used (it ignores the subscription login) and neither is plan mode.
 # ANTHROPIC_API_KEY is never forwarded: it is dropped from this process before anything runs.
 #
-# allowed_commands narrows the shell, not the files: under acceptEdits claude auto-approves some
-# file commands (touch, for one) whatever the Bash(...) list says. The boundary for what a run
-# may leave behind is the scope check after the run, not the list.
+# allowed_commands narrows the shell: under acceptEdits claude still auto-approves some file
+# commands (touch, for one) inside the worktree whatever the Bash(...) list says. The boundary
+# for what a run may leave in the worktree is the scope check after the run, not the list.
+# With the default (any command) the shell can still write anywhere; the file-tool limit above
+# matters most with a narrowed list.
 #
 # Error classification after a run. claude -p exits 0 on a denied tool and its failure exit
 # codes are not documented, so the result JSON decides; exit 0 alone is never success.
@@ -477,6 +484,21 @@ cl_denied_summary() {
       end' 2>/dev/null || true
 }
 
+# cl_denied_target <result_json>: "<tool> <target>" for the last entry of permission_denials
+# that has one: the file_path or notebook_path of a file tool, or the command of a Bash call.
+# Prints nothing when there is none. The target is whatever the model asked for, so it is
+# untrusted: terminal colour sequences and every control character are removed and it is cut
+# to 300 characters; the tool name keeps letters, digits and _ only.
+cl_denied_target() {
+  printf '%s' "$1" | jq -r '
+    def clean: gsub("\u001b\\[[0-9;?]*[ -/]*[@-~]"; "") | gsub("[[:cntrl:]]"; "");
+    (.permission_denials | arrays | last | objects) as $d
+    | (($d.tool_input | objects | (.file_path // .notebook_path // .command) | strings) // "" | clean | .[0:300]) as $target
+    | select(($target | length) > 0)
+    | (($d.tool_name | strings) // "" | clean | gsub("[^A-Za-z0-9_]"; "") | .[0:40]) as $name
+    | (if $name == "" then "action" else $name end) + " " + $target' 2>/dev/null || true
+}
+
 # cl_emit_run_error <command> <exit_code> <error_type> <message>: the error envelope of a run
 # that was started (warnings and message added), logged and printed. Returns 1.
 cl_emit_run_error() {
@@ -663,7 +685,9 @@ cmd_implement() {
         cl_refuse implement config_error "allowed_commands cannot be enforced on claude: a Bash(<cmd>*) rule does not stop chained commands there, so the list would not stay narrow. Unset adapters.claude.allowed_commands to allow any command, or use another coder" || return 1
       fi
     fi
-    CL_TOOLS+=(Read Grep Glob Edit Write)
+    # No Edit or Write here: see the header. An allow rule for either would let the file tools
+    # write outside the worktree.
+    CL_TOOLS+=(Read Grep Glob)
     have_tools=1
   fi
 
@@ -754,6 +778,9 @@ cmd_implement() {
       (if (.deleted | length) > 0 then "deleted: " + (.deleted | names) + (if (.deleted | length) > 5 then " and more" else "" end) else empty end) ]
     | if length == 0 then empty else "out-of-scope changes were undone (" + join("; ") + ")" end' 2>/dev/null)" || undone=""
   if [[ -n "$undone" ]]; then add_warning "$undone"; fi
+  if [[ "$(printf '%s' "$scope_json" | jq -r '.harmless_config_change == true' 2>/dev/null)" == "true" ]]; then
+    add_warning "$HARMLESS_CONFIG_WARNING"
+  fi
 
   if [[ -n "$error_type" ]]; then
     cl_emit_run_error implement "$CL_EXIT" "$error_type" "$(cl_error_message "$error_type")" || return 1
@@ -775,7 +802,11 @@ cmd_implement() {
   # The outcome is keyed on the scope-checked change.
   if [[ "$changed" != "true" ]]; then
     if [[ -n "$denied" ]]; then
-      cl_emit_run_error implement 1 permission_denied "claude was denied an action and changed nothing: ${denied#claude denied }" || return 1
+      local denied_msg="claude was denied an action and changed nothing: ${denied#claude denied }" target=""
+      target="$(cl_denied_target "$res")"
+      if [[ -n "$target" ]]; then denied_msg+=". Denied: ${target}"; fi
+      denied_msg+=". Edit and Write work only inside the worktree, and the shell runs what adapters.claude.allowed_commands allows"
+      cl_emit_run_error implement 1 permission_denied "$denied_msg" || return 1
     fi
     if [[ "$response_empty" == "true" ]]; then
       cl_emit_run_error implement 1 empty_response "claude changed nothing and returned an empty result" || return 1
