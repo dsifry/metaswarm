@@ -1575,6 +1575,8 @@ snap "$LAY/dg-wt"
 check "separate git dir named .git, linked worktree, no config at its parent: the snapshot fails closed" $?
 case "$ERR" in *"$TMP_BASE"* | *dg-dir* | *dg-wt*) false ;; *) [ -n "$ERR" ] ;; esac
 check "the same: the message is a fixed string that echoes no path" $?
+case "$ERR" in *"create the file"* | *"create a"*) false ;; *) printf '%s' "$ERR" | grep -qF 'use a layout where the main checkout can be located' ;; esac
+check "the same: the message does not tell the operator to create a config at the unverified directory; it names a layout where the main checkout can be located" $?
 hrc=0; (cd "$LAY/dg-wt" && env PATH="$RUNPATH" "$BASH" "$HOSTSH_T" config snapshot.exempt >/dev/null 2>&1) || hrc=$?
 [ "$hrc" = 2 ]; check "the same: metaswarm-host.sh fails closed too" $?
 # 7b the same with a config at the computed path: both read it.
@@ -1663,6 +1665,8 @@ G -C "$SIB" config branch.tmp.rebase true && G -C "$SIB" config branch.tmp.pushR
 harmless "branch.<name>.rebase and branch.<name>.pushRemote"
 G -C "$SIB" config --add remote.origin.fetch '+refs/pull/*/head:refs/remotes/origin/pr/*'
 harmless "a fetch refspec ADDED to remote.origin.fetch"
+# A new line first: the comment is then the only change since it was taken.
+snap "$R"; BEFORE="$OUT"
 printf '# a comment\n' >> "$MAINREPO/.git/config"
 harmless "a comment appended to .git/config (same parsed values)"
 printf 'edit\n' >> "$WT/second.txt"
@@ -1739,8 +1743,53 @@ printf '[branch "y"]\n\tdescription = other\n' > "$MAINREPO/extra.gitconfig"
 harmless "a harmless key changed in an included file"
 printf '[branch "y"]\n\tdescription = other\n[alias]\n\tx = !true\n' > "$MAINREPO/extra.gitconfig"
 changed "alias.x added in an included file" '.git_meta_changed == true'
+# An include whose condition only the GLOBAL config satisfies (hasconfig:remote.*.url, with the
+# matching remote url in the global config and none in .git/config): git config --local
+# --includes does not load the file, yet its values are in effect and git reports them with
+# scope "local". They follow the same rules as every other value of .git/config. HOME is the
+# suite's temp home (ms_neutral_env): the real global config is never read or written.
+hasconfig_fresh() { # <content of the included file before the line is taken>
+  sib_fresh
+  case "$HOME" in "$MS_NEUTRAL_ROOT"/*) ;; *) echo "hasconfig_fresh: HOME is not the suite's temp home" >&2; exit 1 ;; esac
+  printf '[remote "elsewhere"]\n\turl = https://example.invalid/team/repo.git\n' > "$HOME/.gitconfig"
+  printf '[includeIf "hasconfig:remote.*.url:https://example.invalid/**"]\n\tpath = ../hasconfig.gitconfig\n' >> "$MAINREPO/.git/config"
+  printf '%s' "$1" > "$MAINREPO/hasconfig.gitconfig"
+  snap "$R"; BEFORE="$OUT"
+}
+hasconfig_fresh '[branch "y"]
+	description = d
+[alias]
+	x = !true
+'
+[ "$(G -C "$WT" config --show-scope --includes --get alias.x)" = "local	!true" ] && ! G -C "$WT" config --local --includes --get alias.x >/dev/null 2>&1
+check "(setup) the hasconfig include is in effect with scope local, and git config --local --includes does not load it" $?
+unchanged "a hasconfig-included file that stays as it is"
+printf '[branch "y"]\n\tdescription = d\n[alias]\n\tx = !false\n' > "$MAINREPO/hasconfig.gitconfig"
+changed "alias.x changed inside a hasconfig-included file (condition met by the global config)" '.git_meta_changed == true and .git_meta_benign_changed == false and .files == []'
+hasconfig_fresh '[branch "y"]
+	description = d
+'
+printf '[branch "y"]\n\tdescription = d\n[core]\n\thooksPath = /nonexistent/hooks\n' > "$MAINREPO/hasconfig.gitconfig"
+changed "core.hooksPath added inside a hasconfig-included file" '.git_meta_changed == true and .git_meta_benign_changed == false and .files == []'
+printf '[branch "y"]\n\tdescription = d\n[alias]\n\tx = !true\n' > "$MAINREPO/hasconfig.gitconfig"
+changed "alias.x added inside a hasconfig-included file" '.git_meta_changed == true and .git_meta_benign_changed == false'
+printf '[branch "y"]\n\tdescription = d\n[branch "z"]\n\tremote = /somewhere/else.git\n' > "$MAINREPO/hasconfig.gitconfig"
+changed "branch.<name>.remote set to a path inside a hasconfig-included file" '.git_meta_changed == true and .git_meta_benign_changed == false'
+printf '[branch "y"]\n\tdescription = other\n[branch "z"]\n\tremote = origin\n\tmerge = refs/heads/z\n' > "$MAINREPO/hasconfig.gitconfig"
+harmless "allow-listed keys changed inside a hasconfig-included file (description, tracking of an existing remote)"
+printf '[branch "y"]\n\tdescription = d\n[this is not config\n' > "$MAINREPO/hasconfig.gitconfig"
+changed "a hasconfig-included file git cannot parse" '.git_meta_changed == true and .git_meta_benign_changed == false'
+clean_home
+# The executable bit of .git/config is not a parsed value and not a comment: on its own it is a
+# git metadata change, in both directions.
+sib_fresh
+chmod +x "$MAINREPO/.git/config"
+changed "only the executable bit of .git/config set" '.git_meta_changed == true and .git_meta_benign_changed == false and .files == []'
+snap "$R"; BEFORE="$OUT"
+chmod -x "$MAINREPO/.git/config"
+changed "only the executable bit of .git/config cleared" '.git_meta_changed == true and .git_meta_benign_changed == false and .files == []'
 # git locates the repository but can no longer list its config (the config broke between the
-# two commands): a git whose `config --local` fails stands in for that.
+# two commands): a git whose `config --show-scope` (the one config read) fails stands in for that.
 sib_fresh
 CFGFAIL="$TMP_BASE/tools-cfgfail"
 mkdir -p "$CFGFAIL"
@@ -1748,12 +1797,12 @@ for t in "$TOOLS"/*; do n="$(basename "$t")"; [ "$n" = git ] || ln -s "$(readlin
 {
   printf '#!/bin/bash\n'
   printf 'printf "%%s|%%s|%%s|%%s\\n" "${1:-}" "${2:-}" "${3:-}" "${4:-}" >> %q\n' "$GITLOG"
-  printf '%s\n' 'for a in "$@"; do if [ "$a" = --local ]; then exit 128; fi; done'
+  printf '%s\n' 'for a in "$@"; do if [ "$a" = --show-scope ]; then exit 128; fi; done'
   printf 'exec %q "$@"\n' "$REALGIT"
 } > "$CFGFAIL/git"
 chmod +x "$CFGFAIL/git"
 RUNPATH="$CFGFAIL"
-changed "the config can no longer be listed at compare time (git config --local fails)" '.git_meta_changed == true and .git_meta_benign_changed == false and .files == []'
+changed "the config can no longer be listed at compare time (the git config read fails)" '.git_meta_changed == true and .git_meta_benign_changed == false and .files == []'
 snap "$R"
 [ "$RC" = 2 ] && [ -z "$OUT" ]
 check "a snapshot cannot be TAKEN when the config cannot be listed (exit 2)" $?
@@ -1775,6 +1824,18 @@ G -C "$R" -c protocol.file.allow=always submodule -q add "$SUBSRC" bsub 2>/dev/n
 snap "$R"; BEFORE="$OUT"
 G -C "$R/bsub" config branch.x.description d
 changed "a harmless key written to a SUBMODULE's config (strict there)" '.git_meta_changed == true'
+# The same include condition in a submodule's config: the values of the included file are part
+# of that git directory's record too (the file itself is hashed nowhere else).
+printf '[remote "elsewhere"]\n\turl = https://example.invalid/team/repo.git\n' > "$HOME/.gitconfig"
+printf '[includeIf "hasconfig:remote.*.url:https://example.invalid/**"]\n\tpath = hasconfig-sub.gitconfig\n' >> "$R/.git/modules/bsub/config"
+printf '[branch "y"]\n\tdescription = d\n' > "$R/.git/modules/bsub/hasconfig-sub.gitconfig"
+snap "$R"; BEFORE="$OUT"
+[ "$(G --git-dir="$R/.git/modules/bsub" config --show-scope --includes --get branch.y.description)" = "local	d" ] && ! G --git-dir="$R/.git/modules/bsub" config --local --includes --get branch.y.description >/dev/null 2>&1
+check "(setup) the submodule's hasconfig include is in effect, and git config --local --includes does not load it" $?
+unchanged "a submodule's hasconfig-included file that stays as it is"
+printf '[branch "y"]\n\tdescription = d\n[core]\n\texcludesFile = /nonexistent/ignore\n' > "$R/.git/modules/bsub/hasconfig-sub.gitconfig"
+changed "core.excludesFile added inside a hasconfig-included file of a SUBMODULE's config" '.git_meta_changed == true and .git_meta_benign_changed == false'
+clean_home
 # Tightened (#145 follow-up): branch.<name>.remote and .pushremote are harmless only when the
 # value names a remote that has a url in the config as it is now; an added fetch refspec only
 # when its destination lies under refs/remotes/<that remote>/.

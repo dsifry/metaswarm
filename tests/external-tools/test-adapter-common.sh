@@ -962,6 +962,8 @@ fake_snapshot 'echo "{\"changed\":false,\"head_moved\":false,\"branch_changed\":
 fscope src
 [ "$(sj -c .)" = '{"ok":true,"violation":"","reverted":[],"deleted":[],"harmless_config_change":true}' ]; check "#145: compare exit 0 with git_meta_benign_changed true: ok, harmless_config_change true" "$?"
 fake_snapshot 'echo "{\"changed\":true,\"head_moved\":false,\"branch_changed\":false,\"stash_changed\":false,\"git_meta_changed\":false,\"git_meta_benign_changed\":true,\"files\":[\"other/j.txt\"],\"summary\":\"1 file changed\"}"; exit 1'
+printf 'j\n' > "$WT/other/j.txt"
+[ -f "$WT/other/j.txt" ]; check "(setup) the out-of-scope file is there before the call" "$?"
 fscope src
 [ "$(sj .ok)" = true ] && [ "$(sj .harmless_config_change)" = true ] && [ ! -e "$WT/other/j.txt" ]; check "#145: compare exit 1 (files) with git_meta_benign_changed true: ok, flagged, out-of-scope file still undone" "$?"
 fake_snapshot 'echo "{\"changed\":true,\"head_moved\":false,\"branch_changed\":false,\"stash_changed\":false,\"git_meta_changed\":true,\"git_meta_benign_changed\":true,\"files\":[],\"summary\":\"x\"}"; exit 1'

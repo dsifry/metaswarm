@@ -49,9 +49,12 @@
 #
 # Harmless config (#145): linked worktrees share the common .git/config, and ordinary git
 # commands in a sibling worktree write branch tracking into it. So the common git directory's
-# config is compared by its PARSED values (git config --local --includes --list, which includes
-# the values of included files), leaving out a fixed allow-list of keys that ordinary branch
-# commands write and that define no program, hook, filter or alias. The allow-list, exactly:
+# config is compared by its PARSED values: the records git reports with scope "local" in ONE
+# read of every scope (git config --show-scope --includes --list), which holds the values of
+# every file that config includes, also when only a value in another scope (a remote url in the
+# global config, for includeIf "hasconfig:remote.*.url:...") makes the include apply. A fixed
+# allow-list of keys that ordinary branch commands write and that define no program, hook,
+# filter or alias is left out. The allow-list, exactly:
 #   branch.<name>.merge, branch.<name>.rebase, branch.<name>.description (any change);
 #   branch.<name>.remote and branch.<name>.pushremote, when the value is the name of a remote
 #     that has a url in the config as it is now (remote.<value>.url; a url change is never
@@ -65,13 +68,13 @@
 # changes nothing. Once it is unset or changed, the compare says git metadata changed: the
 # line holds hashes only, so it cannot be told from a new value (stricter, never a pass).
 # A removed or changed fetch value, every other key in any section (core.*, alias.*, filter.*,
-# include.*, remote.*.url, anything unknown), the config becoming a symlink, and every other
-# git metadata item above is still a git metadata change. A config git cannot parse is one too
-# (a snapshot cannot be taken of one: exit 2). Added fetch values are found by trying to leave
-# out current ones, so they are recognised only while the config holds at most MAX_FETCH
-# remote.*.fetch values; above that an added one is a git metadata change. The rule covers
-# only the common git directory's own config: a submodule's config, config.worktree and the
-# global and system config are compared whole.
+# include.*, remote.*.url, anything unknown), the config becoming a symlink, a change to its
+# executable bit, and every other git metadata item above is still a git metadata change. A
+# config git cannot parse is one too (a snapshot cannot be taken of one: exit 2). Added fetch
+# values are found by trying to leave out current ones, so they are recognised only while the
+# config holds at most MAX_FETCH remote.*.fetch values; above that an added one is a git
+# metadata change. The rule covers only the common git directory's own config: a submodule's
+# config, config.worktree and the global and system config are compared whole.
 # The <gitmeta_sha256> field is two halves of 32 hex characters (128 bits each): the first is
 # the hash without the allow-list keys and without the raw bytes of the config, the second the
 # hash of everything, raw bytes included. First half differs: git metadata changed. Only the
@@ -256,37 +259,55 @@ TOP_KIND=""
 CFG_RECS=()
 CFG_REMOTES=()
 CFG_NFETCH=0
-# top_config <common git dir>: reads the config of the common git directory, the raw bytes FIRST.
-# Sets TOP_RAW (the record of the raw file: link target, executable bit, content hash), TOP_KIND
-# (what it is, and a symlink's target, without its content), CFG_RECS (every "key<newline>value"
-# record git parses from it and from what it includes, in file order), CFG_REMOTES (the name of
-# every remote that has a url) and CFG_NFETCH (how many of the records are remote.<name>.fetch).
-# Returns 1 when the raw file cannot be read and 2 when git cannot parse the config. git config
-# --list only reads.
+OUTSIDE_H=""
+# top_config <common git dir>: reads the config of the common git directory, the raw bytes FIRST,
+# then every config value in effect in ONE git config read of every scope. Run from the worktree
+# root. Sets TOP_RAW (the record of the raw file: link target, executable bit, content hash),
+# TOP_KIND (what it is: a file with its executable bit, or a symlink with its target; never its
+# content), CFG_RECS (every "key<newline>value" record git reports with scope "local": the
+# config's own values and those of every file it includes, in file order), CFG_REMOTES (the
+# name of every remote that has a url among them), CFG_NFETCH (how many of them are
+# remote.<name>.fetch) and OUTSIDE_H (the hash of every record of any other scope: system,
+# global, this worktree's config.worktree, the command line, and what they include, as
+# "<scope> NUL <key><newline><value> NUL" pairs). Each record goes to exactly one of the two,
+# by the scope git reports, so an include that only another scope's value turns on (includeIf
+# "hasconfig:remote.*.url:...") is under the same rules as the rest of the local config, and
+# all the values come from the same observation.
+# Returns 1 when the raw file or a hash cannot be read, and 2 when git cannot list the config
+# or the list is not whole pairs. git config --list only reads.
 top_config() {
-  local c="$1/config" r k ok=0
+  local c="$1/config" scope r k x ok=0 out=()
   TOP_RAW="$(meta_file config "$c")" || return 1
   if [ -L "$c" ]; then
     r="$(readlink "$c")" || return 1
     TOP_KIND="$(printf 'l %q' "$r")"
-  elif [ -f "$c" ]; then TOP_KIND=f
+  elif [ -f "$c" ]; then
+    x=-
+    if [ -x "$c" ]; then x=x; fi
+    TOP_KIND="f $x"
   elif [ -e "$c" ]; then TOP_KIND=o
   else TOP_KIND=missing; fi
   CFG_RECS=()
   CFG_REMOTES=()
   CFG_NFETCH=0
-  [ -f "$c" ] || return 0
-  while IFS= read -r -d '' r; do
-    if [ "$r" = '!ok' ]; then ok=1; continue; fi
-    ok=0
+  OUTSIDE_H=""
+  while IFS= read -r -d '' scope; do
+    if [ "$scope" = '!ok' ]; then ok=1; break; fi
+    IFS= read -r -d '' r || return 2
+    if [ "$scope" != local ]; then
+      out[${#out[@]}]="$scope"
+      out[${#out[@]}]="$r"
+      continue
+    fi
     CFG_RECS[${#CFG_RECS[@]}]="$r"
     k="${r%%$'\n'*}"
     case "$k" in
       remote.?*.fetch) CFG_NFETCH=$((CFG_NFETCH + 1)) ;;
       remote.?*.url) k="${k#remote.}"; CFG_REMOTES[${#CFG_REMOTES[@]}]="${k%.url}" ;;
     esac
-  done < <(sgit config --local --includes -z --list 2>/dev/null && printf '!ok\0')
+  done < <(sgit config --show-scope --includes -z --list 2>/dev/null && printf '!ok\0')
   [ "$ok" = 1 ] || return 2
+  OUTSIDE_H="$(if [ "${#out[@]}" -gt 0 ]; then printf '%s\0' "${out[@]}"; fi | sha_stdin)" || return 1
 }
 
 # names_remote <record>: the record has a value, and it is the name of a remote that has a url
@@ -358,9 +379,9 @@ full_half() {
 # gitdir_meta <git dir> <top|sub>: the replace refs, hooks, attributes, excludes, the
 # per-worktree configs and the indirection files (grafts, alternates, shallow, commondir) of one
 # git directory. sub (any git directory but the common one of this worktree) starts with its
-# raw config and then what that includes; top is the common git directory of this worktree,
-# whose config top_config has already read (unreadable refs are an error). git config --list
-# and git for-each-ref only read.
+# raw config and then every config value in effect for it (compared whole); top is the common
+# git directory of this worktree, whose config top_config has already read (unreadable refs
+# are an error). git config --list and git for-each-ref only read.
 gitdir_meta() {
   local c="$1" h
   if [ "$2" != top ]; then
@@ -369,8 +390,9 @@ gitdir_meta() {
       # Not every directory under modules/ that holds a HEAD is a git directory (a remote with
       # a branch named "config" gives refs/remotes/<remote>/{HEAD,config}). One that git cannot
       # read gets a fixed mark: its raw config is hashed above, and it becoming readable later
-      # changes this record.
-      h="$(sgit --git-dir="$c" config --local --includes -z --list 2>/dev/null | sha_stdin)" || h=unreadable
+      # changes this record. Every scope is listed, as in top_config: an include that only a
+      # value of another scope turns on is in effect for this git directory too.
+      h="$(sgit --git-dir="$c" config --show-scope --includes -z --list 2>/dev/null | sha_stdin)" || h=unreadable
       printf 'effective %s\n' "$h"
     fi
   fi
@@ -432,28 +454,13 @@ outside_file() {
   meta_file "$1" "$p"
 }
 
-# outside_values: every config value in effect outside the common git directory's own config
-# (system, global, this worktree's config.worktree, the command line, and what they include),
-# as "<scope> NUL <key><newline><value> NUL" pairs. The "local" scope is left out: top_config
-# reads it, with the allow-list. Fails when git fails or the list is not whole pairs.
-outside_values() {
-  local scope r ok=0
-  while IFS= read -r -d '' scope; do
-    if [ "$scope" = '!ok' ]; then ok=1; break; fi
-    IFS= read -r -d '' r || return 1
-    if [ "$scope" = local ]; then continue; fi
-    printf '%s\0%s\0' "$scope" "$r"
-  done < <(sgit config --show-scope --includes -z --list 2>/dev/null && printf '!ok\0')
-  [ "$ok" = 1 ]
-}
-
 # outside_meta: the git config outside the repository that decides what git status lists and
-# which filter it starts: every config value in effect there (outside_values), then the global
-# ignore and attributes files. Run from the worktree root.
+# which filter it starts: every config value in effect there (OUTSIDE_H, which top_config set
+# from the same read as the local values), then the global ignore and attributes files. Run
+# from the worktree root, after top_config.
 outside_meta() {
-  local h
-  h="$(outside_values | sha_stdin)" || return 1
-  printf 'config-all %s\n' "$h"
+  [ "${#OUTSIDE_H}" = 64 ] || return 1
+  printf 'config-all %s\n' "$OUTSIDE_H"
   outside_file global-ignore core.excludesFile ignore || return 1
   outside_file global-attributes core.attributesFile attributes || return 1
 }
@@ -725,7 +732,7 @@ load_settings() {
     # cannot be trusted (a separate git dir itself named .git), so fail closed.
     if [ ! -e "$main/.metaswarm/external-tools.yaml" ] && [ ! -L "$main/.metaswarm/external-tools.yaml" ] &&
       { [ -e "$1/.metaswarm/external-tools.yaml" ] || [ -L "$1/.metaswarm/external-tools.yaml" ]; }; then
-      die "cannot locate the main checkout: the directory git reports for it has no .metaswarm/external-tools.yaml while this worktree has one; create the file there"
+      die "cannot locate the main checkout: the directory git reports for it has no .metaswarm/external-tools.yaml while this worktree has one; use a layout where the main checkout can be located (a repository whose .git directory is inside its main checkout)"
     fi
   else
     main="$1"
@@ -949,7 +956,7 @@ META_ERR="could not read the git metadata (.git/config, .git/hooks)"
 rc=0
 top_config "$COMMON" || rc=$?
 if [ "$rc" = 2 ] && [ "$MODE" = compare ]; then
-  # Fail closed: the config (or a file it includes) can no longer be parsed.
+  # Fail closed: the config (or a file it includes) can no longer be listed.
   meta_changed_parts
   finish
 fi

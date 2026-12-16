@@ -378,6 +378,15 @@ RD_HOME="$HOME"; HOME=""
 impl --read-dir "$TMP_BASE/rd/docs"; refused "implement --read-dir with an empty HOME (the home check cannot be made)" usage_error
 HOME="$RD_HOME"
 je '.message | contains("--read-dir")'; check "the --read-dir refusal names the flag" $?
+# A directory above $HOME whose name holds glob characters is compared as text, never as a
+# pattern (as a pattern, "an[c]estor*?" does not match its own name).
+mkdir -p "$TMP_BASE/rd/an[c]estor*?/home" "$TMP_BASE/rd/an[c]estor*?/docs"
+HOME="$TMP_BASE/rd/an[c]estor*?/home"
+impl --read-dir "$TMP_BASE/rd/an[c]estor*?"; refused "implement --read-dir <a directory above \$HOME with [ * ? in its name>" usage_error
+impl --read-dir "$HOME"; refused "implement --read-dir \$HOME below a directory with [ * ? in its name" usage_error
+impl --read-dir "$TMP_BASE/rd/an[c]estor*?/docs"
+je '.error_type != "usage_error"'; check "a sibling of \$HOME below that directory is not refused by the home check" $?
+HOME="$RD_HOME"
 
 # usage_error comes before config_error.
 mkrepo
