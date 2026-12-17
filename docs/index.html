@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>metaswarm - Multi-Agent Orchestration for Claude Code</title>
-  <meta name="description" content="A self-improving multi-agent orchestration framework for Claude Code, Gemini CLI, and Codex CLI. 31 agents, 15 skills, 16 commands. TDD, cross-model adversarial review, spec-driven development. Production-proven.">
+  <meta name="description" content="A self-improving multi-agent orchestration framework for Claude Code, Antigravity, Gemini CLI, and Codex CLI. 31 agents, 15 skills, 16 commands. TDD, cross-model adversarial review, spec-driven development. Production-proven.">
   <style>
     :root {
       --bg: #ffffff;
@@ -297,6 +297,25 @@
 
     tr:last-child td { border-bottom: none; }
 
+    tbody th[scope="row"] {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      color: var(--text);
+      font-weight: 500;
+      font-size: 14px;
+    }
+
+    tr:last-child th[scope="row"] { border-bottom: none; }
+
+    caption {
+      text-align: left;
+      color: var(--text-muted);
+      font-size: 14px;
+      padding-bottom: 8px;
+    }
+
+    .table-scroll { overflow-x: auto; }
+
     /* Prompt box */
     .prompt-box {
       background: var(--surface);
@@ -397,7 +416,7 @@
 
   <header>
     <h1><a href="https://github.com/dsifry/metaswarm" style="color: inherit; text-decoration: none;"><span>meta</span>swarm</a></h1>
-    <p class="tagline">A self-improving multi-agent orchestration framework for Claude Code, Gemini CLI, and Codex CLI. 31 agents coordinate through the full development lifecycle, from GitHub issue to merged PR, with TDD, cross-model adversarial review, and spec-driven development.</p>
+    <p class="tagline">A self-improving multi-agent orchestration framework for Claude Code, Antigravity, Gemini CLI, and Codex CLI. 31 agents coordinate through the full development lifecycle, from GitHub issue to merged PR, with TDD, cross-model adversarial review, and spec-driven development.</p>
   </header>
 
   <!-- QUICK INSTALL -->
@@ -412,7 +431,7 @@
       <span id="copy-tooltip" style="position: absolute; top: -32px; right: 12px; left: auto; transform: translateX(0) translateY(4px); background: var(--text); color: var(--bg); padding: 4px 10px; border-radius: 6px; font-size: 12px; font-family: -apple-system, BlinkMacSystemFont, sans-serif; white-space: nowrap; opacity: 0; transition: opacity 0.2s, transform 0.2s; pointer-events: none;">Copied!</span>
     </div>
     <p style="color: var(--text-muted); font-size: 14px; margin-top: 12px;">Claude reads the documentation, understands your project structure, installs the plugin, and configures everything for your stack. Supports TypeScript, Python, Go, Rust, Java, Ruby, and JavaScript.</p>
-    <p style="color: var(--text-muted); font-size: 14px; margin-top: 12px;"><strong style="color: var(--text);">Have Gemini CLI or Codex CLI installed?</strong> metaswarm can delegate implementation and review tasks to them automatically &mdash; the writer is always reviewed by a different model. Setup detects them and offers to enable cross-model orchestration.</p>
+    <p style="color: var(--text-muted); font-size: 14px; margin-top: 12px;"><strong style="color: var(--text);">Have Codex CLI, Antigravity (<code>agy</code>) or Claude Code installed?</strong> metaswarm can delegate implementation and review tasks to them &mdash; the writer is always reviewed by a different model family. Setup detects them: Codex is enabled when installed and signed in (never on a Codex host), and Antigravity and Claude are off until setup asks you and you say yes.</p>
     <p style="color: var(--text-muted); font-size: 13px; margin-top: 16px;">Or install directly:</p>
     <div style="position: relative;">
       <pre style="font-size: 14px; padding: 14px 18px; margin: 8px 0 0 0;"><code><span class="cmd">claude</span> plugin marketplace add dsifry/metaswarm-marketplace
@@ -535,7 +554,7 @@ When all work units pass, create a PR.</code></pre>
       <div class="pipeline-step">
         <div class="step-num">7</div>
         <span class="step-label">Orchestrated Execution</span>
-        <span class="step-detail">Per work unit: Implement &rarr; Validate &rarr; Adversarial Review &rarr; Commit. Can delegate to Codex/Gemini CLIs.</span>
+        <span class="step-detail">Per work unit: Implement &rarr; Validate &rarr; Adversarial Review &rarr; Commit. Can delegate to Codex, Antigravity or Claude.</span>
         <span class="parallel-badge">4-phase loop</span>
       </div>
       <div class="pipeline-step">
@@ -613,16 +632,16 @@ When all work units pass, create a PR.</code></pre>
   <!-- EXTERNAL AI TOOLS -->
   <section>
     <h2>Cross-Model Adversarial Review</h2>
-    <p>A coding agent reviewing its own output has an inherent bias. metaswarm can delegate implementation and review tasks to external AI tools &mdash; OpenAI Codex CLI and Google Gemini CLI &mdash; with one rule: <strong>the writer is always reviewed by a different model.</strong></p>
+    <p>A coding agent reviewing its own output has an inherent bias. metaswarm can delegate implementation and review tasks to external AI tools &mdash; OpenAI Codex CLI, Antigravity (<code>agy</code>) and Claude Code &mdash; with one rule: <strong>the writer is always reviewed by a different model.</strong></p>
 
     <div class="features">
       <div class="feature">
         <h4>Cross-Model Review</h4>
-        <p>If Claude writes the code, Codex or Gemini reviews it. If Codex writes it, Claude or Gemini reviews. The reviewer never shares the writer's biases.</p>
+        <p>If Claude writes the code, Codex or Antigravity reviews it. If Codex writes it, Antigravity or Claude reviews. An adapter from the host's own model family is never used, so the reviewer never shares the writer's biases.</p>
       </div>
       <div class="feature">
         <h4>Availability-Aware Escalation</h4>
-        <p>Model A (2 tries) &rarr; Model B (2 tries) &rarr; Claude (1 try) &rarr; user alert. If Codex is down, Gemini takes over automatically.</p>
+        <p>Model A (2 tries) &rarr; Model B (2 tries) &rarr; the host's own subagents (1 try) &rarr; user alert. If Codex is down, Antigravity takes over when it is enabled.</p>
       </div>
       <div class="feature">
         <h4>Shell Adapters</h4>
@@ -630,8 +649,29 @@ When all work units pass, create a PR.</code></pre>
       </div>
       <div class="feature">
         <h4>Opt-In, Per-Project</h4>
-        <p>Configure via <code>.metaswarm/external-tools.yaml</code>. Each adapter is disabled by default. Enable the ones you have installed and authenticated.</p>
+        <p>Configure via <code>.metaswarm/external-tools.yaml</code>. The antigravity and claude adapters are off by default, and setup asks before enabling them. Codex is enabled when installed and signed in (never on a Codex host). The Gemini CLI adapter is deprecated and off by default.</p>
       </div>
+      <div class="feature">
+        <h4>Coding Needs Your Consent</h4>
+        <p>An <code>agy</code> or <code>claude</code> implement run can run any shell command as you. It needs your own acknowledgement, stored outside the repository. Reviews get read tools only. <a href="https://github.com/dsifry/metaswarm/blob/main/docs/README.antigravity.md#accepted-risk-coding-adapters-run-any-shell-command">Read the accepted risk</a>.</p>
+      </div>
+    </div>
+
+    <h3>Who uses what</h3>
+    <p>With every adapter enabled (and, for coding, consented), these are the adapters each host can call. A host never calls its own family. <a href="https://github.com/dsifry/metaswarm/blob/main/docs/README.antigravity.md">Details and upgrade notes</a>.</p>
+    <div class="table-scroll">
+    <table>
+      <caption>Adapters each host can call, in order</caption>
+      <thead>
+        <tr><th scope="col">Host</th><th scope="col">Adapters it can call</th><th scope="col">Then</th></tr>
+      </thead>
+      <tbody>
+        <tr><th scope="row">Claude Code</th><td>Codex, Antigravity, Gemini CLI (deprecated)</td><td>Claude's own subagents</td></tr>
+        <tr><th scope="row">Codex CLI</th><td>Antigravity, Gemini CLI (deprecated), Claude</td><td>Codex's own subagents</td></tr>
+        <tr><th scope="row">Antigravity (<code>agy</code>)</th><td>Codex, Claude</td><td>Antigravity's own subagents</td></tr>
+        <tr><th scope="row">Gemini CLI</th><td>Codex, Claude</td><td>Gemini's own subagents</td></tr>
+      </tbody>
+    </table>
     </div>
 
     <p>This is not about replacing Claude. It is about eliminating the blind spots that any single model has when reviewing its own work. Cross-model review catches different classes of bugs because the models have different training biases.</p>
@@ -804,6 +844,10 @@ When all work units pass, create a PR.</code></pre>
 <span class="cmd">claude</span> plugin install metaswarm</code></pre>
     <p>Then: <code>/metaswarm:setup</code></p>
 
+    <h3>Antigravity (<code>agy</code>)</h3>
+    <pre><code><span class="cmd">agy</span> plugin install https://github.com/dsifry/metaswarm</code></pre>
+    <p>Then: <code>/setup</code></p>
+
     <h3>Gemini CLI</h3>
     <pre><code><span class="cmd">gemini</span> extensions install https://github.com/dsifry/metaswarm.git</code></pre>
     <p>Then: <code>/metaswarm:setup</code></p>
@@ -819,7 +863,7 @@ When all work units pass, create a PR.</code></pre>
     <p>Setup detects your project's language, framework, test runner, linter, formatter, type checker, package manager, CI system, and git hooks. It creates the appropriate instruction file (<code>CLAUDE.md</code>, <code>GEMINI.md</code>, or <code>AGENTS.md</code>), configures coverage thresholds, and sets up <code>.gitignore</code>. Supports: TypeScript, Python, Go, Rust, Java, Ruby, JavaScript.</p>
 
     <h3>Updating</h3>
-    <p>Claude Code: <code>/metaswarm:update</code> &bull; Gemini CLI: <code>/metaswarm:update</code> &bull; Codex CLI: <code>cd ~/.codex/metaswarm && git pull</code></p>
+    <p>Claude Code: <code>/metaswarm:update</code> &bull; Antigravity: run the <code>agy plugin install</code> command again &bull; Gemini CLI: <code>/metaswarm:update</code> &bull; Codex CLI: <code>cd ~/.codex/metaswarm && git pull</code></p>
 
     <h3>Upgrading from an Older Version</h3>
     <p>If you installed metaswarm via <code>npx metaswarm init</code> (v0.6&ndash;v0.8), upgrade to the plugin:</p>

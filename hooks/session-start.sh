@@ -12,6 +12,13 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CODEX_PLUGIN_ROOT="${PLUGIN_ROOT:-}"
 PLUGIN_ROOT="${PLUGIN_ROOT:-${CLAUDE_PLUGIN_ROOT:-${extensionPath:-$(cd "$SCRIPT_DIR/.." && pwd)}}}"
 METASWARM_PLATFORM="${METASWARM_PLATFORM:-}"
+# Antigravity (agy): the hook is registered as `session-start.sh --antigravity`. agy also sets a bare
+# PLUGIN_ROOT, which must not be taken as Codex.
+for hook_arg in "$@"; do
+  [ "$hook_arg" = "--antigravity" ] && METASWARM_PLATFORM="antigravity"
+done
+# On agy the plugin root is the copy this hook runs from: variables agy inherits can name another host's copy.
+[ "$METASWARM_PLATFORM" = "antigravity" ] && PLUGIN_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 if [ -z "$METASWARM_PLATFORM" ]; then
   if [ -n "${CLAUDE_PLUGIN_ROOT:-}" ]; then
     METASWARM_PLATFORM="claude"
@@ -22,6 +29,49 @@ if [ -z "$METASWARM_PLATFORM" ]; then
   else
     METASWARM_PLATFORM="claude"
   fi
+fi
+
+# Same string as ADAPTER_PROMPT_MARKER in skills/external-tools/adapters/_common.sh (a test pins them).
+ADAPTER_PROMPT_MARKER='[metaswarm adapter run: do not orchestrate]'
+
+# --- Phase 0.5: adapter runs and the Antigravity input block ---
+# An adapter run (claude.sh / antigravity.sh) is a reviewer or coder, not an orchestrator: no session context.
+if [ "$METASWARM_PLATFORM" = "antigravity" ]; then
+  # agy sends the hook payload on stdin and runs this script with cwd = plugin root, so the project
+  # directory comes from .cwd.
+  agy_input="$(cat 2>/dev/null || true)"
+  agy_field() { # <name>: top-level string field of the stdin JSON, empty when absent
+    if command -v jq >/dev/null 2>&1; then
+      printf '%s' "$agy_input" | jq -r --arg k "$1" '.[$k] | if type == "string" then . else empty end' 2>/dev/null || true
+    elif command -v node >/dev/null 2>&1; then
+      printf '%s' "$agy_input" | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{try{const v=JSON.parse(d)[process.argv[1]];if(typeof v==="string")process.stdout.write(v)}catch{}})' "$1" 2>/dev/null || true
+    fi
+  }
+  agy_cwd="$(agy_field cwd)"
+  agy_prompt="$(agy_field lastUserInput)"
+  agy_conv="$(agy_field conversationId)"
+  agy_root="$(agy_field rootConversationId)"
+  agy_skip=false
+  [ "${METASWARM_ADAPTER_RUN:-}" = "1" ] && agy_skip=true
+  case "$agy_prompt" in "$ADAPTER_PROMPT_MARKER"*) agy_skip=true ;; esac
+  # A subagent has its own conversationId; the always-on rule already reaches it.
+  [ -n "$agy_root" ] && [ "$agy_conv" != "$agy_root" ] && agy_skip=true
+  case "$agy_cwd" in /*) [ -d "$agy_cwd" ] || agy_skip=true ;; *) agy_skip=true ;; esac
+  if [ "$agy_skip" = true ]; then
+    echo '{}'
+    exit 0
+  fi
+  cd "$agy_cwd"
+elif [ "${METASWARM_ADAPTER_RUN:-}" = "1" ]; then
+  cat <<EOF
+{
+  "hookSpecificOutput": {
+    "hookEventName": "SessionStart",
+    "additionalContext": ""
+  }
+}
+EOF
+  exit 0
 fi
 
 # --- Phase 1: BEADS dedup check ---
@@ -71,6 +121,7 @@ if [ "$new_project" = false ] && [ "$legacy_install" = false ]; then
   case "$METASWARM_PLATFORM" in
     codex) instruction_file="AGENTS.md" ;;
     gemini) instruction_file="GEMINI.md" ;;
+    antigravity) instruction_file="AGENTS.md" ;;
     *) instruction_file="CLAUDE.md" ;;
   esac
 
@@ -132,7 +183,7 @@ setup_cmd='$setup'
 start_cmd='$start'
 migrate_cmd='$migrate'
 case "$METASWARM_PLATFORM" in
-  claude)
+  claude|antigravity)
     setup_cmd='/setup'
     start_cmd='/start-task'
     migrate_cmd='/migrate'
@@ -144,8 +195,12 @@ case "$METASWARM_PLATFORM" in
     ;;
 esac
 
-if [ "$METASWARM_PLATFORM" = "claude" ]; then
+if [ "$METASWARM_PLATFORM" = "claude" ] || [ "$METASWARM_PLATFORM" = "antigravity" ]; then
   context_parts+=("While work is in progress, end a turn with a WAITING-ON: line only when it says something new: an item is added, changed or removed since it was last shown (a new YOU: item shows at once; a resolved one counts as removed), or items are still open and it has not been shown in the last hour. It lists items the human must act on first, each prefixed YOU:, then your own background work. If none are left, say WAITING-ON: nothing once (convention: guides/waiting-on.md in the metaswarm plugin). The user can type just E to have YOU: items explained one by one.")
+fi
+
+if [ "$METASWARM_PLATFORM" = "antigravity" ]; then
+  context_parts+=("metaswarm plugin directory: ${PLUGIN_ROOT}. Set PLUGIN_ROOT to it and call metaswarm scripts as \"\$PLUGIN_ROOT/bin/<script>\", not through command -v: the PATH agy inherits can hold another host's older copy.")
 fi
 
 if [ "$new_project" = true ]; then
@@ -158,7 +213,9 @@ fi
 
 # Generated agent files carry the plugin version in their header; flag any that differ
 # (e.g. after a marketplace auto-update). Version comparison only, no hashing.
-plugin_version=$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "${PLUGIN_ROOT}/.claude-plugin/plugin.json" 2>/dev/null | head -1 || true)
+plugin_manifest="${PLUGIN_ROOT}/.claude-plugin/plugin.json"
+[ "$METASWARM_PLATFORM" = "antigravity" ] && plugin_manifest="${PLUGIN_ROOT}/.antigravity-plugin/plugin.json"
+plugin_version=$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$plugin_manifest" 2>/dev/null | head -1 || true)
 if [ -n "$plugin_version" ]; then
   for agent_file in .claude/agents/metaswarm-*.md; do
     [ -f "$agent_file" ] || continue
@@ -283,6 +340,11 @@ ${part}"
     escaped=$(printf '%s' "$joined" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/	/\\t/g' | tr '\n' '\036' | sed 's/\x1e/\\n/g')
   fi
 
+  if [ "$METASWARM_PLATFORM" = "antigravity" ]; then
+    printf '{"injectSteps":[{"systemMessage":{"systemMessage":"%s"}}]}\n' "$escaped"
+    exit 0
+  fi
+
   cat <<EOF
 {
   "hookSpecificOutput": {
@@ -291,6 +353,8 @@ ${part}"
   }
 }
 EOF
+elif [ "$METASWARM_PLATFORM" = "antigravity" ]; then
+  echo '{}'
 else
   cat <<EOF
 {

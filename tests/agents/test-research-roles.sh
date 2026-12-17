@@ -271,7 +271,7 @@ has USAGE.md 'agents/deep-researcher.md'
 has USAGE.md 'agents/researcher.md'
 # The repo counts agent definition files (the deprecated alias included; see test-design-gate-reviewers.sh).
 ACTIVE="$(ls agents/*.md | wc -l | tr -d ' ')"
-for f in README.md USAGE.md AGENTS.md CLAUDE.md GEMINI.md .claude-plugin/plugin.json .codex-plugin/plugin.json gemini-extension.json templates/CLAUDE.md docs/index.html; do
+for f in README.md USAGE.md AGENTS.md CLAUDE.md GEMINI.md .claude-plugin/plugin.json .codex-plugin/plugin.json .antigravity-plugin/plugin.json gemini-extension.json templates/CLAUDE.md docs/index.html; do
   grep -q -E "(^|[^0-9])$ACTIVE (AI )?agents" "$f" && pass "$f states $ACTIVE agents" || fail "$f does not state $ACTIVE agents"
 done
 grep -q -i 'deprecated `researcher` alias' README.md && pass "README mentions the deprecated alias" || fail "README missing deprecated alias note"

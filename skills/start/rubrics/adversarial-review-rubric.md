@@ -180,6 +180,16 @@ git diff main..HEAD --name-only
 | No secrets in code | BLOCKING | No hardcoded credentials, API keys, tokens |
 | Input validation present | WARNING | If spec mentions validation, must exist |
 
+### 6. External Claims (blocker threshold)
+
+When the change documents or depends on an outside service's behaviour (vendor processes, platform settings, plan limits, certificate rules, setting names, lifetimes, error messages), mark each such claim CONFIRMED, WRONG or UNVERIFIABLE against the official docs, with a source URL.
+
+| Mark | Meaning | Classification |
+| --- | --- | --- |
+| CONFIRMED | The official docs say the same | Pass |
+| WRONG | The official docs say otherwise | BLOCKING if a reader would act on it (severity major, protects: the reader following the instruction) |
+| UNVERIFIABLE | No official source reachable (for example, the reviewer has no web access); never WRONG from memory | Not a blocker by itself: list it; the orchestrator checks it against the official docs before the commit, or files a follow-up |
+
 ---
 
 ## Output Format
@@ -200,6 +210,16 @@ FAIL only if at least one finding below has `blocker: yes`.
 | 1 | <item text> | PASS | impl: `file:line`, test: `file:line` |
 | 2 | <item text> | FAIL | Expected: <X>, Found: <Y> at `file:line` |
 | 3 | <item text> | PASS | impl: `file:line`, test: `file:line` |
+
+### External Claims
+
+| Claim | Mark | Source URL |
+| --- | --- | --- |
+| <claim about an outside service, with `file:line`> | CONFIRMED | <official docs URL> |
+| <claim> | WRONG | <official docs URL> |
+| <claim> | UNVERIFIABLE | — |
+
+(Omit this section when the change makes no such claims.) Mark is CONFIRMED | WRONG | UNVERIFIABLE. Each WRONG claim a reader would act on is also a `blocker: yes` finding under Findings.
 
 ### Findings
 

@@ -149,6 +149,40 @@ assert_in "guide: a JSON reply's criteria_applied field counts as the receipt" "
 assert_in "$DRG: a JSON review's criteria_applied field counts as the receipt" \
   "$(grep -F 'is re-requested once in the contract format' "$DRG")" 'or a JSON review without a `criteria_applied` field'
 
+echo "External claims rule (#142)"
+ADV="$REPO_ROOT/rubrics/adversarial-review-rubric.md"
+CODE="$REPO_ROOT/rubrics/code-review-rubric.md"
+SCOPE="$REPO_ROOT/guides/delivery-scope.md"
+assert_in "adversarial rubric: External Claims category names the three marks and the source URL" \
+  "$(sect "### 6. External Claims (blocker threshold)" "$ADV")" 'CONFIRMED' 'WRONG' 'UNVERIFIABLE' 'source URL' 'official docs'
+assert_in "adversarial rubric: a WRONG claim a reader would act on is a blocker" \
+  "$(sect "### 6. External Claims (blocker threshold)" "$ADV")" 'WRONG' 'would act on' 'severity major' 'following the instruction'
+assert_in "adversarial rubric: UNVERIFIABLE is not a blocker by itself and goes to the orchestrator" \
+  "$(sect "### 6. External Claims (blocker threshold)" "$ADV")" 'UNVERIFIABLE' 'Not a blocker by itself' 'orchestrator'
+assert_in "adversarial rubric: the output format carries the External Claims list" \
+  "$(cat "$ADV")" '### External Claims' 'CONFIRMED | WRONG | UNVERIFIABLE'
+assert_in "code-review rubric: carries the external claims rule" "$(cat "$CODE")" \
+  'External claims' 'CONFIRMED' 'WRONG' 'UNVERIFIABLE' 'source URL' 'not a blocker by itself'
+assert_in "design-review-gate shared finding rules carry the external claims rule" \
+  "$(awk '/^### Shared Finding Rules/ { on = 1; next } /^### Product Manager Agent Prompt/ { on = 0 } on' "$DRG")" 'CONFIRMED' 'WRONG' 'UNVERIFIABLE' 'source URL'
+assert_in "delivery-scope: a wrong instruction a user would follow is a credible normal-usage failure" \
+  "$(sect "## Policy" "$SCOPE")" 'a wrong instruction a user would follow'
+assert_in "orchestrated-execution Phase 3 PASS checks UNVERIFIABLE external claims before commit" \
+  "$(grep -F 'UNVERIFIABLE external claims' "$REPO_ROOT/skills/orchestrated-execution/SKILL.md")" 'UNVERIFIABLE' 'official docs' 'follow-up'
+assert_in "delivery-scope: the orchestrator checks UNVERIFIABLE claims before commit or files a follow-up" \
+  "$(cat "$SCOPE")" 'UNVERIFIABLE' 'Before the commit the orchestrator checks' 'follow-up'
+
+EXT="$REPO_ROOT/rubrics/external-tool-review-rubric.md"
+AGENT="$REPO_ROOT/agents/adversarial-reviewer.md"
+assert_in "external-tool rubric: carries the external claims rule inside the findings structure" \
+  "$(sect "### 6. External Claims" "$EXT")" 'CONFIRMED' 'WRONG' 'UNVERIFIABLE' 'source URL' 'severity major' 'UNVERIFIABLE external claim:' 'not a blocker by itself'
+for f in "$ADV" "$CODE" "$DRG" "$SCOPE" "$EXT"; do
+  assert_in "$f: a reviewer that could not open the official source marks UNVERIFIABLE, never WRONG from memory" \
+    "$(cat "$f")" 'never WRONG from memory'
+done
+assert_in "adversarial-reviewer agent: Step A5 format carries External Claims" \
+  "$(awk '/^### Step A5: Produce Adversarial Output/ { on = 1; next } /^### Step A6/ { on = 0 } on' "$AGENT")" '### External Claims' 'CONFIRMED | WRONG | UNVERIFIABLE'
+
 echo "Self-test: drift is detected"
 NEG="$(mktemp -d)"
 cp "$REPO_ROOT/agents/design-reviewer.md" "$NEG/d.md"

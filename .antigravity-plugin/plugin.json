@@ -1,0 +1,24 @@
+{
+  "name": "metaswarm",
+  "version": "0.99.4",
+  "description": "Multi-agent orchestration framework for Antigravity (agy) — 31 agents, quality gates, and TDD enforcement",
+  "author": {
+    "name": "David Sifry",
+    "email": "david@sifry.com"
+  },
+  "homepage": "https://github.com/dsifry/metaswarm",
+  "repository": "https://github.com/dsifry/metaswarm",
+  "license": "MIT",
+  "keywords": [
+    "orchestration",
+    "agents",
+    "tdd",
+    "quality-gates",
+    "beads",
+    "antigravity"
+  ],
+  "skills": [
+    "./skills/",
+    "./antigravity/skills/"
+  ]
+}

@@ -1,6 +1,6 @@
 {
   "name": "metaswarm",
-  "version": "0.99.3",
+  "version": "0.99.4",
   "description": "Cross-platform installer for metaswarm — multi-agent orchestration for Claude Code, Codex CLI, and Gemini CLI",
   "bin": {
     "metaswarm": "cli/metaswarm.js"
@@ -18,6 +18,11 @@
     "templates/",
     "guides/",
     ".codex/",
+    ".antigravity-plugin/",
+    "hooks.json",
+    "rules.json",
+    "agents.json",
+    "antigravity/",
     "ORCHESTRATION.md",
     "AGENTS.md",
     "GEMINI.md",

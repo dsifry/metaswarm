@@ -1,0 +1,15 @@
+{
+  "artifactDirectoryPath": "<HOME>/.gemini/antigravity-cli/brain/639c8e2a-4ec1-4056-b4c0-4316eb19dbd8",
+  "conversationId": "639c8e2a-4ec1-4056-b4c0-4316eb19dbd8",
+  "cwd": "/tmp/metaswarm-probe/proj",
+  "hookEventName": "PreInvocation",
+  "initialNumSteps": 0,
+  "invocationNum": 0,
+  "lastUserInput": "",
+  "modelName": "gemini-4-hydrogen-low",
+  "rootConversationId": "cd95bdc9-a8da-4d2c-9990-1be9de366e22",
+  "transcriptPath": "<HOME>/.gemini/antigravity-cli/brain/639c8e2a-4ec1-4056-b4c0-4316eb19dbd8/.system_generated/logs/transcript_full.jsonl",
+  "workspacePaths": [
+    "/tmp/metaswarm-probe/proj"
+  ]
+}

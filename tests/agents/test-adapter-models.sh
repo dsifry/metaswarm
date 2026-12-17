@@ -10,11 +10,17 @@ ADAPTERS="$REPO_ROOT/skills/external-tools/adapters"
 FIX="$SCRIPT_DIR/fixtures"
 PASS=0
 FAIL=0
+# Host-neutral: results must not depend on the CLI that launched the suite (Claude Code, Codex
+# or agy leak CLAUDECODE, CODEX_*, ANTIGRAVITY_*). ms_neutral_env unsets those and points HOME
+# and the XDG dirs at temp dirs, so session logs never touch the real home.
+# shellcheck source=tests/external-tools/helpers.sh
+source "$REPO_ROOT/tests/external-tools/helpers.sh"
+ms_neutral_env
 TMP_BASE="$(mktemp -d)"
 # bash 3.2 exits with the EXIT trap's status (0) when `set -u` aborts the script,
 # so a crash would look like a pass. DONE is set only after the summary runs.
 DONE=0
-trap 'rm -rf "${TMP_BASE:?}"; [ "$DONE" = 1 ] || { echo "ABORTED before summary" >&2; exit 1; }' EXIT
+trap 'rm -rf "${TMP_BASE:?}" "${MS_NEUTRAL_ROOT:?}"; [ "$DONE" = 1 ] || { echo "ABORTED before summary" >&2; exit 1; }' EXIT
 
 pass() { PASS=$((PASS + 1)); echo "  PASS: $1"; }
 fail() { FAIL=$((FAIL + 1)); echo "  FAIL: $1"; }
@@ -31,11 +37,12 @@ new_proj() {
   if [ "$2" != none ]; then cp "$FIX/$2" "$P/.metaswarm/external-tools.yaml"; fi
 }
 
-# run_adapter <tool> <args...>: sets OUT (stdout), ERR (stderr), RC
+# run_adapter <tool> <args...>: sets OUT (stdout), ERR (stderr), RC. The host is always named
+# (--host claude), so neither adapter is of the host's family and no host warning is printed.
 run_adapter() {
   local tool="$1"; shift
   RC=0
-  (cd "$P" && bash "$ADAPTERS/$tool.sh" "$@" >"$TMP_BASE/out" 2>"$TMP_BASE/err") || RC=$?
+  (cd "$P" && bash "$ADAPTERS/$tool.sh" "$@" --host claude >"$TMP_BASE/out" 2>"$TMP_BASE/err") || RC=$?
   OUT="$(cat "$TMP_BASE/out")"
   ERR="$(cat "$TMP_BASE/err")"
 }
@@ -54,6 +61,7 @@ model = "codex-config-test"
 model = "profile-model"
 T
 
+GEMINI_DEPRECATION="gemini.sh is deprecated for consumer plans: set adapters.antigravity.enabled: true in .metaswarm/external-tools.yaml (coding also needs your own consent); see 'Upgrading to 0.99.3' in docs/README.antigravity.md"
 for tool in codex gemini; do
   case "$tool" in codex) DEF="codex-config-test"; ROLEM="codex-coder-test"; LEG="codex-legacy-test" ;;
                   gemini) DEF="pro"; ROLEM="gemini-coder-test"; LEG="gemini-legacy-test" ;; esac
@@ -82,7 +90,10 @@ for tool in codex gemini; do
   new_proj adapter-models.yaml legacy-external-tools.yaml
   run_adapter "$tool" health --role coder
   [ "$(model_of)" = "$ROLEM" ]; check "$tool: models.yaml wins over legacy" "$?"
-  [ -z "$ERR" ]; check "$tool: no deprecation warning when models.yaml wins" "$?"
+  # The fixture has adapters.gemini.enabled: true, so from 0.99.3 gemini health prints its one
+  # adapter-deprecation line (design Part 1); nothing else may be on stderr, for either tool.
+  if [ "$tool" = gemini ]; then WANT_ERR="$GEMINI_DEPRECATION"; else WANT_ERR=""; fi
+  [ "$ERR" = "$WANT_ERR" ]; check "$tool: no deprecation warning when models.yaml wins" "$?"
 
   new_proj adapter-models.yaml none
   run_adapter "$tool" health --role bogus

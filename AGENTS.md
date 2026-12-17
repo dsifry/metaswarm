@@ -89,7 +89,7 @@ Full policy, finding contract and ordered rule: `guides/delivery-scope.md`.
 
 ## External Tools Routing
 
-When external AI tools are configured (`.metaswarm/external-tools.yaml`), the orchestrator can delegate implementation and review tasks to OpenAI Codex CLI and Google Gemini CLI for cost savings and cross-model adversarial review.
+When external AI tools are configured (`.metaswarm/external-tools.yaml`), the orchestrator can delegate implementation and review tasks to the Codex (openai), Antigravity (google) and Claude (anthropic) adapters for cost savings and cross-model adversarial review. Adapters of the host's own family are never used; run `metaswarm-host.sh reviewers` for the usable adapters in order.
 
 ### Visual Review
 

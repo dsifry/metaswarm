@@ -1,0 +1,6 @@
+{
+  "_capture": "agy usage --json with a signed-out HOME; stdout was empty",
+  "exit": 1,
+  "stdout": "",
+  "stderr": "Error: Please sign in to view account usage. Launch the CLI without arguments to sign in.\n"
+}

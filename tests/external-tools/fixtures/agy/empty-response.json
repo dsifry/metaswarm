@@ -1,0 +1,15 @@
+{
+  "_synthesized": true,
+  "conversation_id": "3c52132a-55b1-4f74-8833-b1d997381937",
+  "status": "SUCCESS",
+  "response": "",
+  "duration_seconds": 1.247137,
+  "num_turns": 1,
+  "usage": {
+    "input_tokens": 10929,
+    "output_tokens": 27,
+    "thinking_tokens": 24,
+    "cache_read_tokens": 0,
+    "total_tokens": 10956
+  }
+}

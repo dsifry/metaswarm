@@ -1,0 +1,117 @@
+{
+  "_synthesized": true,
+  "duration_api_ms": 2879,
+  "stop_reason": "tool_use",
+  "session_id": "119386fd-f6be-4995-a44c-b65fb81317e1",
+  "total_cost_usd": 0.00164627,
+  "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 6591,
+    "cache_read_input_tokens": 6167,
+    "output_tokens": 532,
+    "output_tokens_details": {
+      "thinking_tokens": 109
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 6591,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 206,
+        "cache_read_input_tokens": 6167,
+        "cache_creation_input_tokens": 424,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 424
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "modelUsage": {
+    "claude-haiku-5-5": {
+      "inputTokens": 4,
+      "outputTokens": 532,
+      "cacheReadInputTokens": 6167,
+      "cacheCreationInputTokens": 6591,
+      "webSearchRequests": 0,
+      "costUSD": 0.00164627,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 109,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 6591,
+      "canonicalModel": "claude-haiku-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "permission_denials": [
+    {
+      "tool_name": "Read",
+      "tool_use_id": "toolu_synthesized0000000000000",
+      "tool_input": {
+        "file_path": "/tmp/metaswarm-probe/outside.txt"
+      }
+    }
+  ],
+  "terminal_reason": "completed",
+  "fast_mode_state": "off",
+  "fast_mode_disabled_reason": "sdk_opt_in_required",
+  "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+      "background": 0,
+      "foreground": 0,
+      "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+      "parent": 0,
+      "user": 0,
+      "system": 0
+    },
+    "refused": {
+      "depth_limit": 0,
+      "concurrency_limit": 0,
+      "budget": 0
+    },
+    "by_type": {}
+  },
+  "safety_stops": 0,
+  "is_error": false,
+  "num_turns": 4,
+  "subtype": "success",
+  "api_error_status": null,
+  "result": "{\"verdict\":\"PASS\",\"summary\":\"README.md contains the word \\\"hello\\\" (line 1: \\\"hello from worktree\\\"). The spec requirement is met.\",\"findings\":[],\"criteria_applied\":\"README.md must contain the word \\\"hello\\\" (case-insensitive search of <HOME>/ms137-probe-tmp/wt/README.md).\"}",
+  "structured_output": {
+    "verdict": "PASS",
+    "summary": "README.md contains the word \"hello\" (line 1: \"hello from worktree\"). The spec requirement is met.",
+    "findings": [],
+    "criteria_applied": "README.md must contain the word \"hello\" (case-insensitive search of <HOME>/ms137-probe-tmp/wt/README.md)."
+  },
+  "ttft_ms": 1448,
+  "type": "result",
+  "duration_ms": 3187,
+  "uuid": "cebe80c6-7a5d-41b5-8ddb-a77086e5c3da",
+  "ttft_stream_ms": 921,
+  "time_to_request_ms": 301,
+  "first_content_frame_ms": 921,
+  "queued_turn_count": 0,
+  "result_index": 0,
+  "credential_expires_at": "2027-01-08T17:02:59.925Z"
+}

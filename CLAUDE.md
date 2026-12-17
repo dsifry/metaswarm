@@ -36,7 +36,7 @@ This triggers the full orchestration pipeline: Research → Plan → Plan Review
 | `/handle-pr-comments` | Handle PR review comments |
 | `/brainstorm` | Refine an idea before implementation |
 | `/create-issue` | Create a well-structured GitHub Issue |
-| `/external-tools-health` | Check status of external AI tools (Codex, Gemini) |
+| `/external-tools-health` | Check status of external AI tools (Codex, Antigravity, Claude) |
 | `/setup` | Interactive guided setup — detects project, configures metaswarm |
 | `/update` | Update metaswarm to latest version |
 | `/metaswarm:status` | Run diagnostic checks on your installation (plain `/status` is Claude Code's built-in) |

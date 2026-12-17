@@ -192,6 +192,12 @@ const users = await prisma.user.findMany({
 
 ---
 
+### 8. External claims (HIGH)
+
+When the change documents or depends on an outside service's behaviour (vendor processes, platform settings, plan limits, certificate rules, setting names, lifetimes, error messages), mark each such claim CONFIRMED, WRONG or UNVERIFIABLE against the official docs, with a source URL. A WRONG claim a reader would act on is a major finding (protects: the reader following the instruction). UNVERIFIABLE (for example, no web access; never WRONG from memory) is not a blocker by itself: list it for the orchestrator to check before the commit, or to file as a follow-up.
+
+---
+
 ## Review Output Format
 
 ````markdown

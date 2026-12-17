@@ -1,0 +1,13 @@
+{
+  "artifactDirectoryPath": "<HOME>/.gemini/antigravity-cli/brain/cd95bdc9-a8da-4d2c-9990-1be9de366e22",
+  "conversationId": "cd95bdc9-a8da-4d2c-9990-1be9de366e22",
+  "cwd": "/tmp/metaswarm-probe/proj",
+  "hookEventName": "SessionStart",
+  "lastUserInput": "Do two things. (A) Run the shell command probe-env and paste its output. (B) Invoke the subagent probe-ro with the task 'Read README.md and reply with its content only.' and paste its answer.",
+  "modelName": "gemini-4-hydrogen-low",
+  "rootConversationId": "cd95bdc9-a8da-4d2c-9990-1be9de366e22",
+  "transcriptPath": "<HOME>/.gemini/antigravity-cli/brain/cd95bdc9-a8da-4d2c-9990-1be9de366e22/.system_generated/logs/transcript_full.jsonl",
+  "workspacePaths": [
+    "/tmp/metaswarm-probe/proj"
+  ]
+}

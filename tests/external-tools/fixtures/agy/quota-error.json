@@ -1,0 +1,17 @@
+{
+  "_synthesized": true,
+  "conversation_id": "",
+  "status": "ERROR",
+  "response": "",
+  "error": "RESOURCE_EXHAUSTED: NON_RETRYABLE_QUOTA_EXCEEDED: quota exceeded for this model; try again later",
+  "duration_seconds": 0,
+  "num_turns": 0,
+  "usage": {
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "thinking_tokens": 0,
+    "cache_read_tokens": 0,
+    "total_tokens": 0
+  },
+  "finished_reason": "error"
+}

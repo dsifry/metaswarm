@@ -1,0 +1,101 @@
+{
+  "_synthesized": true,
+  "conversation_id": "c92b6beb-9419-43f3-b1b8-1a52aaa62b0f",
+  "status": "SUCCESS",
+  "response": "{\"criteria_applied\":\"README.md must contain the word hi\",\"findings\":[],\"summary\":\"README.md in /tmp/metaswarm-probe/proj/README.md contains the word \\\"hi\\\" on line 1, satisfying the specification.\",\"verdict\":\"PASS\"}\n",
+  "duration_seconds": 4.306809,
+  "num_turns": 1,
+  "structured_output": {
+    "criteria_applied": "README.md must contain the word hi",
+    "findings": [],
+    "summary": "README.md in /tmp/metaswarm-probe/proj/README.md contains the word \"hi\" on line 1, satisfying the specification.",
+    "verdict": "PASS"
+  },
+  "json_schema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "verdict",
+      "summary",
+      "findings"
+    ],
+    "properties": {
+      "verdict": {
+        "type": "string",
+        "enum": [
+          "PASS",
+          "FAIL"
+        ]
+      },
+      "summary": {
+        "type": "string"
+      },
+      "findings": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "title",
+            "description",
+            "severity",
+            "protects",
+            "evidence",
+            "blocker",
+            "theme"
+          ],
+          "properties": {
+            "title": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            },
+            "severity": {
+              "type": "string",
+              "enum": [
+                "critical",
+                "major",
+                "minor",
+                "nit"
+              ]
+            },
+            "protects": {
+              "type": "string"
+            },
+            "evidence": {
+              "type": "string"
+            },
+            "blocker": {
+              "type": "string",
+              "enum": [
+                "yes",
+                "no"
+              ]
+            },
+            "theme": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "criteria_applied": {
+        "type": "string"
+      }
+    }
+  },
+  "usage": {
+    "input_tokens": 6563,
+    "output_tokens": 337,
+    "thinking_tokens": 185,
+    "cache_read_tokens": 2189,
+    "total_tokens": 6900
+  },
+  "denied_actions": [
+    {
+      "action": "command",
+      "display_name": "Bash"
+    }
+  ]
+}

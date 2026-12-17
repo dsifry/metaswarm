@@ -1,19 +1,19 @@
 # Platform Adaptation Guide
 
-This reference documents how metaswarm skills adapt across Claude Code, Gemini CLI, and Codex CLI. Skills use the Agent Skills standard (SKILL.md with YAML frontmatter) which is portable across all three platforms.
+This reference documents how metaswarm skills adapt across Claude Code, Gemini CLI, Codex CLI and Antigravity (`agy`). Skills use the Agent Skills standard (SKILL.md with YAML frontmatter) which is portable across these platforms.
 
 ## Tool Equivalents
 
-| Capability | Claude Code | Gemini CLI | Codex CLI |
-|---|---|---|---|
-| Read file | `Read` tool | `read_file` | `read_file` |
-| Write file | `Write` tool | `write_file` | `write_file` |
-| Edit file | `Edit` tool | `edit_file` | `apply_diff` |
-| Run shell | `Bash` tool | `run_shell` | `shell` |
-| Search files | `Glob` / `Grep` | `search_files` | `glob` / `grep` |
-| Spawn subagent | `Task()` tool | Experimental sub-agents | Not available |
-| Invoke skill | `Skill` tool | `/extension:skill` | `$skill-name` |
-| Plan mode | `EnterPlanMode` | Not available | Not available |
+| Capability | Claude Code | Gemini CLI | Codex CLI | Antigravity |
+|---|---|---|---|---|
+| Read file | `Read` tool | `read_file` | `read_file` | `read_file` |
+| Write file | `Write` tool | `write_file` | `write_file` | `write_to_file` |
+| Edit file | `Edit` tool | `edit_file` | `apply_diff` | `replace_file_content` |
+| Run shell | `Bash` tool | `run_shell` | `shell` | `run_command` |
+| Search files | `Glob` / `Grep` | `search_files` | `glob` / `grep` | `run_command` with `grep` / `find` |
+| Spawn subagent | `Task()` tool | Experimental sub-agents | Not available | `invoke_subagent` with a `metaswarm-<role>` agent |
+| Invoke skill | `Skill` tool | `/extension:skill` | `$skill-name` | The skill by name |
+| Plan mode | `EnterPlanMode` | Not available | Not available | Not used |
 
 ## Multi-Agent Dispatch
 
@@ -38,6 +38,13 @@ Codex CLI has no subagent dispatch. All workflows run sequentially in-session:
 - The agent explicitly works through each rubric criterion, citing file:line evidence
 - Human review at checkpoints becomes more important as a compensating control
 
+### Antigravity (Full Support)
+
+Antigravity (`agy`) dispatches subagents with `invoke_subagent`. The plugin generates one agent per role, named `metaswarm-<role>`, with an `agy` model tier and an explicit tool list:
+- Review gates and adversarial review run as fresh agents, as on Claude Code
+- Read-only agents keep a shell, so every read-only dispatch is bracketed by the read-only change check (`metaswarm-snapshot.sh`)
+- The tool mapping, Team Mode fallback and the bracket steps are in `antigravity-tools.md`
+
 ## Graceful Degradation Rules
 
 1. **Never skip a quality gate** — if parallel dispatch is unavailable, run it sequentially
@@ -50,12 +57,12 @@ Codex CLI has no subagent dispatch. All workflows run sequentially in-session:
 
 Codex uses the `name` field from SKILL.md frontmatter for `$name` invocation — not the directory name. The `metaswarm-` prefix on directory names is for organization only.
 
-| Action | Claude Code | Gemini CLI | Codex CLI |
-|---|---|---|---|
-| Start task | `/start-task` or `/metaswarm:start-task` | `/metaswarm:start-task` | `$start` |
-| Setup | `/setup` or `/metaswarm:setup` | `/metaswarm:setup` | `$setup` |
-| Brainstorm | `/brainstorm` or `/metaswarm:brainstorm` | `/metaswarm:brainstorm` | `$brainstorming-extension` |
-| Review design | `/review-design` or `/metaswarm:review-design` | `/metaswarm:review-design` | `$design-review-gate` |
+| Action | Claude Code | Gemini CLI | Codex CLI | Antigravity |
+|---|---|---|---|---|
+| Start task | `/start-task` or `/metaswarm:start-task` | `/metaswarm:start-task` | `$start` | `start-task` skill |
+| Setup | `/setup` or `/metaswarm:setup` | `/metaswarm:setup` | `$setup` | `setup` skill (`/setup`) |
+| Brainstorm | `/brainstorm` or `/metaswarm:brainstorm` | `/metaswarm:brainstorm` | `$brainstorming-extension` | `brainstorm` skill |
+| Review design | `/review-design` or `/metaswarm:review-design` | `/metaswarm:review-design` | `$design-review-gate` | `review-design` skill |
 
 ## Instruction Files
 
@@ -64,8 +71,9 @@ Codex uses the `name` field from SKILL.md frontmatter for `$name` invocation —
 | Claude Code | `CLAUDE.md` | Project instructions loaded automatically |
 | Gemini CLI | `GEMINI.md` | Extension context loaded automatically |
 | Codex CLI | `AGENTS.md` | Agent instructions loaded automatically |
+| Antigravity | `AGENTS.md` (shared with Codex; its own `## metaswarm on Antigravity` section) | Project instructions; the plugin's always-on rule carries the workflow rules |
 
-All three contain the same workflow enforcement rules (TDD, coverage gates, quality gates) adapted for the platform's command syntax and capabilities.
+All of them contain the same workflow enforcement rules (TDD, coverage gates, quality gates) adapted for the platform's command syntax and capabilities.
 
 ## Role types on each host
 
@@ -76,9 +84,10 @@ Spawn sites name a phase role through `roleType` (`guides/agent-coordination.md`
 | Claude Code (v2.1.251+) | `metaswarm-<role>` agent type from `.claude/agents/` | `model` in the agent file, generated from `.metaswarm/models.yaml`. Precedence: per-call `model` > agent-file `model` > `CLAUDE_CODE_SUBAGENT_MODEL` (only a default for agents with no `model`; forcing it over agent files needs `CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1`, v2.1.257+) > session model |
 | Codex CLI | `spawn_agent` with the role file as instructions | Codex default or `agents.default_subagent_model`; per-role TOML via `agents.<name>.config_file` exists but is not wired up |
 | Gemini CLI | Subagent file in `.gemini/agents/<role>.md` (not generated by metaswarm) | `model` frontmatter, default `inherit` |
+| Antigravity (`agy`) | `invoke_subagent` with the generated `metaswarm-<role>` agent (`antigravity/agents/` in the plugin) | `model` in the generated agent file: an `agy` tier (`pro`, `flash` or `inherit`) mapped from the role's Claude default |
 | OpenCode | `@mention` of `.opencode/agents/<role>.md` (not generated) | `model` key, else the invoking agent's model |
 | Cursor | `.cursor/agents/` (also reads `.claude/agents/`) | `model` frontmatter, default `inherit` |
 
-See each host's reference file (`codex-tools.md`, `opencode-tools.md`, `cursor-tools.md`, and `GEMINI.md` at the repo root) for sources and what is unverified.
+See each host's reference file (`codex-tools.md`, `opencode-tools.md`, `cursor-tools.md`, `antigravity-tools.md`, and `GEMINI.md` at the repo root) for sources and what is unverified.
 
 **Fallback:** on a host with no per-role model configured, pass the role name through to the host's generic spawn (Codex `spawn_agent`, an OpenCode `@mention`, a Cursor or Gemini subagent) with the role's `agents/<role>.md` as the instructions. The host's default model applies, so the Claude model defaults are not enforced. `.metaswarm/models.yaml` `roles.<role>.codex` and `roles.<role>.gemini` are used by the external-tools adapters when Claude is the host, not to configure these hosts.

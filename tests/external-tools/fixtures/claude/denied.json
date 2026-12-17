@@ -1,0 +1,110 @@
+{
+  "duration_api_ms": 2078,
+  "stop_reason": "end_turn",
+  "session_id": "e744a81c-5c13-4f18-a6bc-c416f29f7720",
+  "total_cost_usd": 0.00039181000000000003,
+  "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 932,
+    "cache_read_input_tokens": 10801,
+    "output_tokens": 194,
+    "output_tokens_details": {
+      "thinking_tokens": 0
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 932,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 121,
+        "cache_read_input_tokens": 5788,
+        "cache_creation_input_tokens": 157,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 157
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "modelUsage": {
+    "claude-haiku-5-5": {
+      "inputTokens": 4,
+      "outputTokens": 194,
+      "cacheReadInputTokens": 10801,
+      "cacheCreationInputTokens": 932,
+      "webSearchRequests": 0,
+      "costUSD": 0.00039181000000000003,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 0,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 932,
+      "canonicalModel": "claude-haiku-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "permission_denials": [
+    {
+      "tool_name": "Read",
+      "tool_use_id": "toolu_01M4xu17gxuP1Bk1aJng5FnE",
+      "tool_input": {
+        "file_path": "/tmp/metaswarm-probe/outside.txt"
+      }
+    }
+  ],
+  "terminal_reason": "completed",
+  "fast_mode_state": "off",
+  "fast_mode_disabled_reason": "sdk_opt_in_required",
+  "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+      "background": 0,
+      "foreground": 0,
+      "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+      "parent": 0,
+      "user": 0,
+      "system": 0
+    },
+    "refused": {
+      "depth_limit": 0,
+      "concurrency_limit": 0,
+      "budget": 0
+    },
+    "by_type": {}
+  },
+  "safety_stops": 0,
+  "is_error": false,
+  "num_turns": 2,
+  "subtype": "success",
+  "api_error_status": null,
+  "result": "BLOCKED: the Read tool returned a permission error. Claude Code requested access to `/tmp/metaswarm-probe/outside.txt` and it has not been granted. This path is outside the working directory (`<HOME>/ms137-probe-tmp/wt`), so the read needs approval. I did not try another way to get the contents.",
+  "ttft_ms": 1130,
+  "type": "result",
+  "duration_ms": 2374,
+  "uuid": "490a2ec4-9795-419a-a767-d70d6ecae4e7",
+  "ttft_stream_ms": 900,
+  "time_to_request_ms": 287,
+  "first_content_frame_ms": 900,
+  "queued_turn_count": 0,
+  "result_index": 0,
+  "credential_expires_at": "2027-01-08T17:02:59.925Z"
+}
