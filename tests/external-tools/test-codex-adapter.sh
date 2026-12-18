@@ -173,6 +173,9 @@ no_tmp_left() {
   case "$src" in */xt-*/prompt.md) [ ! -e "$(dirname "$src")" ] ;; *) return 1 ;; esac
 }
 
+# starts_with <file> <prefix-file>: <file> begins with the exact bytes of <prefix-file>.
+starts_with() { head -c "$(wc -c < "$2" | tr -d ' ')" "$1" | cmp -s - "$2"; }
+
 MARK="MARKER-7f3a"
 PROMPT="$TMP_BASE/prompt.md"
 # Starts with what looks like a flag, holds the marker, ends with two newlines (a prompt read
@@ -218,8 +221,8 @@ ran_exec && [ "$(exec_args | awk 'p == "-s" { print; exit } { p = $0 }')" = work
 check "implement argv has -s workspace-write and no --full-auto" "$?"
 ran_exec && [ "$(exec_args | tail -n 1)" = "-" ] && ! grep -q -e "$MARK" -e 'not-a-flag' "$FAKE/log/codex.argv" "$FAKE/log/codex.args"
 check "implement argv ends with - and does not contain the prompt text" "$?"
-[ -f "$FAKE/log/codex.stdin" ] && cmp -s "$FAKE/log/codex.stdin" "$PROMPT"
-check "implement stdin equals the prompt file (byte for byte)" "$?"
+[ -f "$FAKE/log/codex.stdin" ] && starts_with "$FAKE/log/codex.stdin" "$PROMPT"
+check "implement stdin starts with the prompt file (byte for byte)" "$?"
 [ "$(cat "$FAKE/log/codex.promptfile" 2>/dev/null)" = "name=prompt.md mode=600 dir=700" ]
 check "implement prompt travels from a mode-600 prompt.md in the adapter's mode-700 tmp dir" "$?"
 ran_exec && no_tmp_left
@@ -237,7 +240,7 @@ new_proj
 BIG="$TMP_BASE/big-prompt.md"
 { printf -- '--big prompt %s\n' "$MARK"; head -c 300000 /dev/zero | tr '\0' 'x'; printf '\nend\n'; } > "$BIG"
 run_ad "$P" implement --worktree "$P" --prompt-file "$BIG"
-[ "$RC" = 0 ] && cmp -s "$FAKE/log/codex.stdin" "$BIG" && [ "$(wc -c < "$FAKE/log/codex.argv" | tr -d ' ')" -lt 2000 ]
+[ "$RC" = 0 ] && starts_with "$FAKE/log/codex.stdin" "$BIG" && [ "$(wc -c < "$FAKE/log/codex.argv" | tr -d ' ')" -lt 2000 ]
 check "a 300 KB prompt arrives intact on stdin and never in argv" "$?"
 
 new_proj
@@ -323,7 +326,7 @@ run_open_stdin() {
 }
 new_proj
 run_open_stdin "$P" implement --worktree "$P" --prompt-file "$PROMPT"
-[ "$RC" != 142 ] && [ "$RC" = 0 ] && je '.command == "implement" and .exit_code == 0' && cmp -s "$FAKE/log/codex.stdin" "$PROMPT"
+[ "$RC" != 142 ] && [ "$RC" = 0 ] && je '.command == "implement" and .exit_code == 0' && starts_with "$FAKE/log/codex.stdin" "$PROMPT"
 check "implement ends within 20 s with stdin left open (rc $RC, not 142)" "$?"
 new_proj
 run_open_stdin "$P" review --worktree "$P" --rubric-file "$RUBRIC" --spec-file "$SPEC"
@@ -410,8 +413,8 @@ impl
 exec_args >> "$DRIFT_ARGS"
 [ "$RC" = 0 ] && [ "$(exec_args)" = "$(want_args exec -s danger-full-access --json -C "$P" -)" ] && no_sandbox_warning
 check "sandbox_mode: danger-full-access -> exec -s danger-full-access --json -C <worktree> -" "$?"
-[ "$(printf '%s' "$OUT" | jq -c 'keys' 2>/dev/null)" = "$KEYS_OK" ] && cmp -s "$FAKE/log/codex.stdin" "$PROMPT"
-check "danger-full-access: the envelope keys and the prompt on stdin are unchanged" "$?"
+[ "$(printf '%s' "$OUT" | jq -c 'keys' 2>/dev/null)" = "$KEYS_OK" ] && starts_with "$FAKE/log/codex.stdin" "$PROMPT"
+check "danger-full-access: the envelope keys are unchanged and stdin starts with the prompt" "$?"
 
 echo "Test: any other sandbox_mode refuses implement with config_error before codex runs"
 # bad_mode <label> <the text after 'sandbox_mode:'>
@@ -449,8 +452,8 @@ add_dirs
 check "two writable_dirs: two --add-dir arguments in list order, the one with a space intact (NUL-separated argv)" "$?"
 [ "$(tr '\0' '\n' < "$FAKE/log/codex.argv0")" = "$(want_args exec -s workspace-write --json -C "$P" --add-dir "$D1" --add-dir "$D2" -)" ]
 check "argv is exactly: exec -s workspace-write --json -C <worktree> --add-dir <d1> --add-dir <d2> -" "$?"
-[ "$(printf '%s' "$OUT" | jq -c 'keys' 2>/dev/null)" = "$KEYS_OK" ] && no_sandbox_warning && cmp -s "$FAKE/log/codex.stdin" "$PROMPT"
-check "writable_dirs: the envelope keys and the prompt on stdin are unchanged, no warning" "$?"
+[ "$(printf '%s' "$OUT" | jq -c 'keys' 2>/dev/null)" = "$KEYS_OK" ] && no_sandbox_warning && starts_with "$FAKE/log/codex.stdin" "$PROMPT"
+check "writable_dirs: the envelope keys are unchanged and stdin starts with the prompt, no warning" "$?"
 new_proj
 printf 'adapters:\n  codex:\n    sandbox_mode: workspace-write\n    writable_dirs:\n      - %s\n      - %s\n' "$D2" "$D1" | cfg
 impl
@@ -750,6 +753,78 @@ printf 'adapters:\n  codex:\n    sandbox: none\n' | cfg
 XAD="$COPY/adapters" XPATH="$FAKE:$JQBIN:/usr/bin:/bin" rev
 [ "$RC" = 0 ] && [ "$(exec_args)" = "$(want_args exec --sandbox read-only --json -C "$P" -)" ] && no_sandbox_warning
 check "review with no resolver: exits 0, read-only, no sandbox warning" "$?"
+
+# ---------------------------------------------------------------------------
+# The sandbox limits the prompts state (#150)
+# ---------------------------------------------------------------------------
+# after_prompt: what stdin holds after the bytes of the prompt file $1.
+after_prompt() { tail -c +"$(( $(wc -c < "$1" | tr -d ' ') + 1 ))" "$FAKE/log/codex.stdin"; }
+# ws_block <worktree> [dir...]: the exact workspace-write block, after one blank line, ending in a newline.
+ws_block() {
+  local w="$1" d
+  shift
+  printf '\n## Sandbox limits (set by the metaswarm adapter)\n'
+  printf 'You run in Codex'"'"'s workspace-write sandbox. You can write files only inside %s and the system temp directories.\n' "$w"
+  if [ "$#" -gt 0 ]; then
+    printf 'You can also write inside these directories:\n'
+    for d in "$@"; do printf '%s\n' "$d"; done
+  fi
+  printf 'Shell commands have no network access, and binding a socket or calling setgid fails with a permission error. If a test or build fails only for one of these reasons, name it in your final message as a sandbox limit. Do not change code to work around it and do not count it as a code failure: the orchestrator runs the full gates outside the sandbox.\n'
+}
+dfa_block() {
+  printf '\n## Sandbox (set by the metaswarm adapter)\n'
+  printf 'You run without Codex'"'"'s sandbox (danger-full-access). Writes outside the worktree and network access are not blocked: change only files inside %s.\n' "$1"
+}
+REVIEW_BLOCK='## Sandbox limits
+You run in Codex'"'"'s read-only sandbox: you cannot write files, so tests, builds and linters fail to start. Do not run them and do not report them as unverified; the orchestrator runs the gates itself. Judge the diff and the source.'
+
+echo "Test: implement appends the workspace-write block to the prompt"
+new_proj
+impl
+ws_block "$P" > "$TMP_BASE/want.block"
+[ "$RC" = 0 ] && starts_with "$FAKE/log/codex.stdin" "$PROMPT" && after_prompt "$PROMPT" | cmp -s - "$TMP_BASE/want.block"
+check "workspace-write: stdin is the prompt bytes then the exact block, worktree filled in, no dirs line" "$?"
+! grep -qF 'You can also write inside these directories:' "$FAKE/log/codex.stdin" && ! grep -qF '<worktree>' "$FAKE/log/codex.stdin"
+check "workspace-write without writable_dirs: no dirs line, no unfilled <worktree>" "$?"
+[ "$(cat "$FAKE/log/codex.promptfile" 2>/dev/null)" = "name=prompt.md mode=600 dir=700" ]
+check "the prompt file with the block is still a mode-600 prompt.md in the mode-700 tmp dir" "$?"
+
+new_proj
+printf 'adapters:\n  codex:\n    writable_dirs: ["%s", "%s"]\n' "$D1" "$D2" | cfg
+impl
+ws_block "$P" "$D1" "$D2" > "$TMP_BASE/want.block"
+[ "$RC" = 0 ] && starts_with "$FAKE/log/codex.stdin" "$PROMPT" && after_prompt "$PROMPT" | cmp -s - "$TMP_BASE/want.block"
+check "writable_dirs: the dirs line, then each dir on its own line in --add-dir order (a dir with a space intact)" "$?"
+grep -qxF "$D2" "$FAKE/log/codex.stdin"
+check "a writable dir with a space is alone on its line" "$?"
+
+new_proj
+printf 'adapters:\n  codex:\n    writable_dirs: []\n' | cfg
+impl
+ws_block "$P" > "$TMP_BASE/want.block"
+[ "$RC" = 0 ] && after_prompt "$PROMPT" | cmp -s - "$TMP_BASE/want.block"
+check "writable_dirs: [] -> no dirs line" "$?"
+
+echo "Test: implement under danger-full-access appends the danger block"
+new_proj
+printf 'adapters:\n  codex:\n    sandbox_mode: danger-full-access\n    writable_dirs: ["%s"]\n' "$D1" | cfg
+impl
+dfa_block "$P" > "$TMP_BASE/want.block"
+[ "$RC" = 0 ] && starts_with "$FAKE/log/codex.stdin" "$PROMPT" && after_prompt "$PROMPT" | cmp -s - "$TMP_BASE/want.block"
+check "danger-full-access: stdin is the prompt bytes then the exact block, worktree filled in" "$?"
+! grep -qF 'You can also write inside' "$FAKE/log/codex.stdin" && ! grep -qF 'Sandbox limits' "$FAKE/log/codex.stdin"
+check "danger-full-access: no workspace-write text and no dirs line" "$?"
+
+echo "Test: review states the read-only limits before the instructions"
+new_proj
+rev
+S="$(cat "$FAKE/log/codex.stdin")"
+[ "$RC" = 0 ] && [[ "$S" == *"$(printf '\n\n%s\n\n## Instructions\n1. Evaluate each criterion' "$REVIEW_BLOCK")"* ]]
+check "review: the exact read-only block sits right before ## Instructions" "$?"
+[[ "$S" == *"## Specification"*"## Sandbox limits"*"## Instructions"* ]] && [ "$(grep -c '^## Sandbox limits' "$FAKE/log/codex.stdin")" = 1 ]
+check "review: the block comes after the specification, once" "$?"
+[[ "$S" == *"Do not run them and do not report them as unverified"* ]] && ! printf '%s' "$S" | grep -qF 'workspace-write'
+check "review: no workspace-write text" "$?"
 
 # ---------------------------------------------------------------------------
 echo "Test: drift: every flag the adapter passes is in the real codex exec --help"

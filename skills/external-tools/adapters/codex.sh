@@ -153,6 +153,26 @@ codex_warn_legacy_sandbox() {
   return 0
 }
 
+# codex_implement_sandbox_block: the sandbox limits appended to the implement prompt (#150), after a
+# blank line, with the worktree filled in; under workspace-write the extra writable dirs follow
+# the dirs line, one per line (a dir cannot hold a newline: codex_sandbox_config refuses it).
+codex_implement_sandbox_block() {
+  local d=""
+  printf '\n'
+  if [[ "$XT_CODEX_MODE" == "danger-full-access" ]]; then
+    printf '%s\n' "## Sandbox (set by the metaswarm adapter)"
+    printf '%s\n' "You run without Codex's sandbox (danger-full-access). Writes outside the worktree and network access are not blocked: change only files inside $XT_WORKTREE."
+    return 0
+  fi
+  printf '%s\n' "## Sandbox limits (set by the metaswarm adapter)"
+  printf '%s\n' "You run in Codex's workspace-write sandbox. You can write files only inside $XT_WORKTREE and the system temp directories."
+  if [[ ${#XT_CODEX_ADD_DIRS[@]} -gt 0 ]]; then
+    printf '%s\n' "You can also write inside these directories:"
+    for d in "${XT_CODEX_ADD_DIRS[@]}"; do printf '%s\n' "$d"; done
+  fi
+  printf '%s\n' "Shell commands have no network access, and binding a socket or calling setgid fails with a permission error. If a test or build fails only for one of these reasons, name it in your final message as a sandbox limit. Do not change code to work around it and do not count it as a code failure: the orchestrator runs the full gates outside the sandbox."
+}
+
 # codex_refuse_config <model> <message>: the config_error refusal of implement. Returns 1.
 codex_refuse_config() {
   emit_refusal "$TOOL_NAME" "implement" "$1" "$XT_ATTEMPT" "config_error" "$2"
@@ -296,7 +316,7 @@ cmd_implement() {
 
   # The prompt goes to codex on stdin, from a private copy (mode 600, in the mode-700 tmp dir).
   local prompt_file="${tmp_dir}/prompt.md"
-  if ! (umask 077 && cat "$XT_PROMPT_FILE" > "$prompt_file") 2>/dev/null; then
+  if ! (umask 077 && { cat "$XT_PROMPT_FILE" && codex_implement_sandbox_block; } > "$prompt_file") 2>/dev/null; then
     printf 'Error: cannot read the prompt file: %s\n' "$XT_PROMPT_FILE" >&2
     rm -rf "$tmp_dir"
     return 1
@@ -498,6 +518,7 @@ PROMPT_TEMPLATE
   review_prompt+=$'\n```diff\n'"${diff_content}"$'\n```\n'
   review_prompt+=$'\n## Review Rubric\n'"${rubric_content}"$'\n'
   review_prompt+=$'\n## Specification\n'"${spec_content}"$'\n'
+  review_prompt+=$'\n## Sandbox limits\nYou run in Codex\'s read-only sandbox: you cannot write files, so tests, builds and linters fail to start. Do not run them and do not report them as unverified; the orchestrator runs the gates itself. Judge the diff and the source.\n'
   review_prompt+="$(cat <<'PROMPT_FOOTER'
 
 ## Instructions
