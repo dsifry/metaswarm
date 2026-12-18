@@ -4,7 +4,9 @@
 # Commands:
 #   health     Preflight check: binary exists, version, auth status
 #   implement  Write code on a worktree branch; Codex runs in its workspace-write sandbox
-#              (codex exec -s workspace-write; see adapters.codex.sandbox_mode)
+#              (codex exec -s workspace-write) unless adapters.codex.sandbox_mode in
+#              .metaswarm/external-tools.yaml is danger-full-access. Under workspace-write each
+#              adapters.codex.writable_dirs entry is passed as --add-dir <dir>.
 #   review     Review code changes (read-only sandbox) against a rubric/spec
 #
 # Both commands send the prompt to `codex exec ... -` on stdin, from a mode-600 file in the
@@ -128,6 +130,121 @@ cmd_health() {
 }
 
 # ===========================================================================
+# Sandbox configuration (#46): adapters.codex.sandbox_mode and adapters.codex.writable_dirs,
+# read through ms_config_value (metaswarm-host.sh config) from the caller's main checkout.
+#
+#   XT_CODEX_MODE       workspace-write (the default) | danger-full-access
+#   XT_CODEX_ADD_DIRS   the extra writable directories, one --add-dir each (workspace-write only)
+#
+# These warnings go straight to stderr, not through add_warning: print_warnings_stderr has
+# already run by then, and the JSON envelope on stdout does not change.
+# ===========================================================================
+XT_CODEX_MODE="workspace-write"
+XT_CODEX_ADD_DIRS=()
+
+# codex_warn_legacy_sandbox: the legacy adapters.codex.sandbox key is not used; when it is set,
+# say so. Best-effort: a value that cannot be read is ignored silently. Always returns 0.
+codex_warn_legacy_sandbox() {
+  local legacy=""
+  legacy="$(ms_config_value "adapters.${TOOL_NAME}.sandbox")" || return 0
+  if [[ "$legacy" != "null" ]]; then
+    printf '%s\n' "warning: adapters.codex.sandbox is not read; set adapters.codex.sandbox_mode (workspace-write | danger-full-access) instead" >&2
+  fi
+  return 0
+}
+
+# codex_refuse_config <model> <message>: the config_error refusal of implement. Returns 1.
+codex_refuse_config() {
+  emit_refusal "$TOOL_NAME" "implement" "$1" "$XT_ATTEMPT" "config_error" "$2"
+  return 1
+}
+
+# codex_sandbox_config <model>: sets XT_CODEX_MODE and XT_CODEX_ADD_DIRS for implement.
+# Returns 1 after a refusal (the envelope is printed and logged). The sandbox is never widened
+# on a doubt:
+#   - no resolver (a copied install): workspace-write, no extra dirs, a warning;
+#   - a resolver that does not know the key (an older metaswarm first on PATH): the same;
+#   - a resolver that knows the key and a value that cannot be read, or is not one of the two
+#     modes, or a writable_dirs that is not a list of existing absolute directories: refusal.
+codex_sandbox_config() {
+  local model="$1" key="adapters.${TOOL_NAME}.sandbox_mode"
+  local bin="" probe="" out="" rc=0 known="" value="" dirs="" lines="" d="" seen="" have=0 n=0
+  XT_CODEX_MODE="workspace-write"
+  XT_CODEX_ADD_DIRS=()
+
+  bin="$(find_ms_bin metaswarm-host.sh)"
+  if [[ -z "$bin" ]]; then
+    printf '%s\n' "warning: metaswarm-host.sh not found; adapters.codex.sandbox_mode and writable_dirs are not read (using workspace-write)" >&2
+    return 0
+  fi
+
+  # Does this resolver know the key? Asked against an empty config file (a regular file:
+  # config_load refuses /dev/null), where the only right answer is exit 0 with value null.
+  # The file is removed before anything else happens.
+  probe="$(mktemp -t "xt-probe-XXXXXX" 2>/dev/null)" || probe=""
+  if [[ -z "$probe" || ! -f "$probe" ]]; then
+    printf 'Error: cannot create a temporary file to check metaswarm-host.sh\n' >&2
+    return 1
+  fi
+  out="$(ms_host config "$key" --config "$probe" 2>/dev/null)" || rc=$?
+  rm -f "$probe"
+  if [[ "$rc" -eq 0 ]]; then
+    known="$(printf '%s' "$out" | jq -r --arg k "$key" '
+      if type == "object" and .key == $k and has("value") and .value == null
+      then "known" else error("not the documented answer") end' 2>/dev/null)" || known=""
+  fi
+  if [[ "$known" != "known" ]]; then
+    printf '%s\n' "warning: metaswarm-host.sh at $bin does not know adapters.codex.sandbox_mode (older metaswarm on PATH); using workspace-write" >&2
+    return 0
+  fi
+
+  # From here on a failed read is an unreadable config, never "unset".
+  if ! ms_config_path >/dev/null 2>&1; then
+    codex_refuse_config "$model" ".metaswarm/external-tools.yaml could not be located, so adapters.codex.sandbox_mode cannot be read: run the adapter from inside the project's git repository" || return 1
+  fi
+  value="$(ms_config_value "$key")" ||
+    { codex_refuse_config "$model" "adapters.codex.sandbox_mode in .metaswarm/external-tools.yaml could not be read: run the adapter from inside the project's git repository; the file must parse, and the value must be workspace-write or danger-full-access" || return 1; }
+  case "$value" in
+    null|'"workspace-write"') XT_CODEX_MODE="workspace-write" ;;
+    '"danger-full-access"') XT_CODEX_MODE="danger-full-access" ;;
+    *)
+      codex_refuse_config "$model" "adapters.codex.sandbox_mode must be workspace-write or danger-full-access" || return 1
+      ;;
+  esac
+
+  dirs="$(ms_config_value "adapters.${TOOL_NAME}.writable_dirs")" ||
+    { codex_refuse_config "$model" "adapters.codex.writable_dirs in .metaswarm/external-tools.yaml could not be read: it must be a list of absolute paths to existing directories" || return 1; }
+  if [[ "$XT_CODEX_MODE" == "danger-full-access" ]]; then
+    if [[ "$dirs" != "null" && "$dirs" != "[]" ]]; then
+      printf '%s\n' "warning: adapters.codex.writable_dirs is ignored under sandbox_mode danger-full-access" >&2
+    fi
+  elif [[ "$dirs" != "null" ]]; then
+    # One entry a line, after an "ok" line: an entry with a control character (a newline
+    # included) or a relative path is refused before anything is read back.
+    lines="$(printf '%s' "$dirs" | jq -r '
+      if type == "array" and all(.[]; type == "string" and startswith("/") and (test("[[:cntrl:]]") | not))
+      then "ok", .[] else error("not a list of absolute paths") end' 2>/dev/null)" || lines=""
+    if [[ -z "$lines" ]]; then
+      codex_refuse_config "$model" "adapters.codex.writable_dirs must be a list of absolute one-line paths to existing directories" || return 1
+    fi
+    while IFS= read -r d; do
+      if [[ "$have" -eq 0 ]]; then have=1; continue; fi
+      n=$((n + 1))
+      if [[ ! -d "$d" ]]; then
+        codex_refuse_config "$model" "adapters.codex.writable_dirs entry $n is not an existing directory: ${d:0:200}" || return 1
+      fi
+      for seen in ${XT_CODEX_ADD_DIRS[@]+"${XT_CODEX_ADD_DIRS[@]}"}; do
+        if [[ "$seen" == "$d" ]]; then continue 2; fi
+      done
+      XT_CODEX_ADD_DIRS[${#XT_CODEX_ADD_DIRS[@]}]="$d"
+    done <<< "$lines"
+  fi
+
+  codex_warn_legacy_sandbox
+  return 0
+}
+
+# ===========================================================================
 # implement — Write code on a worktree branch
 # ===========================================================================
 cmd_implement() {
@@ -162,6 +279,15 @@ cmd_implement() {
     return 1
   fi
 
+  # Sandbox mode and extra writable dirs from the config: after the nested, same-family and
+  # usage checks, before any tmp dir or invocation.
+  codex_sandbox_config "$model" || return 1
+  local add_dir_args=() add_dir=""
+  for add_dir in ${XT_CODEX_ADD_DIRS[@]+"${XT_CODEX_ADD_DIRS[@]}"}; do
+    add_dir_args[${#add_dir_args[@]}]="--add-dir"
+    add_dir_args[${#add_dir_args[@]}]="$add_dir"
+  done
+
   # Create secure tmp dir for capturing output
   local tmp_dir
   tmp_dir="$(create_secure_tmp)"
@@ -190,7 +316,8 @@ cmd_implement() {
       CODEX_API_KEY="${CODEX_API_KEY:-}" \
       METASWARM_ADAPTER_RUN=1 \
       ${codex_home_env[@]+"${codex_home_env[@]}"} \
-    "$TOOL_CMD" exec -s workspace-write --json ${model_args[@]+"${model_args[@]}"} -C "$XT_WORKTREE" - \
+    "$TOOL_CMD" exec -s "$XT_CODEX_MODE" --json ${model_args[@]+"${model_args[@]}"} -C "$XT_WORKTREE" \
+      ${add_dir_args[@]+"${add_dir_args[@]}"} - \
     || exit_code=$?
 
   # Calculate duration
@@ -336,6 +463,10 @@ cmd_review() {
     printf 'Error: spec file does not exist: %s\n' "$XT_SPEC_FILE" >&2
     return 1
   fi
+
+  # Review always runs read-only with no --add-dir: sandbox_mode and writable_dirs are not
+  # read here. Only the unused legacy key is looked at, to warn; a failed read is ignored.
+  codex_warn_legacy_sandbox
 
   # Create secure tmp dir
   local tmp_dir

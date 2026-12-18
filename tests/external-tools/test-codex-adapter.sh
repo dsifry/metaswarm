@@ -59,7 +59,8 @@ FAKE_SANDBOX_VALUES="read-only workspace-write danger-full-access"
 #   --version | login status | exec [the flags above]... [-]
 # and answers anything else as the real CLI does: "error: unexpected argument '<arg>' found"
 # on stderr, exit 2. Each call appends its argv to <dir>/log/codex.argv (one line a call) and to
-# <dir>/log/codex.args (one argument a line, "--" after each call). exec reads all of stdin with
+# <dir>/log/codex.args (one argument a line, "--" after each call) and to <dir>/log/codex.argv0
+# (each argument followed by a NUL, so an argument with a space or a newline stays one). exec reads all of stdin with
 # cat into <dir>/log/codex.stdin (so a stdin that never closes hangs it, as it hangs the real
 # CLI), then prints one turn.completed event. It also records the file its stdin is (from
 # /proc on Linux, lsof on macOS) in <dir>/log/codex.stdinpath, and that file's name, mode and
@@ -77,6 +78,7 @@ make_strict_codex() {
 mkdir -p "$LOG"
 printf '%s\n' "$*" >> "$LOG/codex.argv"
 { for a in "$@"; do printf '%s\n' "$a"; done; printf -- '--\n'; } >> "$LOG/codex.args"
+for a in "$@"; do printf '%s\0' "$a"; done >> "$LOG/codex.argv0"
 unexpected() { printf "error: unexpected argument '%s' found\n" "$1" >&2; exit 2; }
 novalue() { printf "error: a value is required for '%s' but none was supplied\n" "$1" >&2; exit 2; }
 has() { # <word> <list>
@@ -143,14 +145,14 @@ new_proj() {
 
 # run_ad <cwd> <args...>: runs codex.sh with the strict fake first on PATH, this repo's bin/
 # right after it, and /dev/null as stdin. Sets OUT, ERR, RC. Each run starts
-# with an empty fake log. XPATH replaces the PATH.
+# with an empty fake log. XPATH replaces the PATH; XAD replaces the adapters dir (a copied install).
 run_ad() {
   local cwd="$1"
   shift
   RC=0
   rm -rf "${FAKE:?}/log"
   (cd "$cwd" && PATH="${XPATH:-$FAKE:$REPO_ROOT/bin:$ORIG_PATH}" \
-    bash "$AD/codex.sh" "$@" --host claude >"$TMP_BASE/out" 2>"$TMP_BASE/err" </dev/null) || RC=$?
+    bash "${XAD:-$AD}/codex.sh" "$@" --host claude >"$TMP_BASE/out" 2>"$TMP_BASE/err" </dev/null) || RC=$?
   OUT="$(cat "$TMP_BASE/out")"
   ERR="$(cat "$TMP_BASE/err")"
 }
@@ -337,6 +339,419 @@ RC=0; USAGE="$(bash "$AD/codex.sh" 2>&1 </dev/null)" || RC=$?
 check "usage describes implement as the workspace-write sandbox" "$?"
 
 # ---------------------------------------------------------------------------
+# adapters.codex.sandbox_mode, adapters.codex.writable_dirs and the legacy sandbox key (#46)
+# ---------------------------------------------------------------------------
+# cfg: stdin becomes the .metaswarm/external-tools.yaml of the project P.
+cfg() { mkdir -p "$P/.metaswarm"; cat > "$P/.metaswarm/external-tools.yaml"; }
+impl() { run_ad "$P" implement --worktree "$P" --prompt-file "$PROMPT"; }
+rev() { run_ad "$P" review --worktree "$P" --rubric-file "$RUBRIC" --spec-file "$SPEC"; }
+# add_dirs: sets ADD_DIRS to the value of every --add-dir of the codex call, read from the
+# NUL-separated argv log (a value with a space or a newline stays one element).
+add_dirs() {
+  local a take=0
+  ADD_DIRS=()
+  [ -f "$FAKE/log/codex.argv0" ] || return 0
+  while IFS= read -r -d '' a; do
+    if [ "$take" = 1 ]; then ADD_DIRS[${#ADD_DIRS[@]}]="$a"; take=0; continue; fi
+    if [ "$a" = "--add-dir" ]; then take=1; fi
+  done < "$FAKE/log/codex.argv0"
+}
+no_add_dir() { add_dirs; [ "${#ADD_DIRS[@]}" = 0 ] && ! exec_args | grep -q -x -e '--add-dir'; }
+mode_arg() { exec_args | awk 'p == "-s" { print; exit } { p = $0 }'; }
+never_ran() { [ ! -e "$FAKE/log/codex.argv" ]; }
+# refused_config: the implement refusal envelope, and codex was never called (not even --version).
+refused_config() {
+  [ "$RC" = 1 ] && never_ran && [ "$(printf '%s' "$OUT" | jq -s 'length' 2>/dev/null)" = 1 ] \
+    && je '.tool == "codex" and .command == "implement" and .exit_code == 1 and .error_type == "config_error" and (.message | type) == "string" and (.message | length) > 0'
+}
+errline() { printf '%s\n' "$ERR" | grep -qxF -- "$1"; }
+no_sandbox_warning() { ! printf '%s\n' "$ERR" | grep -q '^warning: '; }
+LEGACY_WARN='warning: adapters.codex.sandbox is not read; set adapters.codex.sandbox_mode (workspace-write | danger-full-access) instead'
+MISSING_WARN='warning: metaswarm-host.sh not found; adapters.codex.sandbox_mode and writable_dirs are not read (using workspace-write)'
+IGNORED_WARN='warning: adapters.codex.writable_dirs is ignored under sandbox_mode danger-full-access'
+D1="$TMP_BASE/wd-one"
+D2="$TMP_BASE/wd with space"
+mkdir -p "$D1" "$D2"
+
+echo "Test: sandbox_mode unset or workspace-write"
+new_proj
+impl
+KEYS_OK="$(printf '%s' "$OUT" | jq -c 'keys' 2>/dev/null)"
+[ "$RC" = 0 ] && [ "$(mode_arg)" = workspace-write ] && no_add_dir && no_sandbox_warning
+check "no config file: -s workspace-write, no --add-dir, no warning" "$?"
+new_proj
+cfg <<'EOF'
+adapters:
+  codex:
+    enabled: true
+    timeout_seconds: 300
+EOF
+impl
+[ "$RC" = 0 ] && [ "$(exec_args)" = "$(want_args exec -s workspace-write --json -C "$P" -)" ] && no_add_dir && no_sandbox_warning
+check "a config without the keys: -s workspace-write, no --add-dir, no warning" "$?"
+new_proj
+cfg <<'EOF'
+adapters:
+  codex:
+    sandbox_mode: workspace-write
+EOF
+impl
+[ "$RC" = 0 ] && [ "$(exec_args)" = "$(want_args exec -s workspace-write --json -C "$P" -)" ] && no_sandbox_warning
+check "sandbox_mode: workspace-write -> -s workspace-write" "$?"
+
+echo "Test: sandbox_mode danger-full-access"
+new_proj
+cfg <<'EOF'
+adapters:
+  codex:
+    sandbox_mode: danger-full-access
+EOF
+impl
+exec_args >> "$DRIFT_ARGS"
+[ "$RC" = 0 ] && [ "$(exec_args)" = "$(want_args exec -s danger-full-access --json -C "$P" -)" ] && no_sandbox_warning
+check "sandbox_mode: danger-full-access -> exec -s danger-full-access --json -C <worktree> -" "$?"
+[ "$(printf '%s' "$OUT" | jq -c 'keys' 2>/dev/null)" = "$KEYS_OK" ] && cmp -s "$FAKE/log/codex.stdin" "$PROMPT"
+check "danger-full-access: the envelope keys and the prompt on stdin are unchanged" "$?"
+
+echo "Test: any other sandbox_mode refuses implement with config_error before codex runs"
+# bad_mode <label> <the text after 'sandbox_mode:'>
+bad_mode() {
+  new_proj
+  printf 'adapters:\n  codex:\n    sandbox_mode:%s\n' "$2" | cfg
+  impl
+  refused_config; check "sandbox_mode $1: exit 1, config_error, codex never ran" "$?"
+}
+bad_mode "off" " off"
+bad_mode "read-only (a Codex value, but not one implement accepts)" " read-only"
+bad_mode "none" " none"
+bad_mode "Danger-Full-Access (wrong case)" " Danger-Full-Access"
+bad_mode "danger-full-access-x (a longer value)" " danger-full-access-x"
+bad_mode "an empty string" ' ""'
+bad_mode "a whitespace-only string" ' "  "'
+bad_mode "a padded value" ' " danger-full-access "'
+bad_mode "a number" " 1"
+bad_mode "a boolean" " true"
+bad_mode "a list" " [danger-full-access]"
+bad_mode "blank (not the default)" ""
+new_proj
+printf 'adapters:\n  codex:\n    sandbox_mode: off\n' | cfg
+impl
+je '.message | test("sandbox_mode") and test("workspace-write") and test("danger-full-access")' && ! printf '%s' "$OUT" | grep -q 'off'
+check "sandbox_mode off: the message names the key and the two values, and does not echo the value" "$?"
+
+echo "Test: writable_dirs become --add-dir arguments under workspace-write"
+new_proj
+printf 'adapters:\n  codex:\n    writable_dirs: ["%s", "%s"]\n' "$D1" "$D2" | cfg
+impl
+exec_args >> "$DRIFT_ARGS"
+add_dirs
+[ "$RC" = 0 ] && [ "${#ADD_DIRS[@]}" = 2 ] && [ "${ADD_DIRS[0]}" = "$D1" ] && [ "${ADD_DIRS[1]}" = "$D2" ]
+check "two writable_dirs: two --add-dir arguments in list order, the one with a space intact (NUL-separated argv)" "$?"
+[ "$(tr '\0' '\n' < "$FAKE/log/codex.argv0")" = "$(want_args exec -s workspace-write --json -C "$P" --add-dir "$D1" --add-dir "$D2" -)" ]
+check "argv is exactly: exec -s workspace-write --json -C <worktree> --add-dir <d1> --add-dir <d2> -" "$?"
+[ "$(printf '%s' "$OUT" | jq -c 'keys' 2>/dev/null)" = "$KEYS_OK" ] && no_sandbox_warning && cmp -s "$FAKE/log/codex.stdin" "$PROMPT"
+check "writable_dirs: the envelope keys and the prompt on stdin are unchanged, no warning" "$?"
+new_proj
+printf 'adapters:\n  codex:\n    sandbox_mode: workspace-write\n    writable_dirs:\n      - %s\n      - %s\n' "$D2" "$D1" | cfg
+impl
+add_dirs
+[ "$RC" = 0 ] && [ "${#ADD_DIRS[@]}" = 2 ] && [ "${ADD_DIRS[0]}" = "$D2" ] && [ "${ADD_DIRS[1]}" = "$D1" ]
+check "a block list with sandbox_mode: workspace-write: the order of the list is kept" "$?"
+new_proj
+printf 'adapters:\n  codex:\n    writable_dirs: ["%s", "%s", "%s", "%s"]\n' "$D2" "$D1" "$D2" "$D1" | cfg
+impl
+add_dirs
+[ "$RC" = 0 ] && [ "${#ADD_DIRS[@]}" = 2 ] && [ "${ADD_DIRS[0]}" = "$D2" ] && [ "${ADD_DIRS[1]}" = "$D1" ]
+check "duplicate entries are passed once, in first-seen order" "$?"
+new_proj
+printf 'adapters:\n  codex:\n    writable_dirs: []\n' | cfg
+impl
+[ "$RC" = 0 ] && [ "$(exec_args)" = "$(want_args exec -s workspace-write --json -C "$P" -)" ] && no_add_dir
+check "writable_dirs: [] -> no --add-dir" "$?"
+new_proj
+mkdir -p "$P/inside"
+ln -s "$D1" "$TMP_BASE/wd-link"
+printf 'adapters:\n  codex:\n    writable_dirs: ["%s", "%s"]\n' "$P/inside" "$TMP_BASE/wd-link" | cfg
+impl
+add_dirs
+[ "$RC" = 0 ] && [ "${#ADD_DIRS[@]}" = 2 ] && [ "${ADD_DIRS[0]}" = "$P/inside" ] && [ "${ADD_DIRS[1]}" = "$TMP_BASE/wd-link" ]
+check "a directory inside the worktree and a symlink to a directory are passed as given" "$?"
+
+echo "Test: a bad writable_dirs refuses implement with config_error before codex runs"
+# bad_dirs <label> <the text after 'writable_dirs:'>
+bad_dirs() {
+  new_proj
+  mkdir -p "$P/relative/dir"   # exists from the adapter's cwd: only the absolute-path rule refuses it
+  printf 'adapters:\n  codex:\n    writable_dirs:%s\n' "$2" | cfg
+  impl
+  refused_config; check "writable_dirs $1: exit 1, config_error, codex never ran" "$?"
+}
+printf 'a file\n' > "$TMP_BASE/wd-file"
+bad_dirs "a string instead of a list" " $D1"
+bad_dirs "a relative entry" " [\"$D1\", \"relative/dir\"]"
+bad_dirs "a ./ entry" " [\"./\"]"
+bad_dirs "a missing directory" " [\"$D1\", \"$TMP_BASE/wd-missing\"]"
+bad_dirs "a regular file" " [\"$TMP_BASE/wd-file\"]"
+bad_dirs "an entry with a newline escape" " [\"$D1\\nx\"]"
+bad_dirs "an empty entry" " [\"\"]"
+bad_dirs "blank" ""
+new_proj
+printf 'adapters:\n  codex:\n    writable_dirs: ["%s", "%s"]\n' "$D1" "$TMP_BASE/wd-missing" | cfg
+impl
+je '.message | test("writable_dirs") and test("entry 2")'
+check "a missing directory: the message names writable_dirs and the entry" "$?"
+# An entry with a real newline cannot come out of today's reader (it refuses the escape), so
+# a resolver that answers with one stands in: the adapter's own check must refuse it.
+# The entry is "<d1>NEWLINE<d2>": the directory of that name exists, and so do both lines of
+# it, so only the check for a newline in an entry can refuse it.
+NLDIR="$D1
+$D2"
+mkdir -p "$NLDIR"
+NLRES="$TMP_BASE/nlres"
+mkdir -p "$NLRES"
+{
+  printf '#!/usr/bin/env bash\nREAL=%q\nNL=%q\n' "$REPO_ROOT/bin/metaswarm-host.sh" "$NLDIR"
+  cat <<'BODY'
+case " $* " in
+  *" config adapters.codex.writable_dirs "*)
+    case " $* " in *"/external-tools.yaml "*) jq -cn --arg d "$NL" '{key: "adapters.codex.writable_dirs", value: [$d]}'; exit 0 ;; esac ;;
+esac
+exec bash "$REAL" "$@"
+BODY
+} > "$NLRES/metaswarm-host.sh"
+chmod +x "$NLRES/metaswarm-host.sh"
+new_proj
+XPATH="$NLRES:$FAKE:$REPO_ROOT/bin:$ORIG_PATH" impl
+refused_config; check "an entry with a real newline (an existing directory): config_error, codex never ran" "$?"
+
+echo "Test: danger-full-access ignores writable_dirs, with a warning"
+new_proj
+printf 'adapters:\n  codex:\n    sandbox_mode: danger-full-access\n    writable_dirs: ["%s", "%s"]\n' "$D1" "$D2" | cfg
+impl
+[ "$RC" = 0 ] && [ "$(exec_args)" = "$(want_args exec -s danger-full-access --json -C "$P" -)" ] && no_add_dir
+check "danger-full-access plus writable_dirs: -s danger-full-access and no --add-dir" "$?"
+errline "$IGNORED_WARN"; check "danger-full-access plus writable_dirs: the warning is on stderr" "$?"
+[ "$(printf '%s' "$OUT" | jq -c 'keys' 2>/dev/null)" = "$KEYS_OK" ] && ! printf '%s' "$OUT" | grep -q 'ignored'
+check "danger-full-access plus writable_dirs: the warning is not in the envelope" "$?"
+new_proj
+printf 'adapters:\n  codex:\n    sandbox_mode: danger-full-access\n    writable_dirs: []\n' | cfg
+impl
+[ "$RC" = 0 ] && [ "$(mode_arg)" = danger-full-access ] && no_sandbox_warning
+check "danger-full-access plus writable_dirs: []: nothing to ignore, no warning" "$?"
+new_proj
+printf 'adapters:\n  codex:\n    sandbox_mode: danger-full-access\n    writable_dirs: /abs\n' | cfg
+impl
+refused_config; check "danger-full-access plus an unreadable writable_dirs (a string): config_error" "$?"
+
+echo "Test: the legacy adapters.codex.sandbox key only warns"
+new_proj
+printf 'adapters:\n  codex:\n    sandbox: none\n' | cfg
+impl
+[ "$RC" = 0 ] && [ "$(exec_args)" = "$(want_args exec -s workspace-write --json -C "$P" -)" ] && errline "$LEGACY_WARN"
+check "implement, sandbox: none only: -s workspace-write plus the exact legacy warning on stderr" "$?"
+[ "$(printf '%s' "$OUT" | jq -c 'keys' 2>/dev/null)" = "$KEYS_OK" ] && ! printf '%s' "$OUT" | grep -q 'is not read'
+check "implement, sandbox: none: the warning is not in the envelope" "$?"
+rev
+KEYS_REV_WARN="$(printf '%s' "$OUT" | jq -c 'keys' 2>/dev/null)"
+[ "$RC" = 0 ] && [ "$(exec_args)" = "$(want_args exec --sandbox read-only --json -C "$P" -)" ] && errline "$LEGACY_WARN"
+check "review, sandbox: none only: --sandbox read-only plus the exact legacy warning on stderr" "$?"
+new_proj
+rev
+[ "$RC" = 0 ] && [ "$(printf '%s' "$OUT" | jq -c 'keys' 2>/dev/null)" = "$KEYS_REV_WARN" ] && no_sandbox_warning
+check "review without the legacy key: no warning, and the same envelope keys as with it" "$?"
+new_proj
+printf 'adapters:\n  codex:\n    sandbox: danger-full-access\n' | cfg
+impl
+[ "$RC" = 0 ] && [ "$(mode_arg)" = workspace-write ] && errline "$LEGACY_WARN"
+check "implement, sandbox: danger-full-access (the legacy key): the mode stays workspace-write" "$?"
+new_proj
+printf 'adapters:\n  codex:\n    sandbox: docker\n    sandbox_mode: danger-full-access\n' | cfg
+impl
+[ "$RC" = 0 ] && [ "$(mode_arg)" = danger-full-access ] && errline "$LEGACY_WARN"
+check "implement, sandbox plus sandbox_mode: sandbox_mode decides, the legacy warning is still printed" "$?"
+new_proj
+mkdir -p "$P/.metaswarm"
+cp "$REPO_ROOT/templates/external-tools.yaml" "$P/.metaswarm/external-tools.yaml"
+if grep -q '^    sandbox: ' "$P/.metaswarm/external-tools.yaml"; then
+  impl
+  [ "$RC" = 0 ] && [ "$(mode_arg)" = workspace-write ] && no_add_dir && errline "$LEGACY_WARN"
+  check "a config copied from the shipped template (sandbox: none): workspace-write plus the legacy warning" "$?"
+else
+  impl
+  [ "$RC" = 0 ] && [ "$(mode_arg)" = workspace-write ] && no_add_dir
+  check "a config copied from the shipped template: workspace-write, no --add-dir" "$?"
+fi
+new_proj
+printf 'adapters:\n  codex:\n    sandbox: [none]\n' | cfg
+impl
+[ "$RC" = 0 ] && [ "$(mode_arg)" = workspace-write ] && no_sandbox_warning
+check "implement, a legacy key that cannot be read (a list): best-effort, no warning, the run goes on" "$?"
+
+echo "Test: an unreadable config refuses implement with config_error"
+new_proj
+printf 'adapters:\n  codex:\n\tsandbox_mode: danger-full-access\n' | cfg
+impl
+refused_config; check "a config with a tab (unparseable): exit 1, config_error, codex never ran" "$?"
+printf '%s' "$OUT" | jq -r .message 2>/dev/null | grep -qF "inside the project's git repository"
+check "unparseable config: the message says to run from inside the project's git repository" "$?"
+new_proj
+printf 'adapters:\n  codex:\n    sandbox_mode: danger-full-access\n' | cfg
+mkdir -p "$TMP_BASE/nogit"
+run_ad "$TMP_BASE/nogit" implement --worktree "$P" --prompt-file "$PROMPT"
+refused_config; check "implement from a cwd outside any git repo: exit 1, config_error, codex never ran" "$?"
+printf '%s' "$OUT" | jq -r .message 2>/dev/null | grep -qF "inside the project's git repository"
+check "cwd outside any git repo: the message says to run from inside the project's git repository" "$?"
+
+echo "Test: the sandbox refusals come after the nested and usage checks"
+new_proj
+printf 'adapters:\n  codex:\n    sandbox_mode: off\n' | cfg
+METASWARM_ADAPTER_RUN=1 impl
+[ "$RC" = 1 ] && je '.error_type == "nested_run"' && never_ran
+check "a nested run with a bad sandbox_mode refuses as nested_run" "$?"
+run_ad "$P" implement --worktree "$P"
+[ "$RC" = 1 ] && [ -z "$OUT" ] && never_ran && printf '%s' "$ERR" | grep -qF 'Error: --prompt-file is required for implement'
+check "a missing --prompt-file with a bad sandbox_mode is the usage error" "$?"
+
+echo "Test: a copied install with no resolver runs workspace-write with a warning"
+JQBIN="$TMP_BASE/jqbin"
+mkdir -p "$JQBIN"
+ln -s "$(command -v jq)" "$JQBIN/jq"
+ln -s "$(command -v git)" "$JQBIN/git"
+COPY="$TMP_BASE/copyroot/skills/external-tools"
+mkdir -p "$(dirname "$COPY")"
+cp -R "$REPO_ROOT/skills/external-tools" "$COPY"
+new_proj
+printf 'adapters:\n  codex:\n    sandbox: none\n    sandbox_mode: danger-full-access\n    writable_dirs: ["%s"]\n' "$D1" | cfg
+XAD="$COPY/adapters" XPATH="$FAKE:$JQBIN:/usr/bin:/bin" impl
+[ "$RC" = 0 ] && je '.command == "implement" and .exit_code == 0 and .error_type == null' \
+  && [ "$(exec_args)" = "$(want_args exec -s workspace-write --json -C "$P" -)" ] && no_add_dir
+check "no resolver: implement exits 0 with -s workspace-write and no --add-dir (the config is not read)" "$?"
+errline "$MISSING_WARN"; check "no resolver: the exact missing-resolver warning is on stderr" "$?"
+! errline "$LEGACY_WARN" && [ "$(printf '%s\n' "$ERR" | grep -c '^warning: ')" = 1 ]
+check "no resolver: that is the only sandbox warning" "$?"
+
+echo "Test: a stale resolver (found, but it does not know the key) runs workspace-write with a warning"
+STALE="$TMP_BASE/stale"
+mkdir -p "$STALE"
+# make_stale <what the resolver does for 'config adapters.codex.sandbox_mode'>: every other
+# call goes to this repo's resolver. Each sandbox_mode call is logged, with the state of its
+# --config file.
+make_stale() {
+  {
+    printf '#!/usr/bin/env bash\nREAL=%q\nSLOG=%q\n' "$REPO_ROOT/bin/metaswarm-host.sh" "$STALE/calls"
+    cat <<'BODY'
+case " $* " in
+  *" config adapters.codex.sandbox_mode "*)
+    prev=""; state="no --config"
+    for a in "$@"; do
+      if [ "$prev" = "--config" ]; then
+        if [ -f "$a" ] && [ ! -L "$a" ] && [ ! -s "$a" ]; then state="empty-regular-file"; else state="other"; fi
+        printf '%s\n' "$a" > "$SLOG.path"
+      fi
+      prev="$a"
+    done
+    printf '%s\n' "$state" >> "$SLOG"
+BODY
+    printf '%s\n' "$1"
+    printf '    ;;\nesac\nexec bash "$REAL" "$@"\n'
+  } > "$STALE/metaswarm-host.sh"
+  chmod +x "$STALE/metaswarm-host.sh"
+  rm -f "$STALE/calls" "$STALE/calls.path"
+}
+STALE_WARN="warning: metaswarm-host.sh at $STALE/metaswarm-host.sh does not know adapters.codex.sandbox_mode (older metaswarm on PATH); using workspace-write"
+# stale_row <label> <resolver behaviour>
+stale_row() {
+  make_stale "$2"
+  new_proj
+  printf 'adapters:\n  codex:\n    sandbox: none\n    sandbox_mode: danger-full-access\n    writable_dirs: ["%s"]\n' "$D1" | cfg
+  XPATH="$STALE:$FAKE:$REPO_ROOT/bin:$ORIG_PATH" impl
+  [ "$RC" = 0 ] && je '.exit_code == 0 and .error_type == null' && [ "$(exec_args)" = "$(want_args exec -s workspace-write --json -C "$P" -)" ] && no_add_dir
+  check "stale resolver ($1): implement exits 0 with -s workspace-write and no --add-dir" "$?"
+  errline "$STALE_WARN" && [ "$(printf '%s\n' "$ERR" | grep -c '^warning: ')" = 1 ]
+  check "stale resolver ($1): the exact stale-resolver warning, and no other sandbox warning" "$?"
+}
+stale_row "exits 2 for the key" 'echo "metaswarm-host.sh: config: the requested key is not readable through this command" >&2; exit 2'
+[ "$(cat "$STALE/calls" 2>/dev/null)" = "empty-regular-file" ]
+check "the probe is one call, with an empty regular file as --config (and the key is not read again)" "$?"
+PROBE_PATH="$(cat "$STALE/calls.path" 2>/dev/null)"
+[ -n "$PROBE_PATH" ] && [ ! -e "$PROBE_PATH" ]
+check "the probe file is removed after the probe" "$?"
+stale_row "answers the configured value for an empty file" 'echo "{\"key\":\"adapters.codex.sandbox_mode\",\"value\":\"danger-full-access\"}"; exit 0'
+stale_row "exits 0 with text that is not JSON" 'echo danger-full-access; exit 0'
+stale_row "exits 0 with null for another key" 'echo "{\"key\":\"adapters.codex.enabled\",\"value\":null}"; exit 0'
+stale_row "prints the null answer but exits 1" 'echo "{\"key\":\"adapters.codex.sandbox_mode\",\"value\":null}"; exit 1'
+stale_row "exits 0 with no output" 'exit 0'
+
+echo "Test: the probe file never outlives the sandbox checks"
+PTMP="$TMP_BASE/ptmp"
+mkdir -p "$PTMP"
+new_proj
+printf 'adapters:\n  codex:\n    sandbox_mode: off\n' | cfg
+TMPDIR="$PTMP" impl
+refused_config && [ -z "$(ls -A "$PTMP")" ]
+check "a refused run leaves nothing in TMPDIR (the probe file is gone, no tmp dir was made)" "$?"
+new_proj
+printf 'adapters:\n  codex:\n    sandbox_mode: danger-full-access\n' | cfg
+TMPDIR="$PTMP" impl
+[ "$RC" = 0 ] && [ "$(mode_arg)" = danger-full-access ] && [ -z "$(ls -A "$PTMP")" ]
+check "a good run leaves nothing in TMPDIR" "$?"
+new_proj
+printf 'adapters:\n  codex:\n    sandbox_mode: danger-full-access\n' | cfg
+# A mktemp that fails stands first on PATH (a missing TMPDIR does not fail mktemp on macOS).
+NOMK="$TMP_BASE/nomktemp"
+mkdir -p "$NOMK"
+printf '#!/bin/sh\necho "mktemp: failed" >&2\nexit 1\n' > "$NOMK/mktemp"
+chmod +x "$NOMK/mktemp"
+XPATH="$NOMK:$FAKE:$REPO_ROOT/bin:$ORIG_PATH" impl
+[ "$RC" = 1 ] && never_ran && [ -z "$OUT" ] && printf '%s' "$ERR" | grep -qF 'Error: cannot create a temporary file to check metaswarm-host.sh'
+check "the probe file cannot be created: implement fails before codex runs (never danger-full-access unprobed)" "$?"
+
+echo "Test: review ignores sandbox_mode and writable_dirs, and never fails on the config"
+new_proj
+printf 'adapters:\n  codex:\n    sandbox_mode: danger-full-access\n    writable_dirs: ["%s"]\n' "$D1" | cfg
+rev
+[ "$RC" = 0 ] && [ "$(exec_args)" = "$(want_args exec --sandbox read-only --json -C "$P" -)" ] && no_add_dir && no_sandbox_warning
+check "review with danger-full-access and writable_dirs: still --sandbox read-only, no --add-dir, no warning" "$?"
+new_proj
+printf 'adapters:\n  codex:\n    sandbox_mode: off\n    writable_dirs: /abs\n' | cfg
+rev
+[ "$RC" = 0 ] && [ "$(exec_args)" = "$(want_args exec --sandbox read-only --json -C "$P" -)" ] && no_sandbox_warning
+check "review with a bad sandbox_mode and writable_dirs: runs read-only (those keys are not read)" "$?"
+# A resolver whose config command fails (as test-adapter-common.sh does for the family lookup).
+CFGFAIL="$TMP_BASE/cfgfail"
+mkdir -p "$CFGFAIL"
+{
+  printf '#!/usr/bin/env bash\nREAL=%q\nCLOG=%q\n' "$REPO_ROOT/bin/metaswarm-host.sh" "$CFGFAIL/calls"
+  cat <<'BODY'
+case " $* " in *" config "*) printf '%s\n' "$*" >> "$CLOG"; echo "metaswarm-host.sh: config: broken" >&2; exit 3 ;; esac
+exec bash "$REAL" "$@"
+BODY
+} > "$CFGFAIL/metaswarm-host.sh"
+chmod +x "$CFGFAIL/metaswarm-host.sh"
+new_proj
+printf 'adapters:\n  codex:\n    sandbox: none\n' | cfg
+XPATH="$CFGFAIL:$FAKE:$REPO_ROOT/bin:$ORIG_PATH" rev
+[ "$RC" = 0 ] && je '.command == "review" and .exit_code == 0' && [ "$(exec_args)" = "$(want_args exec --sandbox read-only --json -C "$P" -)" ] && no_sandbox_warning
+check "review with a resolver whose config fails: exits 0, read-only, silently" "$?"
+[ -f "$CFGFAIL/calls" ] && ! grep -q -e 'sandbox_mode' -e 'writable_dirs' "$CFGFAIL/calls" && grep -q 'config adapters.codex.sandbox ' "$CFGFAIL/calls"
+check "review reads only the legacy sandbox key" "$?"
+new_proj
+printf 'adapters:\n  codex:\n\tsandbox: none\n' | cfg
+rev
+[ "$RC" = 0 ] && [ "$(exec_args)" = "$(want_args exec --sandbox read-only --json -C "$P" -)" ] && no_sandbox_warning
+check "review with an unparseable config: exits 0, read-only, silently" "$?"
+new_proj
+printf 'adapters:\n  codex:\n    sandbox: none\n' | cfg
+run_ad "$TMP_BASE/nogit" review --worktree "$P" --rubric-file "$RUBRIC" --spec-file "$SPEC"
+[ "$RC" = 0 ] && [ "$(exec_args)" = "$(want_args exec --sandbox read-only --json -C "$P" -)" ] && no_sandbox_warning
+check "review from a cwd outside any git repo: exits 0, read-only, silently" "$?"
+new_proj
+printf 'adapters:\n  codex:\n    sandbox: none\n' | cfg
+XAD="$COPY/adapters" XPATH="$FAKE:$JQBIN:/usr/bin:/bin" rev
+[ "$RC" = 0 ] && [ "$(exec_args)" = "$(want_args exec --sandbox read-only --json -C "$P" -)" ] && no_sandbox_warning
+check "review with no resolver: exits 0, read-only, no sandbox warning" "$?"
+
+# ---------------------------------------------------------------------------
 echo "Test: drift: every flag the adapter passes is in the real codex exec --help"
 REAL_CODEX="$(PATH="$ORIG_PATH" command -v codex 2>/dev/null || true)"
 # Option-definition lines only ("  -s, --sandbox <SANDBOX_MODE>", "      --json"): a flag that
@@ -353,7 +768,8 @@ help_sandbox_values() { # the [possible values: ...] of -s, --sandbox, one a lin
     insb && /\[possible values: / { s = $0; sub(/.*\[possible values: /, "", s); sub(/\].*/, "", s); gsub(/, /, "\n", s); print s }'
 }
 # adapter_flags / adapter_sandbox_values: from the argv the strict fake logged above (default
-# and with-model implement and review). Flag values are dropped; the lone - is not a flag.
+# and with-model implement and review, implement under danger-full-access, and implement
+# with writable_dirs). Flag values are dropped; the lone - is not a flag.
 adapter_flags() {
   awk -v witharg=" $FAKE_EXEC_FLAGS_ARG $FAKE_EXEC_FLAGS_SANDBOX " '
     skip { skip = 0; next }
@@ -375,7 +791,7 @@ else
   [ -n "$(printf '%s\n' "$HELP" | grep -E -- "$DEF_RE")" ]
   check "drift: the real codex exec --help lists options ($(CODEX_HOME="$TMP_BASE/drift-home" PATH="$ORIG_PATH" "$REAL_CODEX" --version 2>/dev/null </dev/null | head -n 1))" "$?"
   AFLAGS="$(adapter_flags)"
-  for want in -s --sandbox --json -m -C; do
+  for want in -s --sandbox --json -m -C --add-dir; do
     printf '%s\n' "$AFLAGS" | grep -qx -- "$want" || fail "drift: the adapter runs above did not pass $want (the drift list would be incomplete)"
   done
   while IFS= read -r f; do
@@ -386,7 +802,7 @@ $AFLAGS
 EOF
   HVALUES="$(help_sandbox_values)"
   AVALUES="$(adapter_sandbox_values)"
-  [ "$AVALUES" = "$(printf 'read-only\nworkspace-write\n')" ] || fail "drift: expected the adapter to pass read-only and workspace-write, got: $AVALUES"
+  [ "$AVALUES" = "$(printf 'danger-full-access\nread-only\nworkspace-write\n')" ] || fail "drift: expected the adapter to pass danger-full-access, read-only and workspace-write, got: $AVALUES"
   for v in $AVALUES; do
     printf '%s\n' "$HVALUES" | grep -qx -- "$v"; check "drift: adapter sandbox value $v is a possible value of -s, --sandbox" "$?"
   done
