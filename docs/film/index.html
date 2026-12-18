@@ -151,6 +151,7 @@ input[type=range]{flex:1 1 160px;min-width:160px;accent-color:#F2A541;height:44p
 <div class="bar">
 <button id="play" aria-label="Play">▶ Play</button>
 <button id="restart">↺ Restart</button>
+<button id="mute" aria-pressed="false" aria-label="Mute narration" title="Mute narration (captions stay on)">🔊 Sound on</button>
 <input type="range" id="seek" min="0" max="1000" value="0" aria-label="Seek">
 <span id="time">0:00 / 1:52</span>
 <button id="full">Full screen</button>
@@ -286,6 +287,9 @@ $('full').addEventListener('click',()=>{
 addEventListener('keydown',e=>{if(e.key===' '&&e.target===document.body){e.preventDefault();playing?pause():play()}});
 big.addEventListener('click',()=>play(false));
 silentBtn.addEventListener('click',()=>play(true));
+const muteBtn=$('mute');function setMute(m){vo.muted=m;muteBtn.setAttribute('aria-pressed',String(m));muteBtn.setAttribute('aria-label',m?'Unmute narration':'Mute narration');muteBtn.textContent=m?'🔇 Muted':'🔊 Sound on'}
+muteBtn.addEventListener('click',()=>setMute(!vo.muted));
+addEventListener('keydown',e=>{if((e.key==='m'||e.key==='M')&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&e.target.tagName!=='INPUT'){setMute(!vo.muted)}});
 // embed: tell the parent page how tall this document is, so it can size the iframe
 if(emb&&parent!==window){const mainEl=document.querySelector('main');let lastH=0;
  const post=()=>{if(document.fullscreenElement)return;const h=Math.ceil(mainEl.getBoundingClientRect().height);if(h>0&&h!==lastH){lastH=h;parent.postMessage({mswFilmHeight:h},'*')}};
