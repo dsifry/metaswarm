@@ -339,6 +339,17 @@
     }
 
     /* Callout */
+    .film-wrap {
+      position: relative;
+      width: 100%;
+      padding-bottom: calc(56.25% + 58px);
+      border-radius: 12px;
+      overflow: hidden;
+      background: #0F1B2D;
+      box-shadow: 0 12px 48px rgba(0, 0, 0, 0.25);
+    }
+    .film-wrap iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+
     .callout {
       background: var(--surface);
       border-left: 3px solid var(--callout-border);
@@ -418,6 +429,23 @@
     <h1><a href="https://github.com/dsifry/metaswarm" style="color: inherit; text-decoration: none;"><span>meta</span>swarm</a></h1>
     <p class="tagline">A self-improving multi-agent orchestration framework for Claude Code, Antigravity, Gemini CLI, and Codex CLI. 31 agents coordinate through the full development lifecycle, from GitHub issue to merged PR, with TDD, cross-model adversarial review, and spec-driven development.</p>
   </header>
+
+  <!-- EXPLAINER FILM -->
+  <section id="film" style="padding: 24px 0 8px;">
+    <h2 style="margin-top: 0;">See it in under two minutes</h2>
+    <p style="color: var(--text-muted);">A narrated, animated explainer: what metaswarm is, how its review loop works, and what one week of improvements did. Press play for sound; captions are always on.</p>
+    <div class="film-wrap">
+      <iframe src="film/index.html?embed" title="metaswarm explainer film (narrated, 1 minute 49 seconds)" allow="autoplay; fullscreen" loading="lazy"></iframe>
+    </div>
+    <p style="color: var(--text-muted); font-size: 14px; margin-top: 10px;"><a href="film/">Open the film on its own page</a> for a bigger view.</p>
+  </section>
+
+  <!-- WHAT'S NEW -->
+  <section style="padding: 8px 0;">
+    <div class="callout">
+      <p><strong>New in 0.99.5:</strong> the Codex adapter works with current codex-cli again (Codex removed <code>--full-auto</code>, which broke every Codex coding run). Prompts now go on stdin, so runs no longer hang. You choose Codex's sandbox with <code>adapters.codex.sandbox_mode</code> and give it extra writable directories with <code>adapters.codex.writable_dirs</code>. Codex's prompts state the sandbox limits up front. Review agents are now told plainly that they must not change the project they review. See the <a href="https://github.com/dsifry/metaswarm/blob/main/CHANGELOG.md">changelog</a>.</p>
+    </div>
+  </section>
 
   <!-- QUICK INSTALL -->
   <section style="padding: 32px 0;">
@@ -650,6 +678,10 @@ When all work units pass, create a PR.</code></pre>
       <div class="feature">
         <h4>Opt-In, Per-Project</h4>
         <p>Configure via <code>.metaswarm/external-tools.yaml</code>. The antigravity and claude adapters are off by default, and setup asks before enabling them. Codex is enabled when installed and signed in (never on a Codex host). The Gemini CLI adapter is deprecated and off by default.</p>
+      </div>
+      <div class="feature">
+        <h4>A Codex Sandbox You Control</h4>
+        <p>Codex codes inside its OS sandbox: it writes only in the worktree, the temp dirs and the directories you list in <code>adapters.codex.writable_dirs</code> (for example a Go build cache), with no network. Set <code>adapters.codex.sandbox_mode: danger-full-access</code> only on hosts where the sandbox cannot start. <a href="https://github.com/dsifry/metaswarm/blob/main/templates/external-tools-setup.md">Setup guide</a>.</p>
       </div>
       <div class="feature">
         <h4>Coding Needs Your Consent</h4>
