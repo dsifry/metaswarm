@@ -3,8 +3,13 @@
 #
 # Commands:
 #   health     Preflight check: binary exists, version, auth status
-#   implement  Write code on a worktree branch via Codex full-auto mode
+#   implement  Write code on a worktree branch; Codex runs in its workspace-write sandbox
+#              (codex exec -s workspace-write; see adapters.codex.sandbox_mode)
 #   review     Review code changes (read-only sandbox) against a rubric/spec
+#
+# Both commands send the prompt to `codex exec ... -` on stdin, from a mode-600 file in the
+# adapter's private tmp dir: never in argv (a prompt may be large or start with "-"), and so
+# that Codex gets EOF even when the caller's own stdin stays open (#148).
 #
 # Usage:
 #   codex.sh health [--role <role>] [--host <host>]
@@ -163,17 +168,21 @@ cmd_implement() {
   local stdout_file="${tmp_dir}/stdout.jsonl"
   local stderr_file="${tmp_dir}/stderr.log"
 
-  # Read prompt file content
-  local prompt_content
-  prompt_content="$(cat "$XT_PROMPT_FILE")"
+  # The prompt goes to codex on stdin, from a private copy (mode 600, in the mode-700 tmp dir).
+  local prompt_file="${tmp_dir}/prompt.md"
+  if ! (umask 077 && cat "$XT_PROMPT_FILE" > "$prompt_file") 2>/dev/null; then
+    printf 'Error: cannot read the prompt file: %s\n' "$XT_PROMPT_FILE" >&2
+    rm -rf "$tmp_dir"
+    return 1
+  fi
 
   # Record start time
   local start_time
   start_time="$(date +%s)"
 
-  # Invoke codex with minimal environment
+  # Invoke codex with minimal environment; "-" makes it read the prompt from stdin
   local exit_code=0
-  safe_invoke "$XT_TIMEOUT" "$stdout_file" "$stderr_file" \
+  safe_invoke "$XT_TIMEOUT" "$stdout_file" "$stderr_file" --stdin "$prompt_file" \
     env -i \
       HOME="$HOME" \
       PATH="$PATH" \
@@ -181,7 +190,7 @@ cmd_implement() {
       CODEX_API_KEY="${CODEX_API_KEY:-}" \
       METASWARM_ADAPTER_RUN=1 \
       ${codex_home_env[@]+"${codex_home_env[@]}"} \
-    "$TOOL_CMD" exec --full-auto --json ${model_args[@]+"${model_args[@]}"} -C "$XT_WORKTREE" "$prompt_content" \
+    "$TOOL_CMD" exec -s workspace-write --json ${model_args[@]+"${model_args[@]}"} -C "$XT_WORKTREE" - \
     || exit_code=$?
 
   # Calculate duration
@@ -385,9 +394,17 @@ PROMPT_FOOTER
   local start_time
   start_time="$(date +%s)"
 
-  # Invoke codex in read-only sandbox mode
+  # The review prompt goes to codex on stdin, from a mode-600 file in the mode-700 tmp dir.
+  local prompt_file="${tmp_dir}/prompt.md"
+  if ! (umask 077 && printf '%s' "$review_prompt" > "$prompt_file") 2>/dev/null; then
+    printf 'Error: cannot write the review prompt file\n' >&2
+    rm -rf "$tmp_dir"
+    return 1
+  fi
+
+  # Invoke codex in read-only sandbox mode; "-" makes it read the prompt from stdin
   local exit_code=0
-  safe_invoke "$XT_TIMEOUT" "$stdout_file" "$stderr_file" \
+  safe_invoke "$XT_TIMEOUT" "$stdout_file" "$stderr_file" --stdin "$prompt_file" \
     env -i \
       HOME="$HOME" \
       PATH="$PATH" \
@@ -395,7 +412,7 @@ PROMPT_FOOTER
       CODEX_API_KEY="${CODEX_API_KEY:-}" \
       METASWARM_ADAPTER_RUN=1 \
       ${codex_home_env[@]+"${codex_home_env[@]}"} \
-    "$TOOL_CMD" exec --sandbox read-only --json ${model_args[@]+"${model_args[@]}"} -C "$XT_WORKTREE" "$review_prompt" \
+    "$TOOL_CMD" exec --sandbox read-only --json ${model_args[@]+"${model_args[@]}"} -C "$XT_WORKTREE" - \
     || exit_code=$?
 
   # Calculate duration
@@ -486,7 +503,7 @@ Usage: $(basename "$0") <command> [options]
 
 Commands:
   health      Check if Codex CLI is installed, authenticated, and ready
-  implement   Run Codex in full-auto mode on a worktree to implement changes
+  implement   Run Codex in its workspace-write sandbox (see adapters.codex.sandbox_mode) on a worktree
   review      Run Codex in read-only sandbox to review code changes
 
 Options (implement):
