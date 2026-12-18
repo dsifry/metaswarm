@@ -74,6 +74,7 @@ usage: $MS_SELF [--host H]
        $MS_SELF [--host H] reviewers [--config <path>]
   H and <tool>: claude | codex | antigravity | gemini
   <key>: adapters.<tool>.enabled | adapters.<tool>.timeout_seconds | adapters.<tool>.allowed_commands |
+         adapters.codex.sandbox_mode | adapters.codex.writable_dirs | adapters.codex.sandbox (Codex only) |
          escalation_order | snapshot.watch_ignored | snapshot.exempt
 EOF
 }
@@ -431,6 +432,8 @@ config_key() {
     adapters.codex.enabled | adapters.gemini.enabled | adapters.antigravity.enabled | adapters.claude.enabled) CK_TYPE=bool ;;
     adapters.codex.timeout_seconds | adapters.gemini.timeout_seconds | adapters.antigravity.timeout_seconds | adapters.claude.timeout_seconds) CK_TYPE=int ;;
     adapters.codex.allowed_commands | adapters.gemini.allowed_commands | adapters.antigravity.allowed_commands | adapters.claude.allowed_commands) CK_TYPE=list ;;
+    adapters.codex.sandbox_mode | adapters.codex.sandbox) CK_TYPE=str ;;
+    adapters.codex.writable_dirs) CK_TYPE=list ;;
     escalation_order | snapshot.watch_ignored | snapshot.exempt) CK_TYPE=list ;;
     *) die_usage "config: the requested key is not readable through this command" ;;
   esac
@@ -478,6 +481,7 @@ CONFIG_JQ_DEF='def cfg_read($recs; $want; $kind):
          else error("is present but has no value") end) as $v
       | if $v.present | not then .
         elif $kind == "bool" then (if ($v.value | type) == "boolean" then . else error("must be true or false") end)
+        elif $kind == "str" then (if ($v.value | type) == "string" then . else error("must be a single value") end)
         elif $kind == "int" then (if ($v.value | type) == "number" and $v.value >= 1 then . else error("must be a whole number of 1 or more") end)
         else (if ($v.value | type) != "array" then error("must be a list")
               elif any($v.value[]; (explode | all(.[]; . == 32))) then error("must not hold an empty entry")
@@ -500,6 +504,7 @@ config_value() {
     '"!ERR is present'*) die "config: the requested key is present but has no value (remove the key or give it a value)" ;;
     '"!ERR must be true'*) die "config: the requested key must be true or false" ;;
     '"!ERR must be a whole'*) die "config: the requested key must be a whole number of 1 or more" ;;
+    '"!ERR must be a single'*) die "config: the requested key must be a single value" ;;
     '"!ERR must be a list'*) die "config: the requested key must be a list" ;;
     '"!ERR must not hold'*) die "config: the requested key must not hold an empty entry" ;;
     *) die "config: the requested key could not be read" ;;

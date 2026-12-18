@@ -215,7 +215,8 @@ adapters:
   codex:
     enabled: true                # Set to false to disable Codex
     timeout_seconds: 300         # Max seconds per invocation (5 min default)
-    sandbox: none                # docker | platform | none
+    sandbox_mode: workspace-write   # workspace-write | danger-full-access
+    # writable_dirs: ["/abs/path/to/go-build-cache"]   # optional: extra writable dirs
     auth_env_var: "OPENAI_API_KEY"
   gemini:
     enabled: false               # deprecated for consumer plans: use antigravity
@@ -247,6 +248,13 @@ budget:
   per_task_usd: 2.00             # Max spend per task before alerting the user
   per_session_usd: 20.00         # Max total spend per session
 ```
+
+Codex sandbox keys (`adapters.codex`):
+
+- `sandbox_mode: workspace-write` is the default. Codex writes only in the worktree, the system temp directories, `writable_dirs` and any `sandbox_workspace_write.writable_roots` in your Codex config, and cannot bind sockets or set the setgid bit. It has no network unless `sandbox_workspace_write.network_access = true` is set in your Codex config. The adapter does not override either setting.
+- `sandbox_mode: danger-full-access` turns Codex's OS sandbox off. Use it only on hosts where the sandbox cannot start. `writable_dirs` is ignored then.
+- `writable_dirs` entries must be existing absolute directories, one `--add-dir` each. A broad entry such as `/` makes nearly everything writable, so list only what the build needs (for example a Go build cache).
+- The old `sandbox:` key is not read. The adapter warns when it is set; use `sandbox_mode`.
 
 **Important**: If `.metaswarm/external-tools.yaml` is absent, metaswarm works
 normally without any external tool invocations. The config file is entirely

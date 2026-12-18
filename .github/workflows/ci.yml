@@ -17,6 +17,11 @@ jobs:
         with:
           node-version: "22"
 
+      # The codex adapter's drift test (tests/external-tools/test-codex-adapter.sh) checks the
+      # flags the adapter passes against the real "codex exec --help". Latest release, no login.
+      - name: Install codex-cli
+        run: npm i -g @openai/codex
+
       - name: Validate plugin.json
         run: node -e "JSON.parse(require('fs').readFileSync('.claude-plugin/plugin.json','utf-8'))"
 

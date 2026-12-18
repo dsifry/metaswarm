@@ -432,7 +432,7 @@ budget:
   per_task_usd: 2.00
 other.dotted: 1
 Y
-for k in budget.per_task_usd adapters.codex.sandbox adapters.codex.auth_env_var routing.default_implementer \
+for k in budget.per_task_usd adapters.codex.auth_env_var routing.default_implementer \
   routing.escalation_order adapters.host.enabled adapters.codex adapters snapshot 'adapters.codex.enabled; id' \
   'adapters.*.enabled' ''; do
   cfg_get "$k"
@@ -442,6 +442,71 @@ done
 cfg_get adapters.codex.enabled
 [ "$RC" = 0 ] && [ "$(j '.value | tojson')" = true ]
 check "keys outside the allowlist in the file are ignored" $?
+
+# Codex-only keys: sandbox_mode (str), writable_dirs (list), legacy sandbox (str).
+cfg <<'Y'
+adapters:
+  codex:
+    sandbox_mode: danger-full-access
+    sandbox: none
+    writable_dirs: ["/a b", "/c"]
+  gemini:
+    sandbox_mode: danger-full-access
+Y
+cfg_get adapters.codex.sandbox_mode
+[ "$RC" = 0 ] && [ "$(j '.value | tojson')" = '"danger-full-access"' ]
+check "adapters.codex.sandbox_mode reads a plain scalar as a string" $?
+cfg_get adapters.codex.sandbox
+[ "$RC" = 0 ] && [ "$(j '.value | tojson')" = '"none"' ]
+check "adapters.codex.sandbox (legacy) reads as a string" $?
+cfg_get adapters.codex.writable_dirs
+[ "$RC" = 0 ] && [ "$(j '.value | tojson')" = '["/a b","/c"]' ]
+check "adapters.codex.writable_dirs reads a list" $?
+cfg_get adapters.gemini.sandbox_mode
+[ "$RC" = 2 ] && [ -z "$OUT" ]
+check "adapters.gemini.sandbox_mode is Codex-only → exit 2" $?
+for k in adapters.antigravity.sandbox_mode adapters.claude.writable_dirs adapters.gemini.sandbox; do
+  cfg_get "$k"
+  [ "$RC" = 2 ] && [ -z "$OUT" ]
+  check "'$k' is Codex-only → exit 2" $?
+done
+cfg <<'Y'
+adapters:
+  codex:
+    enabled: true
+Y
+cfg_get adapters.codex.sandbox_mode
+[ "$RC" = 0 ] && [ "$(j '.value | tojson')" = null ]
+check "adapters.codex.sandbox_mode unset → null, exit 0" $?
+cfg <<'Y'
+adapters:
+  codex:
+    sandbox_mode: "workspace-write"
+Y
+cfg_get adapters.codex.sandbox_mode
+[ "$RC" = 0 ] && [ "$(j '.value | tojson')" = '"workspace-write"' ]
+check "adapters.codex.sandbox_mode reads a quoted scalar as a string" $?
+cfg <<'Y'
+adapters:
+  codex:
+    sandbox_mode: [a]
+Y
+cfg_get adapters.codex.sandbox_mode
+[ "$RC" = 2 ] && [ -z "$OUT" ] && case "$ERR" in *"config: the requested key must be a single value") true ;; *) false ;; esac
+check "adapters.codex.sandbox_mode as a list → exit 2, single-value message" $?
+cfg <<'Y'
+adapters:
+  codex:
+    sandbox_mode:
+Y
+cfg_get adapters.codex.sandbox_mode
+[ "$RC" = 2 ] && [ -z "$OUT" ] && case "$ERR" in *"present but has no value"*) true ;; *) false ;; esac
+check "adapters.codex.sandbox_mode blank → existing 'present but has no value' refusal" $?
+for k in adapters.codex.sandbox_mode adapters.codex.writable_dirs adapters.codex.sandbox; do
+  run_host config "$k" --config "$REPO_ROOT/templates/external-tools.yaml"
+  [ "$RC" = 0 ]
+  check "templates/external-tools.yaml still reads '$k' (exit 0)" $?
+done
 run_host config
 [ "$RC" = 2 ] && [ -z "$OUT" ]
 check "config without a key → exit 2" $?
