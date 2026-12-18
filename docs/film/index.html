@@ -263,10 +263,11 @@ function seekAudio(x){try{vo.currentTime=x}catch(e){console.warn('metaswarm film
 function fail(err){
  console.warn('metaswarm film: narration failed',err);
  if(rec){play(true);return}
- attempt++;playing=false;silent=false;vo.pause();setPlayUi(false);big.hidden=false;
+ attempt++;playing=false;silent=false;vo.pause();setPlayUi(false);big.hidden=false;muteUi();
  showMsg("Couldn't start the narration. Tap to try again, or play without sound.",true)}
 function play(forceSilent){
  if(forceSilent!==undefined)silent=forceSilent;
+ if(typeof muteUi==='function')muteUi();
  if(emb&&!started){t=0;cur=-1;layers.forEach(l=>l.classList.remove('on'))}
  started=true;document.documentElement.classList.add('started');if(t>=TOTAL)t=0;
  const hadFocus=document.activeElement===big||document.activeElement===silentBtn;
@@ -287,9 +288,14 @@ $('full').addEventListener('click',()=>{
 addEventListener('keydown',e=>{if(e.key===' '&&e.target===document.body){e.preventDefault();playing?pause():play()}});
 big.addEventListener('click',()=>play(false));
 silentBtn.addEventListener('click',()=>play(true));
-const muteBtn=$('mute');function setMute(m){vo.muted=m;muteBtn.setAttribute('aria-pressed',String(m));muteBtn.setAttribute('aria-label',m?'Unmute narration':'Mute narration');muteBtn.textContent=m?'🔇 Muted':'🔊 Sound on'}
-muteBtn.addEventListener('click',()=>setMute(!vo.muted));
-addEventListener('keydown',e=>{if((e.key==='m'||e.key==='M')&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&e.target.tagName!=='INPUT'){setMute(!vo.muted)}});
+const muteBtn=$('mute');
+// the button shows "Muted" for both a user mute and silent playback after a narration failure
+function muteUi(){const m=vo.muted||silent;muteBtn.setAttribute('aria-pressed',String(m));muteBtn.setAttribute('aria-label',m?'Unmute narration':'Mute narration');muteBtn.textContent=m?'🔇 Muted':'🔊 Sound on'}
+function toggleSound(){
+ if(silent){silent=false;vo.muted=false;muteUi();if(playing)play(false);return} // leave silent playback and retry narration here
+ vo.muted=!vo.muted;muteUi()}
+muteBtn.addEventListener('click',toggleSound);
+addEventListener('keydown',e=>{if((e.key==='m'||e.key==='M')&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&e.target.tagName!=='INPUT'){toggleSound()}});
 // embed: tell the parent page how tall this document is, so it can size the iframe
 if(emb&&parent!==window){const mainEl=document.querySelector('main');let lastH=0;
  const post=()=>{if(document.fullscreenElement)return;const h=Math.ceil(mainEl.getBoundingClientRect().height);if(h>0&&h!==lastH){lastH=h;parent.postMessage({mswFilmHeight:h},'*')}};
