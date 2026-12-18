@@ -342,7 +342,7 @@
     .film-wrap {
       position: relative;
       width: 100%;
-      padding-bottom: calc(56.25% + 58px);
+      padding-bottom: calc(56.25% + 64px);
       border-radius: 12px;
       overflow: hidden;
       background: #0F1B2D;
@@ -435,7 +435,7 @@
     <h2 style="margin-top: 0;">See it in under two minutes</h2>
     <p style="color: var(--text-muted);">A narrated, animated explainer: what metaswarm is, how its review loop works, and what one week of improvements did. Press play for sound; captions are always on.</p>
     <div class="film-wrap">
-      <iframe src="film/index.html?embed" title="metaswarm explainer film (narrated, 1 minute 49 seconds)" allow="autoplay; fullscreen" loading="lazy"></iframe>
+      <iframe src="film/index.html?embed" title="metaswarm explainer film (narrated, 1 minute 52 seconds)" allow="autoplay; fullscreen" loading="lazy"></iframe>
     </div>
     <p style="color: var(--text-muted); font-size: 14px; margin-top: 10px;"><a href="film/">Open the film on its own page</a> for a bigger view.</p>
   </section>
@@ -471,6 +471,19 @@
     </div>
   </section>
 
+  <script>
+    // The film page reports its own height so the controls are never clipped.
+    (function () {
+      var f = document.querySelector('.film-wrap iframe');
+      if (!f) return;
+      addEventListener('message', function (e) {
+        if (e.source !== f.contentWindow) return;
+        var h = e.data && e.data.mswFilmHeight;
+        if (typeof h !== 'number' || !isFinite(h) || h <= 0) return;
+        f.parentNode.style.paddingBottom = Math.min(h, 4000) + 'px';
+      });
+    })();
+  </script>
   <script>
   function copyText(text, btnId) {
     navigator.clipboard.writeText(text);
@@ -681,7 +694,7 @@ When all work units pass, create a PR.</code></pre>
       </div>
       <div class="feature">
         <h4>A Codex Sandbox You Control</h4>
-        <p>Codex codes inside its OS sandbox: it writes only in the worktree, the temp dirs and the directories you list in <code>adapters.codex.writable_dirs</code> (for example a Go build cache), with no network. Set <code>adapters.codex.sandbox_mode: danger-full-access</code> only on hosts where the sandbox cannot start. <a href="https://github.com/dsifry/metaswarm/blob/main/templates/external-tools-setup.md">Setup guide</a>.</p>
+        <p>Codex codes inside its OS sandbox. By default it writes only in the worktree, the temp dirs and the directories you list in <code>adapters.codex.writable_dirs</code> (for example a Go build cache), and has no network. Extra <code>writable_roots</code> or <code>network_access</code> in your own Codex config still apply: the adapter does not override them. Set <code>adapters.codex.sandbox_mode: danger-full-access</code> only on hosts where the sandbox cannot start. <a href="https://github.com/dsifry/metaswarm/blob/main/templates/external-tools-setup.md">Setup guide</a>.</p>
       </div>
       <div class="feature">
         <h4>Coding Needs Your Consent</h4>
