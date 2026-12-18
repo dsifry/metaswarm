@@ -574,16 +574,23 @@ impl
 check "implement, sandbox plus sandbox_mode: sandbox_mode decides, the legacy warning is still printed" "$?"
 new_proj
 mkdir -p "$P/.metaswarm"
+cat > "$P/.metaswarm/external-tools.yaml" <<'EOF'
+adapters:
+  codex:
+    enabled: true
+    timeout_seconds: 300             # Max seconds per invocation before kill
+    sandbox: none                    # docker | platform | none
+    auth_env_var: "OPENAI_API_KEY"   # Environment variable holding the API key
+EOF
+impl
+[ "$RC" = 0 ] && [ "$(mode_arg)" = workspace-write ] && no_add_dir && errline "$LEGACY_WARN"
+check "a config copied from the 0.99.4 template (sandbox: none): workspace-write plus the legacy warning" "$?"
+new_proj
+mkdir -p "$P/.metaswarm"
 cp "$REPO_ROOT/templates/external-tools.yaml" "$P/.metaswarm/external-tools.yaml"
-if grep -q '^    sandbox: ' "$P/.metaswarm/external-tools.yaml"; then
-  impl
-  [ "$RC" = 0 ] && [ "$(mode_arg)" = workspace-write ] && no_add_dir && errline "$LEGACY_WARN"
-  check "a config copied from the shipped template (sandbox: none): workspace-write plus the legacy warning" "$?"
-else
-  impl
-  [ "$RC" = 0 ] && [ "$(mode_arg)" = workspace-write ] && no_add_dir
-  check "a config copied from the shipped template: workspace-write, no --add-dir" "$?"
-fi
+impl
+[ "$RC" = 0 ] && [ "$(mode_arg)" = workspace-write ] && no_add_dir && ! printf '%s\n' "$ERR" | grep -qF -- "$LEGACY_WARN"
+check "a config copied from the current shipped template: workspace-write, no --add-dir, no legacy warning" "$?"
 new_proj
 printf 'adapters:\n  codex:\n    sandbox: [none]\n' | cfg
 impl

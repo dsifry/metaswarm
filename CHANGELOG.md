@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.99.5
+
+### Fixed
+
+- **`codex.sh implement` works with current Codex again** (#149, #148). Codex removed `--full-auto`, so every implement run failed with "unexpected argument". The adapter now passes `-s workspace-write` and sends the prompt on stdin instead of argv.
+
+### Added
+
+- **`adapters.codex.sandbox_mode` and `adapters.codex.writable_dirs`** (#46). `sandbox_mode` is `workspace-write` (default) or `danger-full-access`, which turns Codex's OS sandbox off and is only for hosts where it cannot start. `writable_dirs` lists existing absolute directories that implement may also write (one `--add-dir` each, for example a Go build cache). The adapter warns when the old `sandbox:` key is set.
+- **CI installs codex-cli** so the flag-drift test runs against the real `codex exec --help`.
+
+### Changed
+
+- **Codex implement and review prompts state the sandbox limits** (#150): where writes are allowed, that there is no network, and that socket bind and setgid fail.
+
+### Upgrading
+
+- `adapters.codex.sandbox:` is no longer documented and is not read; use `sandbox_mode`.
+- `codex.sh implement` now reads the config, so run it from inside the project's git repository. Outside it, implement refuses with `config_error`.
+- CI now installs codex-cli for the flag-drift test.
+
 ## 0.99.4
 
 ### Fixed
