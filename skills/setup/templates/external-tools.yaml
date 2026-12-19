@@ -10,7 +10,8 @@ adapters:
   codex:
     enabled: true
     timeout_seconds: 300             # Max seconds per invocation before kill
-    sandbox: none                    # docker | platform | none
+    sandbox_mode: workspace-write    # workspace-write | danger-full-access (no OS sandbox: only for hosts where Codex's sandbox cannot start)
+    # writable_dirs: ["/abs/path/to/go-build-cache"]   # optional: extra writable dirs (--add-dir)
     auth_env_var: "OPENAI_API_KEY"   # Environment variable holding the API key
   gemini:
     enabled: false                   # deprecated for consumer plans: use antigravity

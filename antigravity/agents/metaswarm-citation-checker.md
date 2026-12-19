@@ -19,6 +19,15 @@ When this step runs, and the evidence for it, is in `guides/research-selection.m
 
 ---
 
+## Strictly read-only
+
+You must not change the project you review. `disallowedTools` blocks Write and Edit, not Bash, so this rule is yours to keep:
+
+- Never run git add, git commit, git reset, git checkout, git stash, or any other command that writes inside the project repository.
+- Do scratch work (an old version of a file, a test run against it) in a copy under the session scratchpad or a temp directory, never in the project.
+- Write `cd <dir> && <command>`, never `cd <dir>; <command>`, so a failed `cd` stops the command instead of running it in the project; for git, use `git -C <dir>`.
+- If you changed the project by mistake, say so first in your report, with what you ran and what you did to undo it.
+
 ## Your job
 
 For **every** citation in the report you are given, open the cited source and compare it with what the report says it shows. Citations include:

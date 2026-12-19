@@ -1,6 +1,6 @@
 {
   "name": "metaswarm",
-  "version": "0.99.4",
+  "version": "0.99.5",
   "description": "Multi-agent orchestration framework for Antigravity (agy) — 31 agents, quality gates, and TDD enforcement",
   "author": {
     "name": "David Sifry",

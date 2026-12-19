@@ -252,6 +252,28 @@ echo "== verify script header"
 head -20 "$REPO_ROOT/bin/external-tools-verify.sh" | grep -q 'tests/external-tools/test-'
 check "external-tools-verify.sh header points at tests/external-tools/test-*-adapter.sh" $?
 
+echo "== codex sandbox_mode and writable_dirs docs (#149, #46)"
+
+CODEX_BLOCK="$(awk '/^  codex:/{f=1;next} f&&/^  [a-z]+:/{exit} f' "$TEMPLATE")"
+printf '%s\n' "$CODEX_BLOCK" | grep -qE '^    sandbox_mode: workspace-write' && ! printf '%s\n' "$CODEX_BLOCK" | grep -qE '^ *sandbox:'
+check "template codex block has sandbox_mode: workspace-write and no sandbox: line" $?
+printf '%s\n' "$CODEX_BLOCK" | grep -qF 'writable_dirs:'
+check "template codex block shows writable_dirs" $?
+[ "$(bash "$HOSTSH" config adapters.codex.sandbox_mode --config "$TEMPLATE" 2>/dev/null | jq -c .value)" = '"workspace-write"' ]
+check "host reads adapters.codex.sandbox_mode from the template as workspace-write" $?
+! (cd "$REPO_ROOT" && grep -rnF -e '--full-auto' skills/ bin/ templates/ commands/ guides/ rubrics/ agents/ knowledge/ antigravity/ .codex/ AGENTS.md ORCHESTRATION.md GEMINI.md README.md docs/README*.md 2>/dev/null | grep -q .)
+check "no --full-auto in shipped files" $?
+SETUP_DOC="$REPO_ROOT/templates/external-tools-setup.md"
+for f in "$SKILL" "$SETUP_DOC"; do
+  rel="${f#"$REPO_ROOT"/}"
+  has "$f" 'sandbox_mode' && has "$f" 'writable_dirs' && has "$f" 'danger-full-access'
+  check "$rel names sandbox_mode, writable_dirs and danger-full-access" $?
+done
+has "$SKILL" 'inside the project'"'"'s git repository'
+check "SKILL.md says to run the adapter from inside the project's git repository" $?
+! grep -qF 'not run live' "$REPO_ROOT/docs/README.antigravity.md"
+check "README.antigravity.md no longer says 'not run live'" $?
+
 echo ""
 echo "Results: $PASS passed, $FAIL failed"
 DONE=1

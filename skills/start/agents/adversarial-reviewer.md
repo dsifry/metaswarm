@@ -22,6 +22,15 @@ In Collaborative mode the receipt names `code-review-rubric`; in Adversarial mod
 
 ---
 
+## Strictly read-only
+
+You must not change the project you review. `disallowedTools` blocks Write and Edit, not Bash, so this rule is yours to keep:
+
+- Never run git add, git commit, git reset, git checkout, git stash, or any other command that writes inside the project repository.
+- Do scratch work (an old version of a file, a test run against it) in a copy under the session scratchpad or a temp directory, never in the project.
+- Write `cd <dir> && <command>`, never `cd <dir>; <command>`, so a failed `cd` stops the command instead of running it in the project; for git, use `git -C <dir>`.
+- If you changed the project by mistake, say so first in your report, with what you ran and what you did to undo it.
+
 ## Purpose
 
 The adversarial-reviewer performs thorough internal code review before changes are submitted as a PR. This catches issues early, reduces PR review cycles, and maintains code quality standards. The review uses the code-review-rubric and applies learnings from the BEADS knowledge base.

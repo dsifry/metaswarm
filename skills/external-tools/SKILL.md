@@ -40,7 +40,8 @@ adapters:
   codex:
     enabled: true
     timeout_seconds: 300
-    sandbox: docker          # docker | platform | none
+    sandbox_mode: workspace-write   # workspace-write | danger-full-access
+    # writable_dirs: ["/abs/path/to/go-build-cache"]   # optional: extra writable dirs
   antigravity:
     enabled: false           # own login; implement also needs your consent
     timeout_seconds: 300
@@ -65,6 +66,13 @@ budget:
 ```
 
 `routing.default_implementer` and `budget` stay in the template but routing does not read them in 0.99.3. `host` in `escalation_order` means the host's own subagents; `claude` means the host under a Claude host, and the `claude` adapter elsewhere when it is enabled. `/update` never edits this file. Models are set per role in `.metaswarm/models.yaml`.
+
+Codex sandbox keys (`adapters.codex`):
+
+- `sandbox_mode: workspace-write` is the default. Codex writes only in the worktree, the system temp directories, `writable_dirs` and any `sandbox_workspace_write.writable_roots` in your Codex config, and cannot bind sockets or set the setgid bit. It has no network unless `sandbox_workspace_write.network_access = true` is set in your Codex config. The adapter does not override either setting.
+- `sandbox_mode: danger-full-access` turns Codex's OS sandbox off. Use it only on hosts where the sandbox cannot start. `writable_dirs` is ignored then.
+- `writable_dirs` entries must be existing absolute directories, one `--add-dir` each. A broad entry such as `/` makes nearly everything writable, so list only what the build needs (for example a Go build cache).
+- The old `sandbox:` key is not read. The adapter warns when it is set; use `sandbox_mode`.
 
 Models are not set here. Set them per role in `.metaswarm/models.yaml` under `roles.<role>.codex`, `.antigravity`, `.claude` or `.gemini`, and pass `--role <role>` to the adapter. The model resolves in this order: `.metaswarm/models.yaml`, then the adapter's default: for Codex, the model in `~/.codex/config.toml` (no `-m` is passed; reported as `codex-default` when unset, and a top-level `profile =` selection is ignored in that report), and `pro` for Gemini. A legacy `adapters.<tool>.model` in this file is no longer read (removed in 0.14.0); the adapter warns on stderr if one is still present.
 
@@ -110,6 +118,8 @@ bash "$AD/claude.sh" health --role coder
 Returns JSON with `status: "ready|degraded|unavailable"`. `--role <role>` (also accepted by `implement` and `review`) selects the model from `.metaswarm/models.yaml` `roles.<role>.<tool>`; an unknown role exits non-zero. Without `--role`, the output keys are unchanged and `model` is the adapter's default (Codex: the model in `~/.codex/config.toml`, or `codex-default` when unset; the report ignores a top-level `profile =` selection). A legacy `adapters.<tool>.model` is no longer read (removed in 0.14.0), only warned about. The resolved model is passed to the CLI (`codex exec -m`, `gemini --model`). If `metaswarm-agents.sh` cannot be found, `--role` is ignored with a warning.
 
 ### Implement
+
+Run the adapter from inside the project's git repository: it reads `.metaswarm/external-tools.yaml` (for `sandbox_mode` and `writable_dirs`), and outside the repository `implement` refuses with `config_error`.
 
 ```bash
 bash "$AD/codex.sh" implement \

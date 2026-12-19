@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Metaswarm explainer film</title>
+<meta name="claude:search" content="A narrated, under-two-minute animated explainer film about metaswarm, a framework that turns an AI coding assistant into a team of specialist agents. A swarm of glowing particles re-forms into each idea: one agent, a team of roles, the four-phase review loop, model tiers and the week's results. Plays like a video with captions, play, pause and a seek bar.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&family=Inter:wght@400;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#F6F4EF,#0A1220);--ink:light-dark(#16202F,#EEF1F6)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,Arial,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:0 auto;padding:16px}
+h1{font:700 clamp(24px,3vw,36px)/1.1 'Space Grotesk',Arial,sans-serif;margin:8px 0 4px}
+.sub{margin:0 0 16px;opacity:.8}
+.frame{position:relative;width:100%;aspect-ratio:16/9;background:#0F1B2D;border-radius:14px;overflow:hidden}
+.emb{color-scheme:dark;--bg:#0F1B2D;--ink:#EEF1F6}.emb body{background:#0F1B2D}.emb main{max-width:none;padding:0}.emb #big{top:auto;bottom:12%;left:8.3%;transform:none;white-space:nowrap}.emb:not(.started) .cap{opacity:0}.emb h1,.emb .sub,.emb .note{display:none}.emb .frame{border-radius:0}.emb .bar{padding:0 8px 6px}
+.rec main{max-width:none;padding:0}.rec h1,.rec .sub,.rec .bar,.rec .note{display:none}.rec .frame{border-radius:0}
+.stage{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;color:#EEF1F6;font-family:Inter,Arial,sans-serif}
+canvas{position:absolute;inset:0;width:1920px;height:1080px}
+.layer{position:absolute;inset:0;pointer-events:none}
+.t{position:absolute;opacity:0;transform:translateY(24px);filter:blur(10px);transition:opacity .7s ease,transform .9s cubic-bezier(.2,.7,.2,1),filter .9s ease}
+.on .t{opacity:1;transform:none;filter:none}
+.big{font:700 132px/1 'Space Grotesk',Arial,sans-serif;letter-spacing:-3px}
+.h{font:700 76px/1.08 'Space Grotesk',Arial,sans-serif;letter-spacing:-1.5px}
+.eye{font:600 26px/1 'Space Grotesk',Arial,sans-serif;letter-spacing:5px;text-transform:uppercase;color:#F2A541}
+.lab{font:600 30px/1.2 'Space Grotesk',Arial,sans-serif;text-align:center;width:320px;margin-left:-160px}
+.lab small{display:block;font:400 22px/1.3 Inter,Arial,sans-serif;color:#B8C4D6;margin-top:6px}
+.num{font:700 96px/1 'Space Grotesk',Arial,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-2px}
+.muted{color:#B8C4D6}.amber{color:#F2A541}.green{color:#6FD3A0}.red{color:#FF7A66}
+.cap{position:absolute;left:50%;bottom:56px;transform:translateX(-50%);width:1500px;text-align:center;font:600 40px/1.3 Inter,Arial,sans-serif;text-shadow:0 2px 12px rgba(0,0,0,.6);transition:opacity .4s}
+.stamp{border:6px solid #FF7A66;color:#FF7A66;border-radius:16px;padding:10px 28px;font:700 54px/1 'Space Grotesk',Arial,sans-serif;letter-spacing:2px;transform:rotate(-8deg) scale(1.6)!important;opacity:0;transition:opacity .25s,transform .35s cubic-bezier(.3,1.6,.5,1)}
+.on .stamp.go{opacity:1;transform:rotate(-8deg) scale(1)!important;filter:none}
+.chk{font:700 34px/1.5 Inter,Arial,sans-serif}
+.badge{position:absolute;white-space:nowrap;font:700 34px/1 'Space Grotesk',Arial,sans-serif;padding:14px 24px;border-radius:999px;opacity:0;transition:opacity .3s,transform .4s;transform:scale(.6)}
+.badge.go{opacity:1;transform:scale(1)}
+.layer:not(.on) .badge{opacity:0!important}
+.tier{position:relative;display:flex;align-items:center;gap:28px;margin-bottom:26px}
+.tier b{display:inline-block;width:220px;font:700 40px/1 'Space Grotesk',Arial,sans-serif}
+.tier i{display:block;height:34px;border-radius:17px}
+.tier span{font-size:30px;color:#B8C4D6}
+.bar{display:flex;align-items:center;gap:12px;margin-top:12px;flex-wrap:wrap}
+button{font:600 16px Inter,Arial,sans-serif;min-height:44px;padding:0 18px;border-radius:10px;border:1px solid color-mix(in srgb,var(--ink) 25%,transparent);background:transparent;color:var(--ink);cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid #F2A541;outline-offset:2px}
+.bar button,.bar span{flex:none}
+input[type=range]{flex:1 1 160px;min-width:160px;accent-color:#F2A541;height:44px}
+#time{font-variant-numeric:tabular-nums;min-width:96px;white-space:nowrap}
+#big{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font:700 44px "Space Grotesk",Arial,sans-serif;padding:28px 56px;border-radius:999px;border:0;background:#F2A541;color:#0F1B2D;box-shadow:0 10px 60px rgba(242,165,65,.45);cursor:pointer;pointer-events:auto}
+#big[hidden]{display:none}
+.note{font-size:14px;opacity:.75;margin-top:8px}
+.player:fullscreen{display:flex;flex-direction:column;background:#0F1B2D;color-scheme:dark;--ink:#EEF1F6;padding:0}
+.player:fullscreen .frame{flex:1 1 auto;min-height:0;aspect-ratio:auto;border-radius:0}
+.player:fullscreen .bar{margin:0;padding:8px 12px}
+.msg{position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:5;max-width:92%;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 12px;padding:8px 14px;border-radius:12px;background:rgba(15,27,45,.94);border:1px solid #F2A541;color:#EEF1F6;font:600 14px/1.35 Inter,Arial,sans-serif;text-align:center}
+.msg[hidden]{display:none}
+.msg button{min-height:36px;color:#EEF1F6;border-color:#EEF1F6}
+@media (prefers-reduced-motion:reduce){.t,.stamp,.badge,.cap{transition:none!important;filter:none!important}}
+</style>
+</head>
+<body>
+<main>
+<h1>Metaswarm in under two minutes</h1>
+<p class="sub">An animated explainer: what metaswarm is, how its review loop works, and what one week of improvements did.</p>
+<div class="player" id="player">
+<div class="frame" id="frame">
+<div class="stage" id="stage">
+<canvas id="cv" width="1920" height="1080" aria-label="A swarm of particles that re-forms into each idea of the film"></canvas>
+
+<div class="layer" data-s="intro">
+<div class="t eye" style="left:160px;top:330px">Open source, for modern coding harnesses</div>
+<div class="t big" style="left:150px;top:390px;transition-delay:.2s">metaswarm</div>
+<div class="t h muted" style="left:160px;top:560px;font-size:56px;transition-delay:.5s">turns one AI coder<br>into a whole team</div>
+</div>
+
+<div class="layer" data-s="solo">
+<div class="t eye" style="left:160px;top:200px">The problem</div>
+<div class="t h" style="left:160px;top:250px;width:900px;transition-delay:.15s">One agent grades its own homework</div>
+<div class="t chk" style="left:1180px;top:300px;transition-delay:.8s">✓ I wrote it</div>
+<div class="t chk" style="left:1180px;top:360px;transition-delay:1.6s">✓ I tested it <span class="muted">(did I?)</span></div>
+<div class="t chk" style="left:1180px;top:420px;transition-delay:2.4s">✓ I approve it</div>
+<div class="t stamp" id="stamp" style="left:1170px;top:520px">SELF-CERTIFIED</div>
+</div>
+
+<div class="layer" data-s="team">
+<div class="t eye" style="left:160px;top:150px">The fix</div>
+<div class="t h" style="left:160px;top:200px;transition-delay:.15s">Split the work like a real team</div>
+<div class="t lab" style="left:300px;top:760px;transition-delay:1.2s">Researcher<small>reads the code</small></div>
+<div class="t lab" style="left:630px;top:760px;transition-delay:1.4s">Planner<small>writes the plan</small></div>
+<div class="t lab" style="left:960px;top:760px;transition-delay:1.6s">Coder<small>tests first, then code</small></div>
+<div class="t lab" style="left:1290px;top:760px;transition-delay:1.8s">Reviewer<small>never saw it written</small></div>
+<div class="t lab" style="left:1620px;top:760px;transition-delay:2s">Security<small>guards the edges</small></div>
+</div>
+
+<div class="layer" data-s="loop">
+<div class="t eye" style="left:160px;top:120px">Every unit of work</div>
+<div class="t h" style="left:160px;top:170px;transition-delay:.15s">The four-phase loop</div>
+<div class="t lab" style="left:560px;top:330px;transition-delay:.5s">1 · Implement</div>
+<div class="t lab" style="left:1360px;top:330px;transition-delay:.7s">2 · Validate</div>
+<div class="t lab" style="left:1360px;top:720px;transition-delay:.9s">3 · Review</div>
+<div class="t lab" style="left:560px;top:720px;transition-delay:1.1s">4 · Commit</div>
+<div class="badge" id="bBlock" style="left:1490px;top:800px;background:#FF7A66;color:#1B0F0C">Blocker found</div>
+<div class="badge" id="bFresh" style="left:1490px;top:800px;background:#6FA8E8;color:#0F1B2D">Fresh reviewer</div>
+<div class="badge" id="bPass" style="left:150px;top:800px;background:#6FD3A0;color:#0C2318">✓ Committed</div>
+</div>
+
+<div class="layer" data-s="models">
+<div class="t eye" style="left:160px;top:150px">Who does what</div>
+<div class="t h" style="left:160px;top:200px;transition-delay:.15s">The right model for each job</div>
+<div style="position:absolute;left:160px;top:380px;width:1100px">
+<div class="t tier" style="transition-delay:.5s"><b>Haiku</b><i style="width:120px;background:#B8C4D6"></i><span>small, exact edits</span></div>
+<div class="t tier" style="transition-delay:.8s"><b>Sonnet</b><i style="width:240px;background:#6FA8E8"></i><span>everyday coding</span></div>
+<div class="t tier" style="transition-delay:1.1s"><b>Opus</b><i style="width:380px;background:#F2A541"></i><span>hard units, every review</span></div>
+<div class="t tier" style="transition-delay:1.4s"><b>Fable</b><i style="width:320px;background:#C58BF2"></i><span>security work</span></div>
+<div class="t tier" style="transition-delay:2s;margin-top:44px"><b style="width:auto;white-space:nowrap">Codex · Antigravity</b><span>a second opinion from another company’s model</span></div>
+</div>
+</div>
+
+<div class="layer" data-s="results">
+<div class="t eye" style="left:160px;top:130px">One week: Dec 11–18 vs. Dec 4–10</div>
+<div class="t h" style="left:160px;top:180px;transition-delay:.15s">Same work, a leaner team</div>
+<div class="t" style="left:160px;top:380px;transition-delay:.4s"><div class="num" id="n1">20.7B</div><div class="muted" style="font-size:30px">Claude tokens <span class="green" id="c1"></span></div></div>
+<div class="t" style="left:160px;top:560px;transition-delay:.6s"><div class="num" id="n2">3,306</div><div class="muted" style="font-size:30px">agents spawned <span class="green" id="c2"></span></div></div>
+<div class="t" style="left:160px;top:740px;transition-delay:.8s"><div class="num" id="n3">26%</div><div class="muted" style="font-size:30px">reviews needing 5+ rounds <span class="green" id="c3"></span></div></div>
+<div class="t lab" style="left:1180px;top:880px;transition-delay:1s">Last week</div>
+<div class="t lab" style="left:1560px;top:880px;transition-delay:1s">This week</div>
+</div>
+
+<div class="layer" data-s="helpers">
+<div class="t eye" style="left:160px;top:150px">New teammates</div>
+<div class="t h" style="left:160px;top:200px;width:1000px;transition-delay:.15s">Codex and Antigravity joined the review</div>
+<div class="t" style="left:160px;top:460px;transition-delay:.6s"><div class="num amber">~150</div><div class="muted" style="font-size:30px">reviews from another model family this week</div></div>
+<div class="t lab" style="left:1350px;top:780px;transition-delay:.8s">Claude<small>the core team</small></div>
+<div class="t lab" style="left:1700px;top:495px;transition-delay:1.1s">Codex</div>
+<div class="t lab" style="left:1700px;top:795px;transition-delay:1.3s">Antigravity</div>
+<div class="t" style="left:160px;top:660px;transition-delay:1s"><div class="num amber">3.6%</div><div class="muted" style="font-size:30px">as many tokens as Claude used</div></div>
+</div>
+
+<div class="layer" data-s="outro">
+<div class="t h" style="left:160px;top:330px;width:1000px">Fewer tokens.<br>Shorter loops.<br><span class="amber">A second opinion.</span></div>
+<div class="t eye" style="left:160px;top:720px;transition-delay:.8s;letter-spacing:2px;text-transform:none;font-size:34px">github.com/dsifry/metaswarm</div>
+</div>
+
+<div class="cap" id="cap"></div>
+<button id="big" aria-label="Play with narration">▶&#160; Play with narration</button>
+</div>
+<div class="msg" id="msg" role="status" hidden><span id="msgtxt"></span><button id="silent" hidden>Play without sound</button></div>
+</div>
+<audio id="vo" src="narration.m4a" preload="auto"></audio>
+<div class="bar">
+<button id="play" aria-label="Play">▶ Play</button>
+<button id="restart">↺ Restart</button>
+<button id="mute" aria-pressed="false" aria-label="Mute narration" title="Mute narration (captions stay on)">🔊 Sound on</button>
+<input type="range" id="seek" min="0" max="1000" value="0" aria-label="Seek">
+<span id="time">0:00 / 1:52</span>
+<button id="full">Full screen</button>
+</div>
+</div>
+<p class="note">Narrated, with captions. Voice: Kokoro “Heart”, an open-source neural voice. Figures come from local Claude Code transcripts and Codex’s and Antigravity’s own session logs for Dec 4–18, 2026.</p>
+</main>
+
+<script>
+{
+const W=1920,H=1080,TAU=Math.PI*2;
+const rec=location.hash==='#record';
+if(rec)document.documentElement.classList.add('rec');
+if(/[?&]embed\b/.test(location.search))document.documentElement.classList.add('emb');
+const scenes=[{"id": "intro", "d": 14.59, "caps": [[2.0, "Meet metaswarm, an open-source framework"], [4.67, "for modern harnesses like Claude Code, Codex, and Antigravity."], [9.2, "It turns a single AI coder into a whole software team."]], "map": [[0, 0], [2.0, 2.5], [4.67, 4], [9.2, 7], [14.59, 9]]}, {"id": "solo", "d": 12.5, "caps": [[0.6, "Most AI coding is one agent, doing everything, in one long chat."], [5.45, "So it checks its own work. It says the tests pass, without running them. It grades its own homework."]], "map": [[0, 0], [0.6, 0], [5.45, 5], [12.5, 10]]}, {"id": "team", "d": 12.61, "caps": [[0.6, "Metaswarm splits the work across specialist agents."], [4.07, "A researcher, a planner, a coder, a reviewer, and a security expert. Each with one job, and a clean context."]], "map": [[0, 0], [0.6, 0], [4.07, 4], [12.61, 10]]}, {"id": "loop", "d": 24.66, "caps": [[0.6, "Every piece of work runs the same four-phase loop."], [3.94, "A coder implements it, writing the tests first."], [7.15, "Then the orchestrator runs every test itself. No self-reports."], [11.72, "A fresh reviewer, who never saw the work being written, hunts for failures."], [16.34, "A blocker sends it back for a fix,"], [18.74, "and a brand-new reviewer checks it again."], [21.22, "Only a clean review gets committed."]], "map": [[0, 0], [0.6, 0], [3.94, 1.5], [7.15, 3.5], [11.72, 5.5], [16.34, 7], [18.74, 10], [21.22, 12.5], [24.66, 15]]}, {"id": "models", "d": 15.55, "caps": [[0.6, "Each job gets the model that fits it. Haiku for small edits, Sonnet for everyday code, and Opus for the hard parts and every review."], [9.55, "Models from other companies, Codex and Antigravity, add a second opinion."]], "map": [[0, 0], [0.6, 0], [9.55, 4], [15.55, 9]]}, {"id": "results", "d": 13.81, "caps": [[0.6, "Last week we shipped three releases that tuned this machinery."], [4.41, "Token use fell thirty-five percent, with forty-three percent fewer agents spawned."], [9.64, "And fewer reviews dragged on past round five."]], "map": [[0, 0], [0.6, 0], [4.41, 5], [9.64, 9], [13.81, 13]]}, {"id": "helpers", "d": 10.92, "caps": [[0.6, "Codex and Antigravity reviewed our work for real, about a hundred and fifty times."], [5.92, "Their tokens added up to under four percent of what Claude used."]], "map": [[0, 0], [0.6, 0], [5.92, 4], [10.92, 8]]}, {"id": "outro", "d": 7.85, "caps": [[0.6, "Fewer tokens. Shorter loops. A second opinion. That's metaswarm."]], "map": [[0, 0], [0.6, 0], [7.85, 6]]}];
+let acc=0;for(const s of scenes){s.t0=acc;acc+=s.d}
+const TOTAL=acc;
+const $=i=>document.getElementById(i);
+const vo=$('vo'),big=$('big'),stage=$('stage'),frame=$('frame'),cv=$('cv'),cx=cv.getContext('2d'),cap=$('cap');
+const layers=[...document.querySelectorAll('.layer')];
+function fit(){const r=frame.getBoundingClientRect(),k=Math.min(r.width/W,r.height/H);stage.style.transform=`translate(${(r.width-W*k)/2}px,${(r.height-H*k)/2}px) scale(${k})`}
+const ro=new ResizeObserver(fit);ro.observe(frame);
+document.addEventListener('fullscreenchange',fit);addEventListener('resize',fit);
+
+// deterministic random
+let seed=11;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const gauss=()=>{let u=rnd()||1e-9,v=rnd();return Math.sqrt(-2*Math.log(u))*Math.cos(TAU*v)};
+const N=220;
+const COLS=['#F2A541','#F2A541','#F2A541','#6FA8E8','#6FA8E8','#EEF1F6'];
+const P=[...Array(N)].map((_,i)=>({x:rnd()*W,y:rnd()*H,ph:rnd()*TAU,f:.6+rnd()*1.4,r:2+rnd()*3.5,c:COLS[i%COLS.length],g:gauss(),h:gauss(),u:rnd(),v:rnd()}));
+
+const ST=[[560,400],[1360,400],[1360,790],[560,790]];
+function target(id,p,i,lt){
+ switch(id){
+ case 'intro':{const k=Math.min(1,lt/3);return [1400+p.g*190*k+(1-k)*(p.u*W-1400),540+p.h*150*k+(1-k)*(p.v*H-540),14]}
+ case 'solo':return [700+p.g*22,640+p.h*22,4];
+ case 'team':{const g=i%5,xs=[300,630,960,1290,1620];return [xs[g]+p.g*48,560+p.h*48,10]}
+ case 'loop':{const g=i%4;if(i<12)return null;return [ST[g][0]+p.g*55,ST[g][1]+p.h*40+60,8]}
+ case 'models':{return [1560+p.g*150,560+p.h*190,12]}
+ case 'results':{
+   const half=i<N/2, k=half?i:i-N/2, n=N/2, frac=half?1:13.4/20.7, cols=10;
+   const rows=Math.ceil(n/cols), row=Math.floor(k/cols), col=k%cols;
+   const hgt=620*frac, show=row< rows*frac+.01;
+   const x=(half?1180:1560)-130+col*29, y=840-(row/(rows))*520;
+   return show?[x+p.g*2,y+p.h*2,2]:[2200+p.u*300,y-200+p.h*60,1]}
+ case 'helpers':{const a=p.u*TAU,rr=120+p.v*160;const g=i%3;
+   if(g===0)return [1350+Math.cos(a)*rr*.6,560+Math.sin(a)*rr*.6,10];
+   if(g===1)return [1700+Math.cos(a)*60,420+Math.sin(a)*60,8];
+   return [1700+Math.cos(a)*60,720+Math.sin(a)*60,8]}
+ case 'outro':return [1420+p.g*200,540+p.h*170,16];
+ }}
+function loopToken(lt){
+ // waypoints: [time, station] ; returns position along loop
+ const path=[[0,0],[1.5,0],[3.2,1],[5,2],[7,2],[8.6,0],[9.4,0],[10.4,1],[11.4,2],[12.2,2],[13.4,3],[15,3]];
+ for(let k=0;k<path.length-1;k++){const[a,s1]=path[k],[b,s2]=path[k+1];if(lt<=b){const q=(lt-a)/(b-a),e=q<.5?2*q*q:1-(-2*q+2)**2/2;const A=ST[s1],B=ST[s2];return[A[0]+(B[0]-A[0])*e,A[1]+60+(B[1]-A[1])*e]}}
+ return [ST[3][0],ST[3][1]+60]}
+
+let t=0,playing=false,silent=false,last=0,cur=-1,started=false,attempt=0;const emb=/[?&]embed\b/.test(location.search);
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function sceneAt(t){for(let k=scenes.length-1;k>=0;k--)if(t>=scenes[k].t0)return k;return 0}
+function setScene(k){if(k===cur)return;cur=k;layers.forEach(l=>l.classList.toggle('on',l.dataset.s===scenes[k].id))}
+function beat(S,rt){const m=S.map;for(let j=0;j<m.length-1;j++){const[a,b]=m[j],[c,d]=m[j+1];if(rt<=c)return c===a?d:b+(d-b)*(rt-a)/(c-a)}return m[m.length-1][1]}
+const fmt=s=>`${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`;
+const lerp=(a,b,q)=>a+(b-a)*q;
+function nums(lt){const q=Math.min(1,Math.max(0,(lt-4.5)/3)),e=1-(1-q)**3;
+ $('n1').textContent=lerp(20.7,13.4,e).toFixed(1)+'B';
+ $('n2').textContent=Math.round(lerp(3306,1871,e)).toLocaleString('en-US');
+ const q3=Math.min(1,Math.max(0,(lt-8.5)/2.5)),e3=1-(1-q3)**3;
+ $('n3').textContent=Math.round(lerp(26,19,e3))+'%';
+ $('c1').textContent=q>=1?'−35%':'';$('c2').textContent=q>=1?'−43%':'';$('c3').textContent=q3>=1?'down 7 points':''}
+function frame_(now){
+ const dt=last?Math.min(.05,(now-last)/1000):0;last=now;
+ if(playing){
+  // narration is the clock: while it plays, its position wins on every frame (any gap size);
+  // while it was requested but is not advancing yet (or is buffering/seeking), hold t
+  if(silent){t+=dt;if(t>=TOTAL){t=TOTAL;pause()}}
+  else if(!vo.paused&&!vo.seeking)t=Math.min(vo.currentTime,TOTAL)}
+ const k=sceneAt(Math.min(t,TOTAL-1e-3)),S=scenes[k],rt=t-S.t0,lt=beat(S,rt);setScene(k);
+ let c='';for(const[a,s]of S.caps)if(rt>=a)c=s;if(cap.textContent!==c)cap.textContent=c;
+ if(S.id==='solo')$('stamp').classList.toggle('go',lt>4.2);
+ if(S.id==='loop'){$('bBlock').classList.toggle('go',lt>6.9&&lt<8.4);$('bFresh').classList.toggle('go',lt>10.2&&lt<12);$('bPass').classList.toggle('go',lt>12.6)}
+ if(S.id==='results')nums(lt);
+ // draw
+ cx.clearRect(0,0,W,H);
+ const ease=Math.min(1,dt*2.6)||0.04, tt=t;
+ if(S.id==='loop'){cx.strokeStyle='rgba(242,165,65,.28)';cx.lineWidth=3;cx.setLineDash([12,14]);cx.beginPath();ST.forEach(([x,y],j)=>j?cx.lineTo(x,y+60):cx.moveTo(x,y+60));cx.closePath();cx.stroke();cx.setLineDash([])}
+ const tok=S.id==='loop'?loopToken(lt):null;
+ for(let i=0;i<N;i++){const p=P[i];let tg=target(S.id,p,i,lt);
+  if(!tg&&tok){const a=TAU*i/12+(reduce?0:tt*2);tg=[tok[0]+Math.cos(a)*18,tok[1]+Math.sin(a)*18,3]}
+  const j=reduce?0:tg[2];const bx=tg[0]+Math.sin(tt*p.f*2.1+p.ph)*j+Math.sin(tt*p.f*5.3+p.ph*2)*j*.35,by=tg[1]+Math.cos(tt*p.f*1.7+p.ph)*j+Math.cos(tt*p.f*4.1+p.ph*3)*j*.35;
+  if(reduce){p.x=bx;p.y=by}else if(playing||dt===0){p.x+=(bx-p.x)*ease;p.y+=(by-p.y)*ease}else{p.x+=(bx-p.x)*.2;p.y+=(by-p.y)*.2}
+  let col=p.c;
+  if(S.id==='loop'&&i<12)col=(lt>6.9&&lt<8.4)?'#FF7A66':(lt>12.6?'#6FD3A0':'#FFFFFF');
+  if(S.id==='solo'&&lt>4.2)col='#FF7A66';
+  if(S.id==='results')col=i<N/2?'#7D8BA0':'#F2A541';
+  cx.globalAlpha=.9;cx.fillStyle=col;cx.beginPath();cx.arc(p.x,p.y,S.id==='loop'&&i<12?p.r+2:p.r,0,TAU);cx.fill()}
+ cx.globalAlpha=1;
+ // fresh reviewer: a pulse ring at Review
+ if(!reduce&&S.id==='loop'&&lt>10&&lt<11.5){const q=(lt-10)/1.5;cx.strokeStyle=`rgba(111,168,232,${1-q})`;cx.lineWidth=4;cx.beginPath();cx.arc(ST[2][0],ST[2][1]+60,40+q*120,0,TAU);cx.stroke()}
+ $('seek').value=Math.round(t/TOTAL*1000);$('time').textContent=`${fmt(t)} / ${fmt(TOTAL)}`;
+ requestAnimationFrame(frame_)}
+requestAnimationFrame(frame_);
+const msg=$('msg'),msgtxt=$('msgtxt'),silentBtn=$('silent');let msgTimer=0;
+function showMsg(text,withSilent){clearTimeout(msgTimer);msgtxt.textContent=text;silentBtn.hidden=!withSilent;msg.hidden=false;if(!withSilent)msgTimer=setTimeout(hideMsg,7000)}
+function hideMsg(){clearTimeout(msgTimer);msg.hidden=true}
+function setPlayUi(on){$('play').textContent=on?'❚❚ Pause':'▶ Play';$('play').setAttribute('aria-label',on?'Pause':'Play')}
+function seekAudio(x){try{vo.currentTime=x}catch(e){console.warn('metaswarm film: could not move the narration to',x,e)}}
+// return to a stopped, retryable state after the narration could not play
+function fail(err){
+ console.warn('metaswarm film: narration failed',err);
+ if(rec){play(true);return}
+ attempt++;playing=false;silent=false;vo.pause();setPlayUi(false);big.hidden=false;muteUi();
+ showMsg("Couldn't start the narration. Tap to try again, or play without sound.",true)}
+function play(forceSilent){
+ if(forceSilent!==undefined)silent=forceSilent;
+ if(typeof muteUi==='function')muteUi();
+ if(emb&&!started){t=0;cur=-1;layers.forEach(l=>l.classList.remove('on'))}
+ started=true;document.documentElement.classList.add('started');if(t>=TOTAL)t=0;
+ const hadFocus=document.activeElement===big||document.activeElement===silentBtn;
+ const my=++attempt;playing=true;big.hidden=true;hideMsg();setPlayUi(true);
+ if(hadFocus)$('play').focus();
+ if(silent){vo.pause();return}
+ seekAudio(t);
+ try{const p=vo.play();if(p&&p.catch)p.catch(err=>{if(my===attempt)fail(err)})}catch(err){fail(err)}}
+function pause(){attempt++;playing=false;vo.pause();setPlayUi(false)}
+vo.addEventListener('error',()=>{if(playing&&!silent)fail(vo.error)});
+vo.addEventListener('ended',()=>{if(playing&&!silent){t=TOTAL;pause()}});
+$('play').addEventListener('click',()=>playing?pause():play());
+$('restart').addEventListener('click',()=>{t=0;seekAudio(0);cur=-1;layers.forEach(l=>l.classList.remove('on'));play()});
+$('seek').addEventListener('input',e=>{started=true;document.documentElement.classList.add('started');t=e.target.value/1000*TOTAL;seekAudio(t);cur=-1;layers.forEach(l=>l.classList.remove('on'))});
+$('full').addEventListener('click',()=>{
+ const fsFail=e=>{console.warn('metaswarm film: full screen failed',e);showMsg('Full screen is not available here.',false)};
+ try{if(document.fullscreenElement){document.exitFullscreen().catch(fsFail)}else if($('player').requestFullscreen){$('player').requestFullscreen().catch(fsFail)}else fsFail(new Error('Fullscreen API unavailable'))}catch(e){fsFail(e)}});
+addEventListener('keydown',e=>{if(e.key===' '&&e.target===document.body){e.preventDefault();playing?pause():play()}});
+big.addEventListener('click',()=>play(false));
+silentBtn.addEventListener('click',()=>play(true));
+const muteBtn=$('mute');
+// the button shows "Muted" for both a user mute and silent playback after a narration failure
+function muteUi(){const m=vo.muted||silent;muteBtn.setAttribute('aria-pressed',String(m));muteBtn.setAttribute('aria-label',m?'Unmute narration':'Mute narration');muteBtn.textContent=m?'🔇 Muted':'🔊 Sound on'}
+function toggleSound(){
+ if(silent){silent=false;vo.muted=false;muteUi();if(playing)play(false);return} // leave silent playback and retry narration here
+ vo.muted=!vo.muted;muteUi()}
+muteBtn.addEventListener('click',toggleSound);
+addEventListener('keydown',e=>{if((e.key==='m'||e.key==='M')&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&e.target.tagName!=='INPUT'){toggleSound()}});
+// embed: tell the parent page how tall this document is, so it can size the iframe
+if(emb&&parent!==window){const mainEl=document.querySelector('main');let lastH=0;
+ const post=()=>{if(document.fullscreenElement)return;const h=Math.ceil(mainEl.getBoundingClientRect().height);if(h>0&&h!==lastH){lastH=h;parent.postMessage({mswFilmHeight:h},'*')}};
+ new ResizeObserver(post).observe(mainEl);addEventListener('load',post);document.addEventListener('fullscreenchange',()=>{lastH=0;post()});post()}
+if(emb){t=7;cur=-1}
+if(rec)setTimeout(()=>play(),600);
+}
+</script>
+</body>
+</html>

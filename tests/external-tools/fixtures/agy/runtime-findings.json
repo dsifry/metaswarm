@@ -191,7 +191,7 @@
     "gemini": null
   },
   "host_signals_notes": "Codex 0.174.0: NOT live-verified. codex exec could not run any shell command on this machine (gRPC code-mode host timed out waiting for session opening response; also with --disable code_mode_host, and outside the agent sandbox). The codex binary lists CODEX_THREAD_ID in the shell environment it builds, and also contains CODEX_CI, CODEX_SANDBOX and CODEX_SANDBOX_NETWORK_DISABLED. Gemini CLI is not installed, so gemini is null. The T13 live proof must confirm the Codex signal.",
-  "codex_sandbox_network": "Not live-verified (codex shell host failure above). From the codex binary and config: read-only and workspace-write sandboxes run shells without network unless sandbox_workspace_write.network_access is true (CODEX_SANDBOX_NETWORK_DISABLED marks it), so a nested agy or claude adapter call from a Codex host in those modes cannot reach its API; danger-full-access (this machine's config.toml default) has network. Codex 0.174.0 also rejects codex exec --full-auto (unexpected argument), which codex.sh implement uses today.",
+  "codex_sandbox_network": "Not live-verified (codex shell host failure above). From the codex binary and config: read-only and workspace-write sandboxes run shells without network unless sandbox_workspace_write.network_access is true (CODEX_SANDBOX_NETWORK_DISABLED marks it), so a nested agy or claude adapter call from a Codex host in those modes cannot reach its API; danger-full-access (this machine's config.toml default) has network. Codex 0.174.0 also rejects codex exec --full-auto (unexpected argument); codex.sh implement now passes -s workspace-write instead (0.99.5).",
   "other_loaders_ignore_root_json": {
     "codex": true,
     "cursor": true,

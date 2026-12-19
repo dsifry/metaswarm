@@ -53,6 +53,7 @@ Use the `visual-review` skill to take screenshots of web pages, presentations, o
 <!-- TODO: Update these commands for your project's test runner -->
 - Test command: `npm test`
 - Coverage command: `npm run test:coverage`
+- An installed metaswarm plugin puts its own `bin/` on PATH, and an older copy there takes precedence over this repo's `bin/` (for example `test-adapter-common.sh` "find_ms_bin finds bin/ beside the adapters" fails). Remove that directory (`~/.claude/plugins/cache/metaswarm-marketplace/metaswarm/<version>/bin`) from PATH before `npm test` and the coverage command; CI has no plugin installed
 
 ## Coverage
 
