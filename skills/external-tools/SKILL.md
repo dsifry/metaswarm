@@ -143,6 +143,8 @@ bash "$AD/antigravity.sh" review \
 
 For a security work unit (one that meets any `security-coder` condition in the coder-selection rubric, whichever tier built it, or touches a security boundary), also append the contents of `rubrics/security-implementation-rubric.md` to the spec file and require the S1-S8 verdict block in the review; an external review without it is incomplete.
 
+When VALIDATE ran doc snippets, append a `## Snippet runs` section with its results (command, input, how it was run, result) to the spec file; when no doc commands changed, append `## Snippet runs` with `none: no doc commands changed`.
+
 `agy_command_timeout_seconds` in `tests/external-tools/fixtures/agy/runtime-findings.json` is 0: agy has no per-command timeout, so the adapter `--timeout` is the only bound.
 
 All commands return a uniform JSON envelope with facts only (exit code, files changed, cost, duration). The orchestrator interprets results -- adapters never self-judge.

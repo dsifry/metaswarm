@@ -283,6 +283,8 @@ git diff --name-only | while read file; do
 done
 ```
 
+6. **Doc snippets.** When the diff adds or edits commands in docs or runbooks a human will paste, run each one that reads a local input on a scratch copy of that input; check any that calls a service, sends a request or changes state outside the scratch copy with `bash -n` (placeholders filled in) instead of running it. Record the command, the input, how it was run and the result, and hand the results to the reviewer. A snippet that fails, or does something other than what the doc says, is a VALIDATE failure; a command the doc says refuses must refuse.
+
 **Phase 2 outcomes:**
 
 - **All gates pass** → proceed to Phase 3
@@ -333,6 +335,10 @@ ${dodItems.map((item, i) => `${i+1}. ${item}`).join('\n')}
 ## What to Review
 Run: git diff main..HEAD -- ${fileScope.join(' ')}
 
+## Snippet runs
+${snippetRuns}
+(The VALIDATE results for each changed doc command: command, input, how it was run, result. "none: no doc commands changed" when the diff changes none.)
+
 ## Findings
 Report every finding with the 6 fields defined in `./guides/delivery-scope.md`:
 - title: <short label, ≤ ~80 chars>
@@ -358,6 +364,7 @@ ${confirmedAnswers}
 - Check EACH DoD item. Cite file:line evidence for PASS or expected-vs-found for FAIL.
 - Required check, sibling paths: for every fix or new behaviour, check the paths that handle the same data or event (replay or recovery after restart, resume, retry, rollback, restore).
 - Required check, production wiring: tests must exercise the production constants and wiring, not a hand-built config that differs from production.
+- Required check, doc snippets: cite the Snippet runs for each changed doc command; a command with no recorded run is a finding.
 - Any `blocker: yes` finding means overall FAIL. A critical or major finding without `protects` is advisory (`blocker: no`).
 - You have NO context from previous reviews. Judge fresh.
 - Send exactly one final report, then stop; leave no background monitors running.
@@ -366,6 +373,8 @@ ${confirmedAnswers}
 ```
 
 **Security work units.** When the work unit meets any `security-coder` condition in [Coder Selection](./guides/coder-selection.md) (whichever tier built it, including a `supercoder` fallback), or touches a security boundary, the reviewer brief also names `./rubrics/security-implementation-rubric.md` (when review is routed to external tools, see Review in `skills/external-tools/SKILL.md`: the same rubric goes with the spec and the S1-S8 block is required in the result) (add a line `Also read and follow: ./rubrics/security-implementation-rubric.md` under Rubric), and the review appends the S1-S8 verdict block defined there.
+
+**External review.** When review is routed to external tools, append the Snippet runs to the spec file (see Review in `skills/external-tools/SKILL.md`).
 
 **Phase 3 outcomes:**
 
@@ -434,6 +443,7 @@ IMPLEMENT ──→ VALIDATE ──→ REVIEW ──→ COMMIT
    - Type checking passes
    - Lint passes
    - File scope respected
+   - Doc snippets run and recorded (when the diff changes doc commands)
 3. **REVIEW → COMMIT**: ONLY if adversarial review returns PASS, or rule line 5 downgraded every remaining blocker to a follow-up
 4. **FAIL → retry**: Fix the issue, then re-run the FAILED gate (not skip it)
 5. **Re-review after fix**: MUST spawn a FRESH reviewer (new `roleType("adversarial-reviewer")` instance, no memory)

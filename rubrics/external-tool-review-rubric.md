@@ -107,6 +107,8 @@ When the change documents or depends on an outside service's behaviour (vendor p
 - A reviewer that could not open the official source marks the claim UNVERIFIABLE, never WRONG from memory.
 - CONFIRMED claims need no finding.
 
+**Doc snippets.** You are read-only: for each doc or runbook command the change adds or edits, cite the `## Snippet runs` section of the spec; a snippet with no recorded run is a finding.
+
 ## Evidence Requirements
 
 Every finding, whatever its severity, MUST include the six contract fields:

@@ -1089,6 +1089,42 @@ assert_not_in "plan-review-gate SKILL: WARNING mapping is not a bare follow-up" 
 assert_in "plan-review-gate SKILL: WARNING mapping" "$(readf skills/plan-review-gate/SKILL.md)" \
   '"WARNING" checks produce minor findings, recorded as follow-ups, unless the finding names what it breaks under Severity; then it is major.'
 
+# ---------------------------------------------------------------------------
+echo "Cycle: run doc snippets before PASS (#151)"
+# ---------------------------------------------------------------------------
+RUB_ADV="$(readf rubrics/adversarial-review-rubric.md)"
+SNIP_ROW="$(grep -F '| Doc shell snippets |' <<<"$RUB_ADV" || true)"
+assert_in "rubric: Doc shell snippets row" "$SNIP_ROW" \
+  'any doc or runbook' 'a scratch copy of the real input' 'bash -n' 'placeholders filled in' \
+  'states how each snippet was run' 'A snippet that was only read is a finding' 'read-only'
+assert_in "rubric: Doc shell snippets row keeps existing rules" "$SNIP_ROW" '| Doc shell snippets | BLOCKING' 'fresh shell' 'separate blocks'
+OE_FILE=skills/orchestrated-execution/SKILL.md
+P2="$(section "$REPO_ROOT/$OE_FILE" '^### Phase 2: VALIDATE')"
+assert_in "orchestrated-execution: Phase 2 runs doc snippets" "$P2" 'Doc snippets' 'scratch copy' 'hand the results to the reviewer' 'bash -n'
+SPAWN_OE="$(between "$OE_FILE" '**Reviewer spawn template**' '**Security work units.**')"
+assert_in "orchestrated-execution: reviewer template has Snippet runs" "$SPAWN_OE" '## Snippet runs' 'none: no doc commands changed' 'Required check, doc snippets:'
+assert_in "orchestrated-execution: transition rule 2 lists doc snippets" "$(between "$OE_FILE" '2. **VALIDATE → REVIEW**' '3. **REVIEW')" 'Doc snippets'
+assert_in "orchestrated-execution: External review paragraph sits between Security work units and Phase 3 outcomes" \
+  "$(between "$OE_FILE" '**Security work units.**' '**Phase 3 outcomes:**')" '**External review.**' 'append the Snippet runs to the spec file'
+for io in agents/issue-orchestrator.md skills/start/agents/issue-orchestrator.md; do
+  assert_in "$io: Phase 3.2 runs doc snippets" "$(between "$io" 'Phase 3.2: VALIDATE' 'Phase 3.3')" 'Doc snippets'
+  assert_in "$io: reviewer template has Snippet runs" "$(between "$io" '**Adversarial Reviewer spawn template**' '**Critical orchestrator rules')" '## Snippet runs' 'Required check, doc snippets:'
+done
+assert_in "external-tool rubric: read-only snippet line" "$(readf rubrics/external-tool-review-rubric.md)" 'snippet with no recorded run is a finding'
+assert_in "external-tools SKILL: Review appends Snippet runs to the spec file" "$(section "$REPO_ROOT/skills/external-tools/SKILL.md" '^### Review')" '## Snippet runs' 'to the spec file' 'none: no doc commands changed'
+
+# The run rule must agree everywhere: a scratch-copy run is allowed only when the command
+# calls no service, sends no request and changes no state outside the scratch copy.
+rule_excludes() { grep -qF 'calls a service' <<<"$1" && grep -qF 'sends a request' <<<"$1"; }
+if rule_excludes "$SNIP_ROW"; then pass "rubric: run rule names the service/request exclusion"; else fail "rubric: run rule names the service/request exclusion"; fi
+if rule_excludes "$(grep -F '6. **Doc snippets.**' <<<"$P2")"; then pass "orchestrated-execution: step 6 names the exclusion"; else fail "orchestrated-execution: step 6 names the exclusion"; fi
+for io in agents/issue-orchestrator.md skills/start/agents/issue-orchestrator.md; do
+  if rule_excludes "$(grep -F 'Doc snippets:' "$REPO_ROOT/$io")"; then pass "$io: Doc snippets line names the exclusion"; else fail "$io: Doc snippets line names the exclusion"; fi
+done
+OLD_RULE='on a scratch copy of the real input when it reads one, otherwise `bash -n`'
+if rule_excludes "$OLD_RULE"; then fail "negative: old rubric wording is caught"; else pass "negative: old rubric wording is caught"; fi
+assert_in "external-tools SKILL: Snippet runs records how it was run" "$(section "$REPO_ROOT/skills/external-tools/SKILL.md" '^### Review')" 'how it was run'
+
 echo ""
 echo "Results: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]
