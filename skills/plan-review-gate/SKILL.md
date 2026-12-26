@@ -43,7 +43,7 @@ When the host is `antigravity`, bracket this dispatch with the read-only change 
 **Reading the check tables.** The tables below keep their wording and map onto the contract:
 
 - "BLOCKING if …" checks produce critical or major findings. They block only with `protects` (the user requirement, DoD item or credible scenario the check protects).
-- "WARNING" checks produce minor findings, recorded as follow-ups.
+- "WARNING" checks produce minor findings, recorded as follow-ups, unless the finding names what it breaks under Severity; then it is major.
 
 ### Reviewer 1: Feasibility
 

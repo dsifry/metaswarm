@@ -240,5 +240,5 @@ Do not mark a question `needs_user` when the design's Confirmed section already 
 
 - `protects:` is required for critical and major findings.
 - A critical or major finding without `protects` is advisory (`blocker: no`); it becomes a follow-up, not a blocker.
-- Rubric checks marked "BLOCKING if …" produce critical or major findings; "WARNING" checks produce minor findings.
+- Rubric checks marked "BLOCKING if …" produce critical or major findings; "WARNING" checks produce minor findings, unless the finding names what it breaks under Severity; then it is major.
 - You report findings. The orchestrator, not you, decides whether another round runs, using its severity rule.

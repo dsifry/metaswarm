@@ -232,7 +232,7 @@ for r in "${CONTRACT_RUBRICS[@]}"; do
   assert_in "$r: mapping from check tables" "$R" \
     '"BLOCKING if …" checks produce critical or major findings' \
     'They block only with `protects`' \
-    '"WARNING" checks produce minor findings'
+    '"WARNING" checks produce minor findings, unless the finding names what it breaks under Severity; then it is major.'
   assert_in "$r: unjustified findings are advisory" "$R" 'advisory'
   assert_in "$r: references the guide (plugin root and skill-relative path)" "$R" "$RUBRIC_GUIDE_REF"
   V="$(section "$REPO_ROOT/$r" '^## Verdict')"
@@ -1033,6 +1033,61 @@ assert_in "guide: WARNING mapping defers to Severity" "$(cat "$GUIDE")" \
 assert_in "mirror: orchestrated-execution guide carries Severity" \
   "$(section "$REPO_ROOT/skills/orchestrated-execution/guides/delivery-scope.md" '^### Severity')" \
   'rates what happens when the defect fires, not how likely it is'
+
+# ---------------------------------------------------------------------------
+echo "Issue #161: severity in reviewer files"
+# ---------------------------------------------------------------------------
+SEV_FILES=(
+  rubrics/adversarial-review-rubric.md
+  agents/adversarial-reviewer.md
+  skills/start/agents/adversarial-reviewer.md
+  rubrics/external-tool-review-rubric.md
+)
+GUIDE_SEV_LINES=()
+while IFS= read -r l; do GUIDE_SEV_LINES+=("$l"); done < <(
+  { grep -E '^- \*\*(critical|major|minor|nit)\*\*:' "$GUIDE"
+    grep -E '^Likelihood and mitigation never lower severity' "$GUIDE"
+    grep -E '^Fill `protects` first' "$GUIDE"; } )
+[ "${#GUIDE_SEV_LINES[@]}" -eq 6 ] && pass "guide: 6 severity lines extracted" || fail "guide: 6 severity lines extracted (got ${#GUIDE_SEV_LINES[@]})"
+EARLIER='A requirement from an earlier spec, issue or brief for the same work stays a stated requirement until a later one changes it.'
+DO_NOT_EXPAND='The "Do not expand" list in the guide is applied only by the orchestrator, in the overengineering check (rule line 5). Do not rate a finding minor because it seems theoretical, an edge case or hardening.'
+VERDICT_NOTE='The Verdict cell is PASS or FAIL only. A qualifier ("partly", "within one process", "with a gap") means FAIL, with a major finding that protects that item.'
+# outside_fence <file> <fixed-string>: succeeds when the string is on a line outside any code fence
+outside_fence() {
+  awk -v s="$2" '/^```/ { f = !f; next } !f && index($0, s) { found = 1 } END { exit !found }' "$1"
+}
+for r in "${SEV_FILES[@]}"; do
+  for l in "${GUIDE_SEV_LINES[@]}"; do
+    if grep -qxF -- "$l" "$REPO_ROOT/$r"; then pass "$r: carries guide line '${l:0:40}'"; else fail "$r: missing guide line '${l:0:40}'"; fi
+  done
+  R="$(readf "$r")"
+  assert_in "$r: earlier specs stay in force" "$R" "$EARLIER"
+  assert_in "$r: Do not expand list is the orchestrator's" "$R" "$DO_NOT_EXPAND"
+  assert_in "$r: Verdict-cell note" "$R" "$VERDICT_NOTE"
+  if outside_fence "$REPO_ROOT/$r" "$VERDICT_NOTE"; then pass "$r: Verdict-cell note is after the template fence"; else fail "$r: Verdict-cell note is after the template fence"; fi
+done
+for r in agents/adversarial-reviewer.md skills/start/agents/adversarial-reviewer.md; do
+  assert_in "$r: Severity heading inside Finding Contract" "$(section "$REPO_ROOT/$r" '^### Finding Contract')" '#### Severity' 'Fill `protects` first'
+done
+assert_in "rubric: Required checks note names the sibling-path protects" "$(readf rubrics/adversarial-review-rubric.md)" \
+  '`protects` is the behaviour the change adds or fixes, on the sibling path' \
+  'An unhandled sibling path, a snippet that fails as written or a test that diverges from production is major.'
+assert_in "external-tool rubric: style issues are nit" "$(readf rubrics/external-tool-review-rubric.md)" 'Style issues are nit.'
+assert_not_in "external-tool rubric: old tail removed" "$(readf rubrics/external-tool-review-rubric.md)" 'non-critical concerns are minor or nit'
+# adversarial agent twin differs only in path prefixes
+if diff <(sed 's#\./##g' "$REPO_ROOT/skills/start/agents/adversarial-reviewer.md") <(sed 's#\./##g' "$REPO_ROOT/agents/adversarial-reviewer.md") >/dev/null; then
+  pass "adversarial-reviewer twin differs only in path prefixes"; else fail "adversarial-reviewer twin differs only in path prefixes"; fi
+WARN_NEW='unless the finding names what it breaks under Severity; then it is major'
+BAD=""
+while IFS= read -r f; do
+  case "$f" in docs/*|.claude/*) continue ;; esac
+  grep -qF 'checks produce minor findings' "$REPO_ROOT/$f" || continue
+  grep -qF "$WARN_NEW" "$REPO_ROOT/$f" || BAD="$BAD $f"
+done < <(git -C "$REPO_ROOT" ls-files '*.md')
+[ -z "$BAD" ] && pass "every file with the WARNING mapping carries the Severity exception" || fail "WARNING mapping lacks Severity exception in:$BAD"
+assert_not_in "plan-review-gate SKILL: WARNING mapping is not a bare follow-up" "$(readf skills/plan-review-gate/SKILL.md)" 'major, recorded as follow-ups'
+assert_in "plan-review-gate SKILL: WARNING mapping" "$(readf skills/plan-review-gate/SKILL.md)" \
+  '"WARNING" checks produce minor findings, recorded as follow-ups, unless the finding names what it breaks under Severity; then it is major.'
 
 echo ""
 echo "Results: $PASS passed, $FAIL failed"

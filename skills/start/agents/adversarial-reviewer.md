@@ -96,11 +96,24 @@ Signal fields (see "Signal fields" in the guide) are added to the six core field
 
 Do not mark a question `needs_user` when the design's Confirmed section already answers it.
 
+#### Severity
+
+Severity rates what happens when the defect fires, not how likely it is.
+
+- **critical**: data loss, a secret exposed, an auth, approval or verification check bypassed, or a wrong action that cannot be undone.
+- **major**: a stated requirement, DoD item or brief item is not met as written (including "met only within one process" or "only on the first run"); a spec example fails, or input that an earlier spec showed working is rejected; a record, audit line, notice or instruction states something false; a retry, restart, resume, rollback, interrupt or lost-response path loses, duplicates or mis-records work; a test would still pass with the behaviour removed.
+- **minor**: the behaviour is as required; the cost is clarity, ergonomics or maintainability.
+- **nit**: wording or style.
+
+Likelihood and mitigation never lower severity. "Rare", "needs a failure first", "recovers on re-run", "fails safe", "pre-existing" and "trusted caller" go in the description, where the orchestrator weighs them under the Policy in `guides/delivery-scope.md`.
+
+Fill `protects` first, for every finding. A finding that names a DoD item, a requirement (including one added in the brief or an orchestrator ruling) or a user scenario it breaks is major or critical, never minor. A requirement from an earlier spec, issue or brief for the same work stays a stated requirement until a later one changes it. If you are unsure whether a requirement covers the case, rate it major, set `origin: requirement`, and say what is unsure.
+
 - `protects:` is required for critical and major findings.
 - A critical or major finding without `protects` is advisory (`blocker: no`); it becomes a follow-up, not a blocker.
-- Rubric checks marked "BLOCKING if …" produce critical or major findings; "WARNING" checks produce minor findings.
+- Rubric checks marked "BLOCKING if …" produce critical or major findings; "WARNING" checks produce minor findings, unless the finding names what it breaks under Severity; then it is major.
 - **Verdict**: FAIL only if there is at least one `blocker: yes` finding; otherwise PASS.
-- You report findings. The orchestrator, not you, decides whether another round runs, using its severity rule.
+- You report findings. The orchestrator, not you, decides whether another round runs, using its severity rule. The "Do not expand" list in the guide is applied only by the orchestrator, in the overengineering check (rule line 5). Do not rate a finding minor because it seems theoretical, an edge case or hardening.
 
 ---
 
@@ -442,6 +455,8 @@ FAIL only if at least one finding below has `blocker: yes`.
 
 - `src/middleware/auth.ts` (modified, in scope)
 ```
+
+The Verdict cell is PASS or FAIL only. A qualifier ("partly", "within one process", "with a gap") means FAIL, with a major finding that protects that item.
 
 ### Step A6: Update BEADS (Adversarial)
 

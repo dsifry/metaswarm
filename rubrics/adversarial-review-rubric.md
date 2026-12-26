@@ -57,13 +57,26 @@ Signal fields (see "Signal fields" in the guide) are added to the six core field
 
 Do not mark a question `needs_user` when the design's Confirmed section already answers it.
 
+### Severity
+
+Severity rates what happens when the defect fires, not how likely it is.
+
+- **critical**: data loss, a secret exposed, an auth, approval or verification check bypassed, or a wrong action that cannot be undone.
+- **major**: a stated requirement, DoD item or brief item is not met as written (including "met only within one process" or "only on the first run"); a spec example fails, or input that an earlier spec showed working is rejected; a record, audit line, notice or instruction states something false; a retry, restart, resume, rollback, interrupt or lost-response path loses, duplicates or mis-records work; a test would still pass with the behaviour removed.
+- **minor**: the behaviour is as required; the cost is clarity, ergonomics or maintainability.
+- **nit**: wording or style.
+
+Likelihood and mitigation never lower severity. "Rare", "needs a failure first", "recovers on re-run", "fails safe", "pre-existing" and "trusted caller" go in the description, where the orchestrator weighs them under the Policy in `guides/delivery-scope.md`.
+
+Fill `protects` first, for every finding. A finding that names a DoD item, a requirement (including one added in the brief or an orchestrator ruling) or a user scenario it breaks is major or critical, never minor. A requirement from an earlier spec, issue or brief for the same work stays a stated requirement until a later one changes it. If you are unsure whether a requirement covers the case, rate it major, set `origin: requirement`, and say what is unsure.
+
 - **`protects:` is required for critical and major findings.** It names the credible user scenario, explicit requirement or DoD item the finding protects.
 - **Blocker definition.** A finding is a blocker (`blocker: yes`) only if its severity is critical or major AND `protects` is non-empty. Minor and nit findings are never blockers.
 - **Unjustified findings are advisory.** A critical or major finding that cannot name what it protects is advisory, not a blocker. It becomes a follow-up and does not cause FAIL.
 - **Mapping from the check tables below.** The tables keep their wording and are read as:
   - "BLOCKING if …" checks produce critical or major findings. They block only with `protects`. A bare "BLOCKING" entry reads the same way. A rubric entry is not itself a requirement: `protects` names a DoD item, the spec, a credible user scenario, or a written project standard (CLAUDE.md, coding standards, lint or tsconfig settings).
-  - "WARNING" checks produce minor findings.
-- **The reviewer reports; the orchestrator decides.** Whether a FAIL leads to another round, an advance or an escalation is decided by the orchestrator using the iteration rule in the guide, not by the reviewer.
+  - "WARNING" checks produce minor findings, unless the finding names what it breaks under Severity; then it is major.
+- **The reviewer reports; the orchestrator decides.** Whether a FAIL leads to another round, an advance or an escalation is decided by the orchestrator using the iteration rule in the guide, not by the reviewer. The "Do not expand" list in the guide is applied only by the orchestrator, in the overengineering check (rule line 5). Do not rate a finding minor because it seems theoretical, an edge case or hardening.
 
 ---
 
@@ -143,7 +156,7 @@ The primary check. For each DoD item:
 | Doc shell snippets | BLOCKING if a snippet fails or does the wrong thing when run as written | When the change adds or edits shell snippets in a skill, command or guide, each fenced block must run on its own in a fresh shell: it defines every variable it uses (e.g. `MA=...`). Alternative branches go in separate blocks, each introduced by its condition, never two commands in one block with a comment to choose; a command that changes files must refuse when run on the wrong branch. Run each block in a scratch project. Why: a `/setup` step used `"$MA"` from an earlier block, and another block ran both the refresh and the check, overwriting a user's pins |
 | Production wiring | BLOCKING if tests diverge from production | Tests exercise the production constants and wiring, not a hand-built config that differs from production. Why: a test set a concurrency limit of 1 while production used 2. A test of a supported non-default setting is fine when the production value is also tested |
 
-As with every blocker, `protects` must name the credible user scenario or requirement.
+For a sibling-path check, `protects` is the behaviour the change adds or fixes, on the sibling path. An unhandled sibling path, a snippet that fails as written or a test that diverges from production is major.
 
 ### 3. Type Safety (blocker threshold)
 
@@ -254,6 +267,8 @@ FAIL only if at least one finding below has `blocker: yes`.
 - `src/middleware/auth.ts` (modified, in scope)
 - `src/middleware/auth.test.ts` (added, in scope)
 ```
+
+The Verdict cell is PASS or FAIL only. A qualifier ("partly", "within one process", "with a gap") means FAIL, with a major finding that protects that item.
 
 ---
 
