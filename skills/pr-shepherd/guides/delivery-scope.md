@@ -22,6 +22,10 @@ Optimize for getting testable software to users and accelerating learning.
 
 Record worthwhile hardening as follow-up work instead.
 
+This list is applied only by the orchestrator, in the overengineering check (rule line 5), which escalates any blocker that still names a credible scenario. It is not a severity test and not a separate way to defer a blocker: reviewers rate the consequence and state the likelihood.
+
+A retry, restart, resume or lost-response path of the behaviour the work unit adds is a recovery path, not a theoretical state: it belongs to the "Block delivery only for" list.
+
 ### Overengineering signals
 
 1. repeated review/fix cycles without a new user-visible risk
@@ -71,9 +75,22 @@ Every review finding carries six core fields (the signal fields below are added 
 - **Findings without `protects` are advisory.** A critical or major finding that cannot name the credible user scenario or explicit requirement it protects is advisory, not a blocker. It becomes a follow-up.
 - **Mapping from existing check tables.** Rubric tables keep their wording and are read as:
   - "BLOCKING if …" checks produce critical or major findings. They block only with `protects`. A rubric entry is not itself a requirement: `protects` names a DoD item, the spec, a credible user scenario, or a written project standard (CLAUDE.md, coding standards, lint or tsconfig settings).
-  - "WARNING" checks produce minor findings.
+  - "WARNING" checks produce minor findings, unless the finding names what it breaks under Severity; then it is major.
 - **Malformed or legacy output.** If a review's findings lack the contract fields (for example a FAIL in the old BLOCKING/WARNING shape, an external CLI that ignores the format, or a finding missing `title` or `description`, such as old-format output with a Codex `explanation` key and no title), the orchestrator re-requests the review once in the contract format, escalates with the raw output if it is still malformed, and never treats such a FAIL as PASS.
 - **Missing criteria receipt.** A review of any verdict without a `Criteria applied:` line after its verdict heading (or, for a JSON reply, a `criteria_applied` field) is re-requested once. If it is still missing, the review is accepted as it is, and the gap is noted in the round report and becomes a follow-up: a missing receipt never blocks a gate. External CLI reviews (the Codex and Gemini adapters, which put the rubric in the prompt) and in-session reviews on hosts without subagents (Gemini) are exempt.
+
+### Severity
+
+Severity rates what happens when the defect fires, not how likely it is.
+
+- **critical**: data loss, a secret exposed, an auth, approval or verification check bypassed, or a wrong action that cannot be undone.
+- **major**: a stated requirement, DoD item or brief item is not met as written (including "met only within one process" or "only on the first run"); a spec example fails, or input that an earlier spec showed working is rejected; a record, audit line, notice or instruction states something false; a retry, restart, resume, rollback, interrupt or lost-response path loses, duplicates or mis-records work; a test would still pass with the behaviour removed.
+- **minor**: the behaviour is as required; the cost is clarity, ergonomics or maintainability.
+- **nit**: wording or style.
+
+Likelihood and mitigation never lower severity. "Rare", "needs a failure first", "recovers on re-run", "fails safe", "pre-existing" and "trusted caller" go in the description, where the orchestrator weighs them under the Policy in `guides/delivery-scope.md`.
+
+Fill `protects` first, for every finding. A finding that names a DoD item, a requirement (including one added in the brief or an orchestrator ruling) or a user scenario it breaks is major or critical, never minor. A requirement from an earlier spec, issue or brief for the same work stays a stated requirement until a later one changes it. If you are unsure whether a requirement covers the case, rate it major, set `origin: requirement`, and say what is unsure.
 
 ### Signal fields
 

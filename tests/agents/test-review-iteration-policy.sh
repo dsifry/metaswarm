@@ -1008,6 +1008,32 @@ assert_in "rubrics/adversarial-review-rubric.md: no-any row blocks only when the
   "$(grep -F '| No `any` types |' "$REPO_ROOT/rubrics/adversarial-review-rubric.md")" 'BLOCKING when the project states it' \
   "\`protects\` cites the project's rule" 'Without one, the finding is advisory'
 
+# ---------------------------------------------------------------------------
+echo "Issue #161: severity by consequence"
+# ---------------------------------------------------------------------------
+SEV="$(section "$GUIDE" '^### Severity')"
+POL="$(section "$GUIDE" '^## Policy')"
+assert_in "guide: Severity rates consequence" "$SEV" \
+  'rates what happens when the defect fires, not how likely it is'
+assert_in "guide: critical defined" "$SEV" '- **critical**:' 'data loss' 'secret' 'bypassed' 'cannot be undone'
+assert_in "guide: major defined" "$SEV" '- **major**:' 'not met as written' 'only within one process' \
+  'a spec example fails' 'input that an earlier spec showed working is rejected' \
+  'states something false' 'retry, restart, resume, rollback' 'would still pass with the behaviour removed'
+assert_in "guide: minor and nit defined" "$SEV" '- **minor**:' 'behaviour is as required' '- **nit**:'
+assert_in "guide: likelihood never lowers severity" "$SEV" \
+  'Likelihood and mitigation never lower severity' 'in the description'
+assert_in "guide: protects first" "$SEV" 'Fill `protects` first' 'never minor'
+assert_in "guide: earlier specs stay in force" "$SEV" \
+  'A requirement from an earlier spec, issue or brief for the same work stays a stated requirement until a later one changes it.'
+assert_in "guide: Do not expand list is the orchestrator's" "$POL" \
+  'applied only by the orchestrator, in the overengineering check (rule line 5)' 'not a severity test'
+assert_in "guide: recovery-path tie-break" "$POL" 'is a recovery path, not a theoretical state'
+assert_in "guide: WARNING mapping defers to Severity" "$(cat "$GUIDE")" \
+  '"WARNING" checks produce minor findings, unless the finding names what it breaks under Severity; then it is major.'
+assert_in "mirror: orchestrated-execution guide carries Severity" \
+  "$(section "$REPO_ROOT/skills/orchestrated-execution/guides/delivery-scope.md" '^### Severity')" \
+  'rates what happens when the defect fires, not how likely it is'
+
 echo ""
 echo "Results: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]
