@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **The test suites no longer depend on the session that runs them.** They ignore the caller's `ANTHROPIC_*` variables, use their own temp folder (on macOS too, where `mktemp` ignores `TMPDIR`), and read YAML as UTF-8 whatever `LANG` is.
+
 ## 0.99.5
 
 ### Fixed

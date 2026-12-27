@@ -231,16 +231,20 @@ HELPERS="$SCRIPT_DIR/helpers.sh"
 if [ -f "$HELPERS" ]; then
   OUT="$(
     export ANTIGRAVITY_AGENT=x ANTIGRAVITY_CONVERSATION_ID=y CLAUDECODE=1 CLAUDE_CODE_ENTRYPOINT=cli \
-      CODEX_THREAD_ID=t CODEX_CI=1 METASWARM_HOST=codex METASWARM_ADAPTER_RUN=1 REAL_HOME="$HOME"
+      CODEX_THREAD_ID=t CODEX_CI=1 METASWARM_HOST=codex METASWARM_ADAPTER_RUN=1 REAL_HOME="$HOME" \
+      ANTHROPIC_BASE_URL=https://example.invalid ANTHROPIC_MODEL=m REAL_TMP="${TMPDIR:-/tmp}"
     # shellcheck source=/dev/null
     . "$HELPERS"
     ms_neutral_env
-    leaked="$(env | grep -E '^(ANTIGRAVITY_|CLAUDECODE=|CLAUDE_CODE_|CODEX_|METASWARM_HOST=|METASWARM_ADAPTER_RUN=)' | cut -d= -f1 | tr '\n' ' ')"
+    leaked="$(env | grep -E '^(ANTIGRAVITY_|ANTHROPIC_|CLAUDECODE=|CLAUDE_CODE_|CODEX_|METASWARM_HOST=|METASWARM_ADAPTER_RUN=)' | cut -d= -f1 | tr '\n' ' ')"
     echo "leaked=$leaked"
     for v in HOME XDG_CONFIG_HOME XDG_STATE_HOME; do
       d="$(eval "printf '%s' \"\$$v\"")"
       if [ -d "$d" ] && [ "$d" != "$REAL_HOME" ]; then echo "$v=ok"; else echo "$v=bad"; fi
     done
+    ms_mktemp_in_tmpdir
+    if [ -d "${TMPDIR:-}" ] && [ "$TMPDIR" != "$REAL_TMP" ] && [ "${TMPDIR#"$MS_NEUTRAL_ROOT"/}" != "$TMPDIR" ]; then echo "TMPDIR=ok"; else echo "TMPDIR=bad"; fi
+    t="$(mktemp -t "xt-probe-XXXXXX")"; if [ "${t#"$MS_NEUTRAL_ROOT"/}" != "$t" ]; then echo "mktemp=ok"; else echo "mktemp=bad"; fi; rm -f "$t"
     f="$(mktemp)"; chmod 640 "$f"; echo "mode=$(file_mode "$f")"; rm -f "$f"
     echo "findings=$(findings .agy_version)"
     r="$(new_repo)"; echo "repo_commits=$(git -C "$r" rev-list --count HEAD 2>/dev/null)"
@@ -250,6 +254,8 @@ if [ -f "$HELPERS" ]; then
   for v in HOME XDG_CONFIG_HOME XDG_STATE_HOME; do
     printf '%s\n' "$OUT" | grep -qx "$v=ok"; check "ms_neutral_env points $v at a fresh temp dir" "$?"
   done
+  printf '%s\n' "$OUT" | grep -qx 'TMPDIR=ok' && printf '%s\n' "$OUT" | grep -qx 'mktemp=ok'
+  check "ms_neutral_env gives the suite its own temp dir, and ms_mktemp_in_tmpdir makes mktemp -t use it" "$?"
   printf '%s\n' "$OUT" | grep -qx 'mode=640'; check "file_mode prints the octal mode" "$?"
   printf '%s\n' "$OUT" | grep -qx "findings=$(jq -r .agy_version "$FINDINGS")"; check "findings <jq-path> reads the findings file" "$?"
   printf '%s\n' "$OUT" | grep -qx 'repo_commits=1'; check "new_repo makes a git repo with one commit" "$?"

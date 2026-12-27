@@ -27,6 +27,7 @@ FAIL=0
 # shellcheck source=tests/external-tools/helpers.sh
 source "$SCRIPT_DIR/helpers.sh"
 ms_neutral_env
+ms_mktemp_in_tmpdir
 unset OPENAI_API_KEY CODEX_API_KEY CLAUDE_PLUGIN_ROOT PLUGIN_ROOT
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 export LANG=C
