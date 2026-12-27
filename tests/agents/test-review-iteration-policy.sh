@@ -1110,12 +1110,18 @@ for io in agents/issue-orchestrator.md skills/start/agents/issue-orchestrator.md
   assert_in "$io: Phase 3.2 runs doc snippets" "$(between "$io" 'Phase 3.2: VALIDATE' 'Phase 3.3')" 'Doc snippets'
   assert_in "$io: reviewer template has Snippet runs" "$(between "$io" '**Adversarial Reviewer spawn template**' '**Critical orchestrator rules')" '## Snippet runs' 'Required check, doc snippets:'
 done
-assert_in "external-tool rubric: read-only snippet line" "$(readf rubrics/external-tool-review-rubric.md)" 'snippet with no recorded run is a finding'
+for ext in rubrics/external-tool-review-rubric.md skills/external-tools/rubrics/external-tool-review-rubric.md; do
+  assert_in "$ext: read-only snippet line" "$(readf "$ext")" 'used the method' 'major finding' 'not run' 'empty scratch directory' 'placeholders filled in'
+done
+for rub in rubrics/adversarial-review-rubric.md skills/start/rubrics/adversarial-review-rubric.md skills/orchestrated-execution/rubrics/adversarial-review-rubric.md; do
+  ROW="$(grep -F '| Doc shell snippets |' "$REPO_ROOT/$rub" || true)"
+  assert_in "$rub: snippet row covers no-input, method check, no Snippet runs" "$ROW" 'empty scratch directory' 'used the method' 'major finding' 'not run' 'changes state outside'
+done
 assert_in "external-tools SKILL: Review appends Snippet runs to the spec file" "$(section "$REPO_ROOT/skills/external-tools/SKILL.md" '^### Review')" '## Snippet runs' 'to the spec file' 'none: no doc commands changed'
 
 # The run rule must agree everywhere: a scratch-copy run is allowed only when the command
 # calls no service, sends no request and changes no state outside the scratch copy.
-rule_excludes() { grep -qF 'calls a service' <<<"$1" && grep -qF 'sends a request' <<<"$1"; }
+rule_excludes() { grep -qF 'calls a service' <<<"$1" && grep -qF 'sends a request' <<<"$1" && grep -qF 'changes state outside' <<<"$1"; }
 if rule_excludes "$SNIP_ROW"; then pass "rubric: run rule names the service/request exclusion"; else fail "rubric: run rule names the service/request exclusion"; fi
 if rule_excludes "$(grep -F '6. **Doc snippets.**' <<<"$P2")"; then pass "orchestrated-execution: step 6 names the exclusion"; else fail "orchestrated-execution: step 6 names the exclusion"; fi
 for io in agents/issue-orchestrator.md skills/start/agents/issue-orchestrator.md; do
@@ -1123,6 +1129,19 @@ for io in agents/issue-orchestrator.md skills/start/agents/issue-orchestrator.md
 done
 OLD_RULE='on a scratch copy of the real input when it reads one, otherwise `bash -n`'
 if rule_excludes "$OLD_RULE"; then fail "negative: old rubric wording is caught"; else pass "negative: old rubric wording is caught"; fi
+NO_STATE='a command that calls a service, sends a request is only checked with bash -n'
+if rule_excludes "$NO_STATE"; then fail "negative: missing outside-state restriction is caught"; else pass "negative: missing outside-state restriction is caught"; fi
+assert_in "orchestrated-execution: step 6 covers no-input commands" "$(grep -F '6. **Doc snippets.**' <<<"$P2")" 'empty scratch directory'
+for io in agents/issue-orchestrator.md skills/start/agents/issue-orchestrator.md; do
+  assert_in "$io: Doc snippets line covers no-input and placeholders" "$(grep -F 'Doc snippets:' "$REPO_ROOT/$io")" 'empty scratch directory' 'placeholders filled in'
+done
+for ux in rubrics/ux-review-rubric.md skills/start/rubrics/ux-review-rubric.md skills/design-review-gate/rubrics/ux-review-rubric.md; do
+  assert_in "$ux: accessibility follows the WARNING rule" "$(readf "$ux")" 'Accessibility findings follow the WARNING rule'
+  assert_not_in "$ux: no old accessibility exception" "$(readf "$ux")" 'Accessibility findings are minor unless'
+done
+for dr in agents/design-reviewer.md skills/start/agents/design-reviewer.md skills/design-review-gate/SKILL.md antigravity/agents/metaswarm-design-reviewer.md; do
+  assert_in "$dr: accessibility checklist names the user flow" "$(readf "$dr")" 'names the user flow it breaks'
+done
 assert_in "external-tools SKILL: Snippet runs records how it was run" "$(section "$REPO_ROOT/skills/external-tools/SKILL.md" '^### Review')" 'how it was run'
 
 echo ""

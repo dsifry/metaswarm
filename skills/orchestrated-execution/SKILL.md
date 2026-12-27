@@ -283,7 +283,7 @@ git diff --name-only | while read file; do
 done
 ```
 
-6. **Doc snippets.** When the diff adds or edits commands in docs or runbooks a human will paste, run each one that reads a local input on a scratch copy of that input; check any that calls a service, sends a request or changes state outside the scratch copy with `bash -n` (placeholders filled in) instead of running it. Record the command, the input, how it was run and the result, and hand the results to the reviewer. A snippet that fails, or does something other than what the doc says, is a VALIDATE failure; a command the doc says refuses must refuse.
+6. **Doc snippets.** When the diff adds or edits commands in docs or runbooks a human will paste, run each one on a scratch copy of the input it reads, or in an empty scratch directory when it reads none; check any that calls a service, sends a request or changes state outside the scratch copy with `bash -n` (placeholders filled in) instead of running it. Record the command, the input, how it was run and the result, and hand the results to the reviewer. A snippet that fails, or does something other than what the doc says, is a VALIDATE failure; a command the doc says refuses must refuse.
 
 **Phase 2 outcomes:**
 

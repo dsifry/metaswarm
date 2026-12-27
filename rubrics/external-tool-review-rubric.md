@@ -107,7 +107,7 @@ When the change documents or depends on an outside service's behaviour (vendor p
 - A reviewer that could not open the official source marks the claim UNVERIFIABLE, never WRONG from memory.
 - CONFIRMED claims need no finding.
 
-**Doc snippets.** You are read-only: for each doc or runbook command the change adds or edits, cite the `## Snippet runs` section of the spec; a snippet with no recorded run is a finding.
+**Doc snippets.** You are read-only: for each doc or runbook command the change adds or edits, cite the `## Snippet runs` section of the spec and check that each record used the method the run rule requires (a run on a scratch copy of its input or in an empty scratch directory; `bash -n` with the placeholders filled in only for a command that calls a service, sends a request or changes state outside the scratch copy) and succeeded. A wrong method, a failed result or a changed command with no record is a major finding. If the spec has no `## Snippet runs` section, list each changed command as not run, for the caller to run before PASS.
 
 ## Evidence Requirements
 
