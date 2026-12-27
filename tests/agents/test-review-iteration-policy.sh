@@ -1111,7 +1111,7 @@ for io in agents/issue-orchestrator.md skills/start/agents/issue-orchestrator.md
   assert_in "$io: reviewer template has Snippet runs" "$(between "$io" '**Adversarial Reviewer spawn template**' '**Critical orchestrator rules')" '## Snippet runs' 'Required check, doc snippets:'
 done
 for ext in rubrics/external-tool-review-rubric.md skills/external-tools/rubrics/external-tool-review-rubric.md; do
-  assert_in "$ext: read-only snippet line" "$(readf "$ext")" 'used the method' 'major finding' 'not run' 'scratch copy of the project' 'placeholders filled in' 'refused where the doc says it refuses'
+  assert_in "$ext: read-only snippet line" "$(readf "$ext")" 'used the method' 'major finding' 'not run' 'scratch copy of the project' 'placeholders filled in' 'a success where a refusal was required' 'never that it refuses'
 done
 for rub in rubrics/adversarial-review-rubric.md skills/start/rubrics/adversarial-review-rubric.md skills/orchestrated-execution/rubrics/adversarial-review-rubric.md; do
   ROW="$(grep -F '| Doc shell snippets |' "$REPO_ROOT/$rub" || true)"
@@ -1131,7 +1131,7 @@ OLD_RULE='on a scratch copy of the real input when it reads one, otherwise `bash
 if rule_excludes "$OLD_RULE"; then fail "negative: old rubric wording is caught"; else pass "negative: old rubric wording is caught"; fi
 NO_STATE='a command that calls a service, sends a request is only checked with bash -n'
 if rule_excludes "$NO_STATE"; then fail "negative: missing outside-state restriction is caught"; else pass "negative: missing outside-state restriction is caught"; fi
-assert_in "orchestrated-execution: step 6 covers no-input commands" "$(grep -F '6. **Doc snippets.**' <<<"$P2")" 'scratch copy of the project'
+assert_in "orchestrated-execution: step 6 covers no-input commands" "$(grep -F '6. **Doc snippets.**' <<<"$P2")" 'scratch copy of the project' 'passes only when it refuses'
 for io in agents/issue-orchestrator.md skills/start/agents/issue-orchestrator.md; do
   assert_in "$io: Doc snippets line covers no-input and placeholders" "$(grep -F 'Doc snippets:' "$REPO_ROOT/$io")" 'scratch copy of the project' 'placeholders filled in'
 done
@@ -1140,7 +1140,7 @@ for ux in rubrics/ux-review-rubric.md skills/start/rubrics/ux-review-rubric.md s
   assert_not_in "$ux: no old accessibility exception" "$(readf "$ux")" 'Accessibility findings are minor unless'
 done
 for dr in agents/design-reviewer.md skills/start/agents/design-reviewer.md skills/design-review-gate/SKILL.md antigravity/agents/metaswarm-design-reviewer.md; do
-  assert_in "$dr: accessibility checklist names the user flow" "$(readf "$dr")" 'requirement, DoD item or user flow it breaks'
+  assert_in "$dr: accessibility checklist names the user flow" "$(readf "$dr")" 'requirement, DoD item or user flow it breaks' 'accessibility requirement the design names'
 done
 assert_in "external-tools SKILL: caller runs not-run commands before PASS" "$(section "$REPO_ROOT/skills/external-tools/SKILL.md" '^### Review')" 'listed as not run' 'the review does not pass'
 for ux in rubrics/ux-review-rubric.md skills/start/rubrics/ux-review-rubric.md skills/design-review-gate/rubrics/ux-review-rubric.md; do
