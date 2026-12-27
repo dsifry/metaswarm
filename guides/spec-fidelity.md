@@ -41,8 +41,9 @@ Do this once per disagreement, and only when the readings differ for a realistic
 
 A fresh reviewer can always find one more unusual case, so rounds need a reason.
 
-- A finding about behaviour is `blocker: yes` only if it quotes the statement or example that the program breaks, with an input of a kind the spec describes and the result you saw. A crash, lost data or a regression on such an input counts too.
-- Everything else is a follow-up: input nobody asked for, style, and wording the spec does not fix. Fix it now if it is small, with a test that fails first. That fix does not call for another review.
+- A finding about behaviour that quotes the statement or example that the program breaks, with an input of a kind the spec describes and the result you saw, is `blocker: yes`: divergence from the written spec is at least major, with the quote in `protects`. A crash, lost data or a regression on such an input counts too.
+- Quoting the spec is one way to block, never a precondition for blocking: any other critical or major finding with `protects` still blocks under the finding contract in `guides/delivery-scope.md`.
+- Other findings are follow-ups: input nobody asked for, style, and wording the spec does not fix. Fix it now if it is small, with a test that fails first. That fix does not call for another review.
 - Run another round only after fixing a blocker. The new reviewer still works blind, from the whole spec.
 
 ## 3. Use the spec's vocabulary

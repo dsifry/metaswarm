@@ -9,23 +9,18 @@
 - **The clean copy runs exactly as committed**, before anything is removed for comparison, and tool settings no longer justify creating a package manifest.
 - **Each spec is saved word for word in the project,** and a rule that an earlier spec states stands until a later spec states a change; a new example alone does not repeal it.
 - **Spec examples are kept as tests, unabridged.** Input that an earlier spec showed working keeps working unless the new spec clearly says otherwise, output has every field the examples show, and features are tested with each variant.
-- **Printed messages and output fields are checked in tables from real runs**, input without a field the spec calls required is rejected, and another review round needs a finding that quotes the spec.
-- **Outside reviewers (Codex, Antigravity, Claude) get the same spec rules:** input from earlier specs keeps working, and a behaviour finding blocks only if it quotes the spec.
+- **Printed messages and output fields are checked in tables from real runs**, input without a field the spec calls required is rejected, and another review round needs a blocker to have been fixed first.
+- **Outside reviewers (Codex, Antigravity, Claude) get the same spec rules:** input from earlier specs keeps working, and a behaviour finding that quotes a spec statement the program breaks blocks. Quoting the spec adds a way to block and never replaces the usual rule: any critical or major finding with `protects` still blocks.
 - **Ambiguity adds a review.** A task in the simple flow gets one blind review when its spec contradicts itself or the author chose between readings.
 
 ### Fixed
 
 - **Codex as the host uses its subagents for review gates.** `platform-adaptation.md` still said Codex had none and told it to review its own work. The Codex notes now also say to start reviewers with `fork_turns="none"`, because the default hands them the whole conversation. That rule is in the `AGENTS.md` templates and the start skill, where Codex always reads it.
+- **The test suites no longer depend on the session that runs them.** They ignore the caller's `ANTHROPIC_*` variables, use their own temp folder (on macOS too, where `mktemp` ignores `TMPDIR`), and read YAML as UTF-8 whatever `LANG` is.
 
 ### Changed
 
 - **Adversarial reviewers write down the expected behaviour before they read the code,** and their brief leaves out the author's interpretation.
-
-## Unreleased
-
-### Fixed
-
-- **The test suites no longer depend on the session that runs them.** They ignore the caller's `ANTHROPIC_*` variables, use their own temp folder (on macOS too, where `mktemp` ignores `TMPDIR`), and read YAML as UTF-8 whatever `LANG` is.
 
 ## 0.99.5
 

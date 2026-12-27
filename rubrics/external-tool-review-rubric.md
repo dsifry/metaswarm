@@ -121,7 +121,7 @@ First, before you read the diff, read the specs and list the behaviour you expec
 - [ ] **Contradictions are settled by the whole spec.** Where statements conflict, prefer the reading that breaks the fewest of them, error rules and stopping conditions included.
 - [ ] **Messages use the spec's words** for the condition, the field and the kind of value. Do not demand wording that the spec does not contain.
 
-**What blocks.** A finding about behaviour is `blocker: yes` only if it quotes the statement or example that the program breaks, on an input of a kind the spec describes. Put the quote in `protects`, and the input with the expected and actual result in `evidence`. A crash, lost data or a regression on such an input counts too. Everything else is a follow-up with `blocker: no`: input that nobody asked for, rare failures the spec does not mention, and style. This does not narrow section 5: a real security hole stays blocking.
+**What blocks.** A finding about behaviour that quotes the statement or example that the program breaks, on an input of a kind the spec describes, is `blocker: yes`: divergence from the written spec is at least major. Put the quote in `protects`, and the input with the expected and actual result in `evidence`. A crash, lost data or a regression on such an input counts too. Quoting the spec is never a precondition for blocking: any other critical or major finding with `protects` still blocks under the Finding Contract above, and a real security hole stays blocking (section 5). Other findings are follow-ups with `blocker: no`: input that nobody asked for, and style.
 
 ## Evidence Requirements
 

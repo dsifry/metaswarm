@@ -75,12 +75,14 @@ for f in agents/coder.md agents/supercoder.md agents/adversarial-reviewer.md com
 echo "Test 9: messages and fields are checked in tables from real runs, required fields are enforced, rounds need a spec quote"
 for s in '| Condition, quoted from the spec |' '| Output | Field |' 'do not fill in the last column from the code' \
   'input that leaves it out is an error from then on' 'an old value in that field stays valid' \
-  '### When another round is worth it' 'only if it quotes the statement or example that the program breaks'; do has "$GUIDE" "$s"; done
+  '### When another round is worth it' 'quotes the statement or example that the program breaks' \
+  'never a precondition for blocking' 'still blocks under the finding contract'; do has "$GUIDE" "$s"; done
 for f in agents/coder.md skills/start/agents/coder.md agents/supercoder.md skills/start/agents/supercoder.md \
   agents/adversarial-reviewer.md skills/start/agents/adversarial-reviewer.md commands/start-task.md \
   rubrics/adversarial-review-rubric.md; do has "$f" 'table of output fields'; done
 for f in agents/adversarial-reviewer.md skills/start/agents/adversarial-reviewer.md skills/orchestrated-execution/SKILL.md; do
-  has "$f" 'only if it quotes the statement or example that the program breaks'
+  has "$f" 'quotes the statement or example that the program breaks'
+  has "$f" 'never a precondition for blocking'
 done
 
 echo "Test 10: each spec is saved word for word, and a stated rule outlives a later example"
@@ -92,11 +94,24 @@ for f in agents/coder.md skills/start/agents/coder.md agents/supercoder.md skill
 
 echo "Test 11: outside reviewers get the same spec rules, in a rubric that stands alone"
 for f in rubrics/external-tool-review-rubric.md skills/external-tools/rubrics/external-tool-review-rubric.md; do
-  for s in '### 7. Spec Fidelity' 'only if it quotes the statement or example that the program breaks' \
+  for s in '### 7. Spec Fidelity' 'quotes the statement or example that the program breaks' 'never a precondition for blocking' \
     'input that an earlier spec showed working' 'an old value in that field stays valid' 'An example alone does not repeal a stated rule' \
-    'before you read the diff' 'Everything else is a follow-up'; do has "$f" "$s"; done
+    'before you read the diff' 'Other findings are follow-ups'; do has "$f" "$s"; done
 done
 has skills/external-tools/SKILL.md 'every earlier spec'
+
+echo "Test 12: quoting the spec adds a way to block and never narrows the finding contract (user decision 3A)"
+# Class check: no shipped file may make a spec quote a precondition for blocking.
+narrowing() { grep -rlE 'blocks? only if it quotes|blocker: yes` only if it quotes|only after fixing a finding that quotes|round needs a finding that quotes' \
+  --include='*.md' --include='*.toml' "$@" 2>/dev/null | tr '\n' ' ' || true; }
+hits=$(narrowing agents antigravity commands guides rubrics skills templates .claude/commands CHANGELOG.md)
+if [ -z "$hits" ]; then pass "no file makes a spec quote a precondition for blocking"; else fail "narrowing rule in: $hits"; fi
+NEG="$(mktemp -d)"; printf 'A finding about behaviour blocks only if it quotes the spec.\n' > "$NEG/x.md"
+if [ -n "$(narrowing "$NEG")" ]; then pass "narrowing check catches the old wording"; else fail "narrowing check misses the old wording"; fi
+rm -f "$NEG/x.md"; rmdir "$NEG"
+for f in agents/adversarial-reviewer.md skills/start/agents/adversarial-reviewer.md antigravity/agents/metaswarm-adversarial-reviewer.md \
+  skills/orchestrated-execution/SKILL.md rubrics/external-tool-review-rubric.md skills/external-tools/rubrics/external-tool-review-rubric.md \
+  commands/start-task.md; do has "$f" 'critical or major finding with `protects`'; done
 
 DONE=1
 echo "Results: $PASS passed, $FAIL failed"
