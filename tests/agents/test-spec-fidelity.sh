@@ -102,16 +102,30 @@ has skills/external-tools/SKILL.md 'every earlier spec'
 
 echo "Test 12: quoting the spec adds a way to block and never narrows the finding contract (user decision 3A)"
 # Class check: no shipped file may make a spec quote a precondition for blocking.
-narrowing() { grep -rlE 'blocks? only if it quotes|blocker: yes` only if it quotes|only after fixing a finding that quotes|round needs a finding that quotes' \
+narrowing() { grep -rliE '(blocks?|blocker[^.]{0,20}) only (if|when)[^.]{0,30}quot|only after fixing a finding that quotes|round needs a finding that quotes|quot[^.]*\. *everything else is a follow-up|must quote[^.]{0,40} to block|only findings that quote[^.]{0,40} block|unless it quotes[^.]{0,40}follow-up' \
   --include='*.md' --include='*.toml' "$@" 2>/dev/null | tr '\n' ' ' || true; }
-hits=$(narrowing agents antigravity commands guides rubrics skills templates .claude/commands CHANGELOG.md)
+hits=$(narrowing agents antigravity commands guides rubrics skills templates .claude/commands CHANGELOG.md AGENTS.md GEMINI.md)
 if [ -z "$hits" ]; then pass "no file makes a spec quote a precondition for blocking"; else fail "narrowing rule in: $hits"; fi
-NEG="$(mktemp -d)"; printf 'A finding about behaviour blocks only if it quotes the spec.\n' > "$NEG/x.md"
-if [ -n "$(narrowing "$NEG")" ]; then pass "narrowing check catches the old wording"; else fail "narrowing check misses the old wording"; fi
-rm -f "$NEG/x.md"; rmdir "$NEG"
+NEG="$(mktemp -d)"; trap 'rm -f "${NEG:?}"/*.md; rmdir "$NEG" 2>/dev/null || true; [ "$DONE" = 1 ] || { echo "ABORTED before summary" >&2; exit 1; }' EXIT
+n=0
+for w in 'A finding about behaviour blocks only if it quotes the spec.' 'It is a blocker only if it quotes the spec.' \
+  'A finding blocks only when it quotes a statement.' 'A quoted finding blocks. Everything else is a follow-up.' \
+  'Blocks only if it quotes the spec.' 'It blocks if it quotes the spec. everything else is a follow-up.' 'A finding must quote the spec to block.' \
+  'Only findings that quote the spec block.' 'Unless it quotes the spec, a finding is a follow-up.'; do
+  n=$((n + 1)); printf '%s\n' "$w" > "$NEG/$n.md"
+  if [ -n "$(narrowing "$NEG/$n.md")" ]; then pass "narrowing check catches: $w"; else fail "narrowing check misses: $w"; fi
+done
+for w in 'Quoting the spec is one way to block, never a precondition for blocking.' 'Minor and nit findings: everything else is a follow-up.'; do
+  printf '%s\n' "$w" > "$NEG/ok.md"
+  if [ -z "$(narrowing "$NEG/ok.md")" ]; then pass "narrowing check leaves alone: $w"; else fail "narrowing check flags: $w"; fi
+done
 for f in agents/adversarial-reviewer.md skills/start/agents/adversarial-reviewer.md antigravity/agents/metaswarm-adversarial-reviewer.md \
   skills/orchestrated-execution/SKILL.md rubrics/external-tool-review-rubric.md skills/external-tools/rubrics/external-tool-review-rubric.md \
   commands/start-task.md; do has "$f" 'critical or major finding with `protects`'; done
+has "$GUIDE" 'The finding contract decides first'
+for f in rubrics/external-tool-review-rubric.md skills/external-tools/rubrics/external-tool-review-rubric.md; do
+  has "$f" 'no concrete, reachable trigger'
+done
 
 DONE=1
 echo "Results: $PASS passed, $FAIL failed"
