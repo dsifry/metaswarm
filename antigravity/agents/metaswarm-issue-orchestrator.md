@@ -262,6 +262,7 @@ For each work unit (respecting dependency graph):
   ├── npx eslint <changed-files>
   ├── npx vitest run
   ├── Verify file scope: git diff --name-only
+  ├── Doc snippets: run each changed doc command on a scratch copy of the input it reads, or in a scratch copy of the project when it reads none; one that calls a service, sends a request or changes state outside it gets bash -n only, with the placeholders filled in; a command the doc says refuses must refuse, except one that gets bash -n only: record that its refusal was not run, for the reviewer to check the guard by reading it; record results for the reviewer
   └── If ANY fails → back to Phase 3.1
 
   Phase 3.3: ADVERSARIAL REVIEW
@@ -344,6 +345,10 @@ Also report the signal fields (the guide defines them):
 ${themeLabels}
 (Round 1: none. From round 2 on these are the canonical theme labels from earlier rounds, labels only. Reuse one in `theme` when it fits; otherwise use a new short label.)
 
+## Snippet runs
+${snippetRuns}
+(The VALIDATE results for each changed doc command: command, input, how it was run, result. "none: no doc commands changed" when the diff changes none.)
+
 ## Confirmed Answers
 ${confirmedAnswers}
 (The current Confirmed list and open Assumptions (ids A1, A2, ...) from the design or plan's assumption ledger, copied verbatim. Use these ids in `assumption`.)
@@ -352,6 +357,7 @@ Do not mark a question `needs_user` when the Confirmed Answers above already ans
 
 ## Rules
 - Check EACH DoD item. Cite file:line evidence for PASS or expected-vs-found for FAIL.
+- Required check, doc snippets: cite the Snippet runs for each changed doc command; a command with no recorded run is a finding.
 - Any `blocker: yes` finding means overall FAIL. A critical or major finding without `protects` is advisory (`blocker: no`).
 - You have NO context from previous reviews. Judge fresh.
 - Report every finding with the 6 fields; minor/nit findings are recorded as follow-ups, not suggestions.

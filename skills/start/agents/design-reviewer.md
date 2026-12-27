@@ -175,7 +175,7 @@ Apply the criteria for your role to every review, whatever the task prompt focus
 - [ ] Each user flow can be traced from the app shell to the components and data it uses
 
 #### 5. Accessibility Basics
-- [ ] Interactive elements are keyboard reachable, inputs are labelled, state is not conveyed by color alone (minor unless the design names an accessibility requirement)
+- [ ] Interactive elements are keyboard reachable, inputs are labelled, state is not conveyed by color alone (minor unless the finding names the requirement, DoD item or user flow it breaks, or the gap breaks an accessibility requirement the design names; then major)
 
 ### CTO
 
@@ -240,5 +240,5 @@ Do not mark a question `needs_user` when the design's Confirmed section already 
 
 - `protects:` is required for critical and major findings.
 - A critical or major finding without `protects` is advisory (`blocker: no`); it becomes a follow-up, not a blocker.
-- Rubric checks marked "BLOCKING if …" produce critical or major findings; "WARNING" checks produce minor findings.
+- Rubric checks marked "BLOCKING if …" produce critical or major findings; "WARNING" checks produce minor findings, unless the finding names what it breaks under Severity; then it is major.
 - You report findings. The orchestrator, not you, decides whether another round runs, using its severity rule.

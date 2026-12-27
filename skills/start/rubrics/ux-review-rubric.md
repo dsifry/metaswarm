@@ -43,7 +43,7 @@ Do not mark a question `needs_user` when the design's Confirmed section already 
 - **Unjustified findings are advisory.** A critical or major finding that cannot name what it protects is advisory, not a blocker. It becomes a follow-up and does not cause NEEDS_REVISION.
 - **Mapping from the check tables below.** The tables keep their wording and are read as:
   - "BLOCKING if …" checks produce critical or major findings. They block only with `protects`. A rubric entry is not itself a requirement: `protects` names a DoD item, the spec, a credible user scenario, or a written project standard (CLAUDE.md, coding standards, lint or tsconfig settings).
-  - "WARNING" checks produce minor findings.
+  - "WARNING" checks produce minor findings, unless the finding names what it breaks under Severity; then it is major.
 - **Verdict.** NEEDS_REVISION only if at least one finding has `blocker: yes`; otherwise APPROVED.
 - **The reviewer reports; the orchestrator decides.** Whether a NEEDS_REVISION leads to another round, an advance or an escalation is decided by the gate's severity rule, not by the reviewer.
 
@@ -128,7 +128,7 @@ Do not mark a question `needs_user` when the design's Confirmed section already 
 | Inputs and icon buttons have labels | WARNING | Visible label or accessible name |
 | State is not conveyed by color alone | WARNING | Error text, not only a red border |
 
-Accessibility findings are minor unless the design names an accessibility requirement; then a gap that breaks it is BLOCKING with that requirement as `protects`.
+Accessibility findings follow the WARNING rule: minor, unless the finding names the requirement, DoD item or user scenario it breaks (for example a keyboard user who cannot complete a flow); then major. A gap that breaks an accessibility requirement the design names is BLOCKING with that requirement as `protects`.
 
 ---
 

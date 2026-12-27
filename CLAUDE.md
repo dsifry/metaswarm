@@ -50,10 +50,9 @@ Use the `visual-review` skill to take screenshots of web pages, presentations, o
 
 - **TDD is mandatory** — Write tests first, watch them fail, then implement
 - **100% test coverage required** — Lines, branches, functions, and statements. Enforced via `.coverage-thresholds.json` as a blocking gate before PR creation and task completion
-<!-- TODO: Update these commands for your project's test runner -->
-- Test command: `npm test`
-- Coverage command: `npm run test:coverage`
-- An installed metaswarm plugin puts its own `bin/` on PATH, and an older copy there takes precedence over this repo's `bin/` (for example `test-adapter-common.sh` "find_ms_bin finds bin/ beside the adapters" fails). Remove that directory (`~/.claude/plugins/cache/metaswarm-marketplace/metaswarm/<version>/bin`) from PATH before `npm test` and the coverage command; CI has no plugin installed
+- Test and coverage command: the `enforcement.command` in `.coverage-thresholds.json` (every `tests/*/test-*.sh` suite, then `tests/lib/coverage-gate.sh`, then `node lib/sync-resources.js --check`). This repo defines no `npm test` script
+- An installed metaswarm plugin puts its own `bin/` on PATH, and an older copy there takes precedence over this repo's `bin/` (for example `test-adapter-common.sh` "find_ms_bin finds bin/ beside the adapters" fails). Remove that directory (`~/.claude/plugins/cache/metaswarm-marketplace/metaswarm/<version>/bin`) from PATH before running the enforcement command; CI has no plugin installed
+- When test files run in parallel, give each its own `TMPDIR`: the adapter tests check that no temp dir is left behind and fail on another test's files
 
 ## Coverage
 
@@ -229,9 +228,7 @@ Development patterns and standards are documented in `guides/`:
 
 ## Code Quality
 
-<!-- TODO: Update these for your project's language and tools -->
-- TypeScript strict mode, no `any` types
-- ESLint + Prettier
+- The bash test suites under `tests/` and `node lib/sync-resources.js --check` (mirrored copies match their sources) are the quality gates; this repo has no TypeScript, ESLint or Prettier config
 - All quality gates must pass before PR creation
 
 ## Key Decisions

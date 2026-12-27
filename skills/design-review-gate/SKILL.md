@@ -497,7 +497,7 @@ Read and follow `./rubrics/ux-review-rubric.md`: it is the single source of the 
 - [ ] Each user flow can be traced from the app shell to the components and data it uses
 
 ### 5. Accessibility Basics
-- [ ] Interactive elements are keyboard reachable, inputs are labelled, state is not conveyed by color alone (minor unless the design names an accessibility requirement)
+- [ ] Interactive elements are keyboard reachable, inputs are labelled, state is not conveyed by color alone (minor unless the finding names the requirement, DoD item or user flow it breaks, or the gap breaks an accessibility requirement the design names; then major)
 
 ${sharedFindingRules}
 

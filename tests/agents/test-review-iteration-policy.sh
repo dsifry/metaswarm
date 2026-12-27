@@ -232,7 +232,7 @@ for r in "${CONTRACT_RUBRICS[@]}"; do
   assert_in "$r: mapping from check tables" "$R" \
     '"BLOCKING if …" checks produce critical or major findings' \
     'They block only with `protects`' \
-    '"WARNING" checks produce minor findings'
+    '"WARNING" checks produce minor findings, unless the finding names what it breaks under Severity; then it is major.'
   assert_in "$r: unjustified findings are advisory" "$R" 'advisory'
   assert_in "$r: references the guide (plugin root and skill-relative path)" "$R" "$RUBRIC_GUIDE_REF"
   V="$(section "$REPO_ROOT/$r" '^## Verdict')"
@@ -1007,6 +1007,159 @@ done
 assert_in "rubrics/adversarial-review-rubric.md: no-any row blocks only when the project states it" \
   "$(grep -F '| No `any` types |' "$REPO_ROOT/rubrics/adversarial-review-rubric.md")" 'BLOCKING when the project states it' \
   "\`protects\` cites the project's rule" 'Without one, the finding is advisory'
+
+# ---------------------------------------------------------------------------
+echo "Issue #161: severity by consequence"
+# ---------------------------------------------------------------------------
+SEV="$(section "$GUIDE" '^### Severity')"
+POL="$(section "$GUIDE" '^## Policy')"
+assert_in "guide: Severity rates consequence" "$SEV" \
+  'rates what happens when the defect fires, not how likely it is'
+assert_in "guide: critical defined" "$SEV" '- **critical**:' 'data loss' 'secret' 'bypassed' 'cannot be undone'
+assert_in "guide: major defined" "$SEV" '- **major**:' 'not met as written' 'only within one process' \
+  'a spec example fails' 'input that an earlier spec showed working is rejected' \
+  'states something false' 'retry, restart, resume, rollback' 'would still pass with the behaviour removed'
+assert_in "guide: minor and nit defined" "$SEV" '- **minor**:' 'behaviour is as required' '- **nit**:'
+assert_in "guide: likelihood never lowers severity" "$SEV" \
+  'Likelihood and mitigation never lower severity' 'in the description'
+assert_in "guide: protects first" "$SEV" 'Fill `protects` first' 'never minor'
+assert_in "guide: earlier specs stay in force" "$SEV" \
+  'A requirement from an earlier spec, issue or brief for the same work stays a stated requirement until a later one changes it.'
+assert_in "guide: Do not expand list is the orchestrator's" "$POL" \
+  'applied only by the orchestrator, in the overengineering check (rule line 5)' 'not a severity test'
+assert_in "guide: recovery-path tie-break" "$POL" 'is a recovery path, not a theoretical state'
+assert_in "guide: WARNING mapping defers to Severity" "$(cat "$GUIDE")" \
+  '"WARNING" checks produce minor findings, unless the finding names what it breaks under Severity; then it is major.'
+assert_in "mirror: orchestrated-execution guide carries Severity" \
+  "$(section "$REPO_ROOT/skills/orchestrated-execution/guides/delivery-scope.md" '^### Severity')" \
+  'rates what happens when the defect fires, not how likely it is'
+
+# ---------------------------------------------------------------------------
+echo "Issue #161: severity in reviewer files"
+# ---------------------------------------------------------------------------
+SEV_FILES=(
+  rubrics/adversarial-review-rubric.md
+  agents/adversarial-reviewer.md
+  skills/start/agents/adversarial-reviewer.md
+  rubrics/external-tool-review-rubric.md
+)
+GUIDE_SEV_LINES=()
+while IFS= read -r l; do GUIDE_SEV_LINES+=("$l"); done < <(
+  { grep -E '^- \*\*(critical|major|minor|nit)\*\*:' "$GUIDE"
+    grep -E '^Likelihood and mitigation never lower severity' "$GUIDE"
+    grep -E '^Fill `protects` first' "$GUIDE"; } )
+[ "${#GUIDE_SEV_LINES[@]}" -eq 6 ] && pass "guide: 6 severity lines extracted" || fail "guide: 6 severity lines extracted (got ${#GUIDE_SEV_LINES[@]})"
+EARLIER='A requirement from an earlier spec, issue or brief for the same work stays a stated requirement until a later one changes it.'
+DO_NOT_EXPAND='The "Do not expand" list in the guide is applied only by the orchestrator, in the overengineering check (rule line 5). Do not rate a finding minor because it seems theoretical, an edge case or hardening.'
+VERDICT_NOTE='The Verdict cell is PASS or FAIL only. A qualifier ("partly", "within one process", "with a gap") means FAIL, with a major finding that protects that item.'
+# outside_fence <file> <fixed-string>: succeeds when the string is on a line outside any code fence
+outside_fence() {
+  awk -v s="$2" '/^```/ { f = !f; next } !f && index($0, s) { found = 1 } END { exit !found }' "$1"
+}
+for r in "${SEV_FILES[@]}"; do
+  for l in "${GUIDE_SEV_LINES[@]}"; do
+    if grep -qxF -- "$l" "$REPO_ROOT/$r"; then pass "$r: carries guide line '${l:0:40}'"; else fail "$r: missing guide line '${l:0:40}'"; fi
+  done
+  R="$(readf "$r")"
+  assert_in "$r: earlier specs stay in force" "$R" "$EARLIER"
+  assert_in "$r: Do not expand list is the orchestrator's" "$R" "$DO_NOT_EXPAND"
+  assert_in "$r: Verdict-cell note" "$R" "$VERDICT_NOTE"
+  if outside_fence "$REPO_ROOT/$r" "$VERDICT_NOTE"; then pass "$r: Verdict-cell note is after the template fence"; else fail "$r: Verdict-cell note is after the template fence"; fi
+done
+for r in agents/adversarial-reviewer.md skills/start/agents/adversarial-reviewer.md; do
+  assert_in "$r: Severity heading inside Finding Contract" "$(section "$REPO_ROOT/$r" '^### Finding Contract')" '#### Severity' 'Fill `protects` first'
+done
+assert_in "rubric: Required checks note names the sibling-path protects" "$(readf rubrics/adversarial-review-rubric.md)" \
+  '`protects` is the behaviour the change adds or fixes, on the sibling path' \
+  'An unhandled sibling path, a snippet that fails as written or a test that diverges from production is major.'
+assert_in "external-tool rubric: style issues are nit" "$(readf rubrics/external-tool-review-rubric.md)" 'Style issues are nit.'
+assert_not_in "external-tool rubric: old tail removed" "$(readf rubrics/external-tool-review-rubric.md)" 'non-critical concerns are minor or nit'
+# adversarial agent twin differs only in path prefixes
+if diff <(sed 's#\./##g' "$REPO_ROOT/skills/start/agents/adversarial-reviewer.md") <(sed 's#\./##g' "$REPO_ROOT/agents/adversarial-reviewer.md") >/dev/null; then
+  pass "adversarial-reviewer twin differs only in path prefixes"; else fail "adversarial-reviewer twin differs only in path prefixes"; fi
+WARN_NEW='unless the finding names what it breaks under Severity; then it is major'
+BAD=""
+while IFS= read -r f; do
+  case "$f" in docs/*|.claude/*) continue ;; esac
+  grep -qF 'checks produce minor findings' "$REPO_ROOT/$f" || continue
+  grep -qF "$WARN_NEW" "$REPO_ROOT/$f" || BAD="$BAD $f"
+done < <(git -C "$REPO_ROOT" ls-files '*.md')
+[ -z "$BAD" ] && pass "every file with the WARNING mapping carries the Severity exception" || fail "WARNING mapping lacks Severity exception in:$BAD"
+assert_not_in "plan-review-gate SKILL: WARNING mapping is not a bare follow-up" "$(readf skills/plan-review-gate/SKILL.md)" 'major, recorded as follow-ups'
+assert_in "plan-review-gate SKILL: WARNING mapping" "$(readf skills/plan-review-gate/SKILL.md)" \
+  '"WARNING" checks produce minor findings, recorded as follow-ups, unless the finding names what it breaks under Severity; then it is major.'
+
+# ---------------------------------------------------------------------------
+echo "Cycle: run doc snippets before PASS (#151)"
+# ---------------------------------------------------------------------------
+RUB_ADV="$(readf rubrics/adversarial-review-rubric.md)"
+SNIP_ROW="$(grep -F '| Doc shell snippets |' <<<"$RUB_ADV" || true)"
+assert_in "rubric: Doc shell snippets row" "$SNIP_ROW" \
+  'any doc or runbook' 'a scratch copy of the real input' 'bash -n' 'placeholders filled in' \
+  'states how each snippet was run' 'A snippet that was only read is a finding' 'read-only'
+assert_in "rubric: Doc shell snippets row keeps existing rules" "$SNIP_ROW" '| Doc shell snippets | BLOCKING' 'fresh shell' 'separate blocks'
+OE_FILE=skills/orchestrated-execution/SKILL.md
+P2="$(section "$REPO_ROOT/$OE_FILE" '^### Phase 2: VALIDATE')"
+assert_in "orchestrated-execution: Phase 2 runs doc snippets" "$P2" 'Doc snippets' 'scratch copy' 'hand the results to the reviewer' 'bash -n'
+SPAWN_OE="$(between "$OE_FILE" '**Reviewer spawn template**' '**Security work units.**')"
+assert_in "orchestrated-execution: reviewer template has Snippet runs" "$SPAWN_OE" '## Snippet runs' 'none: no doc commands changed' 'Required check, doc snippets:'
+assert_in "orchestrated-execution: transition rule 2 lists doc snippets" "$(between "$OE_FILE" '2. **VALIDATE → REVIEW**' '3. **REVIEW')" 'Doc snippets'
+assert_in "orchestrated-execution: External review paragraph sits between Security work units and Phase 3 outcomes" \
+  "$(between "$OE_FILE" '**Security work units.**' '**Phase 3 outcomes:**')" '**External review.**' 'append the Snippet runs to the spec file'
+for io in agents/issue-orchestrator.md skills/start/agents/issue-orchestrator.md; do
+  assert_in "$io: Phase 3.2 runs doc snippets" "$(between "$io" 'Phase 3.2: VALIDATE' 'Phase 3.3')" 'Doc snippets'
+  assert_in "$io: reviewer template has Snippet runs" "$(between "$io" '**Adversarial Reviewer spawn template**' '**Critical orchestrator rules')" '## Snippet runs' 'Required check, doc snippets:'
+done
+for ext in rubrics/external-tool-review-rubric.md skills/external-tools/rubrics/external-tool-review-rubric.md; do
+  assert_in "$ext: read-only snippet line" "$(readf "$ext")" 'used the method' 'major finding' 'not run' 'scratch copy of the project' 'placeholders filled in' 'a success where a refusal was required' 'refusal was not run' 'the guard by reading it'
+done
+for rub in rubrics/adversarial-review-rubric.md skills/start/rubrics/adversarial-review-rubric.md skills/orchestrated-execution/rubrics/adversarial-review-rubric.md; do
+  ROW="$(grep -F '| Doc shell snippets |' "$REPO_ROOT/$rub" || true)"
+  assert_in "$rub: snippet row covers no-input, method check, no Snippet runs" "$ROW" 'scratch copy of the project' 'used the method' 'major finding' 'not run' 'changes state outside'
+done
+assert_in "external-tools SKILL: Review appends Snippet runs to the spec file" "$(section "$REPO_ROOT/skills/external-tools/SKILL.md" '^### Review')" '## Snippet runs' 'to the spec file' 'none: no doc commands changed'
+
+# The run rule must agree everywhere: a scratch-copy run is allowed only when the command
+# calls no service, sends no request and changes no state outside the scratch copy.
+rule_excludes() { grep -qF 'calls a service' <<<"$1" && grep -qF 'sends a request' <<<"$1" && grep -qF 'changes state outside' <<<"$1"; }
+if rule_excludes "$SNIP_ROW"; then pass "rubric: run rule names the service/request exclusion"; else fail "rubric: run rule names the service/request exclusion"; fi
+if rule_excludes "$(grep -F '6. **Doc snippets.**' <<<"$P2")"; then pass "orchestrated-execution: step 6 names the exclusion"; else fail "orchestrated-execution: step 6 names the exclusion"; fi
+for io in agents/issue-orchestrator.md skills/start/agents/issue-orchestrator.md; do
+  if rule_excludes "$(grep -F 'Doc snippets:' "$REPO_ROOT/$io")"; then pass "$io: Doc snippets line names the exclusion"; else fail "$io: Doc snippets line names the exclusion"; fi
+done
+OLD_RULE='on a scratch copy of the real input when it reads one, otherwise `bash -n`'
+if rule_excludes "$OLD_RULE"; then fail "negative: old rubric wording is caught"; else pass "negative: old rubric wording is caught"; fi
+NO_STATE='a command that calls a service, sends a request is only checked with bash -n'
+if rule_excludes "$NO_STATE"; then fail "negative: missing outside-state restriction is caught"; else pass "negative: missing outside-state restriction is caught"; fi
+assert_in "orchestrated-execution: step 6 covers no-input commands" "$(grep -F '6. **Doc snippets.**' <<<"$P2")" 'scratch copy of the project' 'passes only when it refuses' 'refusal was not run'
+for io in agents/issue-orchestrator.md skills/start/agents/issue-orchestrator.md; do
+  assert_in "$io: Doc snippets line covers no-input and placeholders" "$(grep -F 'Doc snippets:' "$REPO_ROOT/$io")" 'scratch copy of the project' 'placeholders filled in'
+done
+for ux in rubrics/ux-review-rubric.md skills/start/rubrics/ux-review-rubric.md skills/design-review-gate/rubrics/ux-review-rubric.md; do
+  assert_in "$ux: accessibility follows the WARNING rule" "$(readf "$ux")" 'Accessibility findings follow the WARNING rule'
+  assert_not_in "$ux: no old accessibility exception" "$(readf "$ux")" 'Accessibility findings are minor unless'
+done
+for dr in agents/design-reviewer.md skills/start/agents/design-reviewer.md skills/design-review-gate/SKILL.md antigravity/agents/metaswarm-design-reviewer.md; do
+  assert_in "$dr: accessibility checklist names the user flow" "$(readf "$dr")" 'requirement, DoD item or user flow it breaks' 'accessibility requirement the design names'
+done
+assert_in "external-tools SKILL: caller runs not-run commands before PASS" "$(section "$REPO_ROOT/skills/external-tools/SKILL.md" '^### Review')" 'listed as not run' 'the review does not pass'
+for ux in rubrics/ux-review-rubric.md skills/start/rubrics/ux-review-rubric.md skills/design-review-gate/rubrics/ux-review-rubric.md; do
+  assert_in "$ux: accessibility names requirement, DoD item or scenario" "$(readf "$ux")" 'requirement, DoD item or user scenario it breaks'
+done
+# Every "refuses" rule must carry the bash -n exception (a bash -n-only command cannot show a refusal).
+for f in agents/issue-orchestrator.md skills/start/agents/issue-orchestrator.md antigravity/agents/metaswarm-issue-orchestrator.md skills/external-tools/SKILL.md skills/orchestrated-execution/SKILL.md rubrics/external-tool-review-rubric.md skills/external-tools/rubrics/external-tool-review-rubric.md; do
+  while IFS= read -r line; do
+    if grep -qF 'refusal was not run' <<<"$line"; then pass "$f: refusal rule has the bash -n exception"; else fail "$f: refusal rule has the bash -n exception: ${line:0:80}"; fi
+  done < <(grep -E 'doc says (it|the command)? ?refuses' "$REPO_ROOT/$f")
+done
+for f in skills/external-tools/SKILL.md rubrics/external-tool-review-rubric.md skills/external-tools/rubrics/external-tool-review-rubric.md rubrics/adversarial-review-rubric.md skills/start/rubrics/adversarial-review-rubric.md skills/orchestrated-execution/rubrics/adversarial-review-rubric.md; do
+  assert_in "$f: a missing or wrong guard is a major finding" "$(readf "$f")" 'missing or wrong guard is a major finding'
+done
+assert_in "external-tools SKILL: refusal record only when the doc says it refuses" "$(readf skills/external-tools/SKILL.md)" 'when the doc says it refuses, also record that its refusal was not run'
+neg='a command the doc says refuses must refuse; record results for the reviewer'
+if grep -qF 'refusal was not run' <<<"$neg"; then fail "negative: refusal rule without the exception is caught"; else pass "negative: refusal rule without the exception is caught"; fi
+assert_in "orchestrated-execution: transition rule 2 says checked, not only run" "$(between skills/orchestrated-execution/SKILL.md '2. **VALIDATE → REVIEW**' '3. **REVIEW')" 'Doc snippets checked under Phase 2 step 6'
+assert_in "external-tools SKILL: Snippet runs records how it was run" "$(section "$REPO_ROOT/skills/external-tools/SKILL.md" '^### Review')" 'how it was run'
 
 echo ""
 echo "Results: $PASS passed, $FAIL failed"
