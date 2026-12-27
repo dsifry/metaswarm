@@ -114,6 +114,10 @@ After all work units pass final review but BEFORE creating the PR, run `$self-re
 - **ALWAYS** follow TDD -- write tests first, watch them fail, then implement
 - **STAY** within declared file scope
 
+### Dispatching Agents on Codex
+
+On Codex, dispatch every agent that a skill, command or guide calls for with `spawn_agent`, and **pass `fork_turns="none"`** for each reviewer, blind reader and researcher. The default copies your whole conversation into the new agent, so its reading would not be independent. Put what it needs in `message`: the role file, the task, the paths and the spec, without your own interpretation. Only a few agents can be active at once: run a larger gate in waves and never drop a reviewer. Details: `skills/start/references/codex-tools.md` in the metaswarm plugin.
+
 ### Delivery Scope & Review Iteration
 
 Block delivery only for a credible normal-usage failure, a missing or contradictory requirement, a broken key happy path, or an important error or recovery-path failure. Every review finding carries a `severity` (critical/major/minor/nit); to block, a critical/major finding must also name what it `protects` (a user scenario, requirement or DoD item). Findings without `protects` are advisory, not blockers. After each review round the orchestrator decides whether to iterate, advance, clarify or escalate:

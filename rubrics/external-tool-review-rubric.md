@@ -109,6 +109,20 @@ When the change documents or depends on an outside service's behaviour (vendor p
 
 **Doc snippets.** You are read-only: for each doc or runbook command the change adds or edits, cite the `## Snippet runs` section of the spec and check that each record used the method the run rule requires (a run on a scratch copy of its input or in a scratch copy of the project; `bash -n` with the placeholders filled in only for a command that calls a service, sends a request or changes state outside the scratch copy) and shows the outcome the doc states: success, or a refusal where the doc says the command refuses. A `bash -n` record shows only that a command parses: for a `bash -n`-only command the doc says refuses, the record says the refusal was not run, and you check the guard by reading it; a missing or wrong guard is a major finding. A wrong method, an unexpected failure, a success where a refusal was required, or a changed command with no record is a major finding. If the spec has no `## Snippet runs` section, list each changed command as not run, for the caller to run before PASS.
 
+### 7. Spec Fidelity
+
+Apply this when the specification describes behaviour. "Earlier specs" are the ones the project already implements: they come with the specification, or are saved in the project (usually `docs/specs/`). If an earlier spec is mentioned but you were not given it, say so in the summary.
+
+First, before you read the diff, read the specs and list the behaviour you expect: the result for each rule, what happens on each kind of bad input, and any contradictions. Then compare the code with your list. A comment or test that explains a difference does not settle it.
+
+- [ ] **Earlier input still works.** Take each example command, file and value from the earlier specs and follow it through the new code. BLOCKING if input that an earlier spec showed working is now rejected or gives other output, and no statement in a later spec says so. When a later spec makes a field required, input without the field is an error from then on, but an old value in that field stays valid.
+- [ ] **Earlier rules still hold.** BLOCKING if the change breaks a rule that an earlier spec states and no later statement changes it. An example alone does not repeal a stated rule: report the conflict.
+- [ ] **Examples are matched in full.** Output has every field and the layout that the examples show, and each feature works with each variant that the spec offers.
+- [ ] **Contradictions are settled by the whole spec.** Where statements conflict, prefer the reading that breaks the fewest of them, error rules and stopping conditions included.
+- [ ] **Messages use the spec's words** for the condition, the field and the kind of value. Do not demand wording that the spec does not contain.
+
+**What blocks.** A finding about behaviour is `blocker: yes` only if it quotes the statement or example that the program breaks, on an input of a kind the spec describes. Put the quote in `protects`, and the input with the expected and actual result in `evidence`. A crash, lost data or a regression on such an input counts too. Everything else is a follow-up with `blocker: no`: input that nobody asked for, rare failures the spec does not mention, and style. This does not narrow section 5: a real security hole stays blocking.
+
 ## Evidence Requirements
 
 Every finding, whatever its severity, MUST include the six contract fields:

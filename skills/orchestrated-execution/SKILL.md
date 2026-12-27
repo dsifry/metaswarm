@@ -105,6 +105,12 @@ If the plan includes a user interface:
 - [ ] Graceful degradation specified for when credentials are missing
 - [ ] `.env.example` includes all required env vars
 
+### Spec Conflicts Checklist
+- [ ] Statements and examples in the spec that cannot both hold are listed, with quotes
+- [ ] Each one is settled with the readings table in [`./guides/spec-fidelity.md`](./guides/spec-fidelity.md) (rule 1), and the input that tells the readings apart is a DoD item
+- [ ] The spec is saved word for word in the project, and rules stated in the saved specs from earlier work still hold unless a quoted statement changes them (rule 6)
+- [ ] Each example in the spec is a DoD item, unabridged, and the examples kept from earlier specs still pass unedited unless a quoted statement changes them; each field the examples show and each error condition is checked in a real run (rule 3 and rule 6)
+
 ### Completeness Checklist
 - [ ] All human checkpoints from the spec are included
 - [ ] All features from the spec have at least one work unit
@@ -248,6 +254,8 @@ ${gateCommands.join('\n')}
 - NEVER suppress linter/type errors with eslint-disable, @ts-ignore, or as any
 - NEVER skip tests or claim "tests pass" without actually running them
 - Quote the user's own words verbatim; never restate them as a stronger requirement.
+- Name conditions, fields and kinds of value in errors and output as the spec names them; do not use synonyms.
+- If the spec contradicts itself, stop and report the quotes, the readings and an input that tells them apart. Do not pick silently.
 - Send exactly one final report, then stop; leave no background monitors running.
 ```
 
@@ -285,6 +293,8 @@ done
 
 6. **Doc snippets.** When the diff adds or edits commands in docs or runbooks a human will paste, run each one on a scratch copy of the input it reads, or in a scratch copy of the project when it reads none; check any that calls a service, sends a request or changes state outside the scratch copy with `bash -n` (placeholders filled in) instead of running it. Record the command, the input, how it was run and the result, and hand the results to the reviewer. A snippet that fails unexpectedly, or does something other than what the doc says, is a VALIDATE failure; a command the doc says refuses passes only when it refuses, except one that gets only `bash -n`: record that its refusal was not run, for the reviewer to check the guard by reading it.
 
+**Clean run.** When the work unit completes something users run, also run it from a clean copy of the project, exactly as committed (rule 4 of [`./guides/spec-fidelity.md`](./guides/spec-fidelity.md)): one success and one failure, reading all of stdout and stderr. Output caused by the workflow's own files is a VALIDATION FAIL.
+
 **Phase 2 outcomes:**
 
 - **All gates pass** → proceed to Phase 3
@@ -312,7 +322,7 @@ When the host is `antigravity`, bracket this dispatch with the read-only change 
 **Orchestrator actions:**
 
 1. Spawn a **new** review subagent in adversarial mode (role type `roleType("adversarial-reviewer")`)
-2. Pass: the spec, the DoD items, and the diff (NOT the coding subagent's self-assessment)
+2. Pass: the spec verbatim, the DoD items, and the diff command (NOT the coding subagent's self-assessment, and NOT the author's interpretation of unclear parts; see rule 2 of [`./guides/spec-fidelity.md`](./guides/spec-fidelity.md))
 3. The reviewer checks each DoD item with evidence (file:line references)
 
 **Reviewer spawn template** (role type `roleType("adversarial-reviewer")`):
@@ -361,6 +371,7 @@ ${confirmedAnswers}
 (The current Confirmed list and open Assumptions (ids A1, A2, ...) from the design or plan's assumption ledger, copied verbatim. Use these ids in `assumption`. Quote the user's own words verbatim; never restate them as a stronger requirement.)
 
 ## Rules
+- First, before you open the diff, the code or the tests: read the spec and write the Expected Behaviour section from it alone. Then compare the code with it. A difference is a finding even when a comment or test explains it.
 - Check EACH DoD item. Cite file:line evidence for PASS or expected-vs-found for FAIL.
 - Required check, sibling paths: for every fix or new behaviour, check the paths that handle the same data or event (replay or recovery after restart, resume, retry, rollback, restore).
 - Required check, production wiring: tests must exercise the production constants and wiring, not a hand-built config that differs from production.
@@ -381,6 +392,8 @@ ${confirmedAnswers}
 - **PASS** (no `blocker: yes` finding) → proceed to Phase 4; file any minor/nit findings as follow-ups
   - Before committing, check any UNVERIFIABLE external claims the review listed against the official docs, or file each as a follow-up (see [`./guides/delivery-scope.md`](./guides/delivery-scope.md)).
 - **FAIL** (at least one `blocker: yes` finding) → apply the severity rule in [On FAIL](#on-fail-mandatory-re-review-protocol): iterate (return to Phase 1 with the failure report), clarify (stop and ask the user) or escalate
+
+**Disagreement about the spec's meaning.** When a finding rests on a different reading of the spec, do not settle it yourself. Ask the user, or get a third reading when nobody can answer, as described in rule 2 of [`./guides/spec-fidelity.md`](./guides/spec-fidelity.md).
 
 **Fresh reviewer rule:** On re-review after FAIL, the orchestrator MUST spawn a **new** review subagent (role type `roleType("adversarial-reviewer")`). Never pass previous findings to the new reviewer. Never reuse the same reviewer instance. This prevents anchoring bias and ensures independent verification.
 
@@ -469,6 +482,7 @@ after each review round (round = 1, 2, ...):
   7. otherwise                           → fix blockers, re-validate, FRESH review
 ```
 
+- **What blocks when there is a written spec.** A finding about behaviour is `blocker: yes` only if it quotes the statement or example that the program breaks, on an input of a kind the spec describes (rule 2 of [`./guides/spec-fidelity.md`](./guides/spec-fidelity.md)). Other findings are follow-ups, and fixing a small one does not call for another round.
 - **Single reviewer.** Phase 3 has one reviewer per work unit, so "≥2 independent reviewers" is false. Reviewers of other work units running in parallel don't count.
 - **Overengineering check (line 5).** Signals include repeated review/fix cycles without a new user-visible risk, tests for states the real storage or API cannot produce, and validation growing faster than the feature. Restate the work unit's DoD, re-classify each open blocker, and escalate only if one still names a credible scenario; otherwise downgrade them to follow-ups and commit.
 - **Malformed output.** A FAIL whose findings lack the 6 fields is re-requested once in the contract format, then escalated with the raw output. It is never treated as PASS. A blocker that lacks `needs_user` or `origin` gets one re-request too; if they are still missing they are treated as unknown, which triggers nothing. A review without a `Criteria applied:` line is re-requested once too; if it is still missing, it is accepted and the gap becomes a follow-up, so it never blocks (see the guide).

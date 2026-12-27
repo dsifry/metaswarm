@@ -12,6 +12,8 @@ triggers:
 ---
 On Antigravity this skill is longer than the loader shows: read the full file at `~/.gemini/config/plugins/metaswarm/skills/start/SKILL.md` before acting (if that path is missing, take the `path` of the plugin named `metaswarm` from `agy plugin list --json`).
 
+On Codex, dispatch every agent that a skill, command or guide calls for with `spawn_agent`, and **pass `fork_turns="none"`** for each reviewer, blind reader and researcher. The default copies your whole conversation into the new agent, so its reading would not be independent. Put what it needs in `message`: the role file, the task, the paths and the spec, without your own interpretation. Only a few agents can be active at once: run a larger gate in waves and never drop a reviewer. Details: `skills/start/references/codex-tools.md` in the metaswarm plugin.
+
 # BEADS Multi-Agent Orchestration Skill
 
 This skill coordinates a swarm of specialized AI agents to autonomously handle GitHub Issues from creation to merged PR.

@@ -80,6 +80,7 @@ metaswarm ships 8 development guides in the `guides/` directory. These are refer
 | **Worktree Development** | `guides/worktree-development.md` | Parallel development with git worktrees, port allocation, conflict detection |
 | **Build Validation** | `guides/build-validation.md` | Pre-push checks, CI pipeline, build verification, release readiness |
 | **Delivery Scope** | `guides/delivery-scope.md` | Review severity rule: the finding contract, what blocks delivery, when to iterate, advance, clarify or escalate |
+| **Spec Fidelity** | `guides/spec-fidelity.md` | Settling spec contradictions, blind-first review, spec vocabulary, clean-copy runs, keeping spec examples as tests, when ambiguity adds a review |
 | **Workflow Enforcement** | `guides/workflow-enforcement.md` | When the Design and Plan Review Gates trigger, the execution method choice, superpowers version support |
 
 ## Choosing a Workflow

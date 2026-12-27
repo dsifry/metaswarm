@@ -99,6 +99,16 @@ for tmpl in AGENTS.md AGENTS-append.md; do
   fi
 done
 
+# 7b. Codex starts reviewers fresh: the rule is where Codex always reads it, and in its tool notes
+for f in templates/AGENTS.md templates/AGENTS-append.md skills/setup/templates/AGENTS.md \
+  skills/setup/templates/AGENTS-append.md skills/start/SKILL.md skills/start/references/codex-tools.md; do
+  if grep -q 'fork_turns="none"' "$ROOT/$f" 2>/dev/null; then
+    pass "$f says to start reviewers fresh"
+  else
+    fail "$f does not say to start reviewers fresh"
+  fi
+done
+
 # 8. Symlink creation dry run
 TMP_DIR=$(mktemp -d)
 # bash 3.2 exits with the EXIT trap's status (0) when `set -u` aborts the script,

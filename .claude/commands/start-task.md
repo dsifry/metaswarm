@@ -65,6 +65,9 @@ Consider:
 - Impact on existing functionality
 - Testing requirements
 - Integration points
+- Whether the spec contradicts itself or leaves room for two readings a user would notice
+
+**If there is a written spec, read it for conflicts first.** Settle each one with the table in rule 1 of the metaswarm plugin's `guides/spec-fidelity.md`, not with the first reading that explains an example. Size does not decide this: a one-file change with an ambiguous spec still gets a blind review (rule 5).
 
 Then ask the user to confirm your assessment:
 
@@ -146,6 +149,11 @@ If user confirms it's a simple task:
 - [ ] Make the change following existing patterns
 - [ ] Write/update tests if logic changes
 - [ ] Run tests, lint, and build
+- [ ] If there is a written spec: check that errors and output use the spec's own terms, including older messages that this spec now names (rule 3 of `guides/spec-fidelity.md`). Trigger each error condition and fill in the table of conditions, spec words and printed messages
+- [ ] If there is a written spec: save it word for word in the project, and check the change against the saved specs from earlier work. Keep each of its examples as a test, unabridged. If the program already has examples from earlier specs, run them unedited first; one that fails is a regression unless this spec clearly says that it changes. Fill in the table of output fields from real runs, and reject input that leaves out a field this spec calls required (rule 6)
+- [ ] If a review ran: run another only after fixing a finding that quotes a spec statement the program breaks (rule 2)
+- [ ] If the change affects a program that users run: run it from a clean copy, exactly as committed, for one success and one failure, and read all of stdout and stderr (rule 4)
+- [ ] If the spec was contradictory or you chose between readings: get one blind review from a fresh adversarial reviewer (rules 2 and 5). Give it the spec, the DoD and the diff command, not your interpretation. If you and the reviewer read the spec differently, ask the user, or get a third reading when nobody can answer; do not decide it yourself (rule 2)
 - [ ] Run `/self-reflect` before the PR: its instruction review (Step 7) is required and never skipped. Commit the knowledge-base updates and the approved instruction edits on this branch
 - [ ] Create simple PR with clear description
 

@@ -24,6 +24,10 @@ Codex discovers skills by their SKILL.md `name` field. Invoke with `$name` synta
 | `$plan-review-gate` | Adversarial plan review (3 reviewers) |
 | `$self-reflect` | Extract learnings and review instructions at the end of every round of work, before the PR |
 
+### Dispatching Agents on Codex
+
+On Codex, dispatch every agent that a skill, command or guide calls for with `spawn_agent`, and **pass `fork_turns="none"`** for each reviewer, blind reader and researcher. The default copies your whole conversation into the new agent, so its reading would not be independent. Put what it needs in `message`: the role file, the task, the paths and the spec, without your own interpretation. Only a few agents can be active at once: run a larger gate in waves and never drop a reviewer. Details: `skills/start/references/codex-tools.md` in the metaswarm plugin.
+
 ### Quality Gates
 
 - **Design Review Gate** -- 6-reviewer design review after a project-sized design doc is committed (`$design-review-gate`)

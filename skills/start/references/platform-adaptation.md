@@ -11,7 +11,7 @@ This reference documents how metaswarm skills adapt across Claude Code, Gemini C
 | Edit file | `Edit` tool | `edit_file` | `apply_diff` | `replace_file_content` |
 | Run shell | `Bash` tool | `run_shell` | `shell` | `run_command` |
 | Search files | `Glob` / `Grep` | `search_files` | `glob` / `grep` | `run_command` with `grep` / `find` |
-| Spawn subagent | `Task()` tool | Experimental sub-agents | Not available | `invoke_subagent` with a `metaswarm-<role>` agent |
+| Spawn subagent | `Task()` tool | Experimental sub-agents | `spawn_agent` (see `codex-tools.md`) | `invoke_subagent` with a `metaswarm-<role>` agent |
 | Invoke skill | `Skill` tool | `/extension:skill` | `$skill-name` | The skill by name |
 | Plan mode | `EnterPlanMode` | Not available | Not available | Not used |
 
@@ -31,12 +31,13 @@ Gemini CLI has experimental sub-agent support. When unavailable:
 - Adversarial review uses rubrics as structured checklists (the agent reviews its own work against the rubric criteria with explicit evidence requirements)
 - The quality of review is maintained through the rubric structure, not agent isolation
 
-### Codex CLI (Sequential Only)
+### Codex CLI (Full Support)
 
-Codex CLI has no subagent dispatch. All workflows run sequentially in-session:
-- Review gates become self-review against rubric checklists
-- The agent explicitly works through each rubric criterion, citing file:line evidence
-- Human review at checkpoints becomes more important as a compensating control
+Codex dispatches subagents with `spawn_agent` (checked with 0.180.0):
+- Review gates and adversarial review run as fresh agents, as on Claude Code
+- Pass `fork_turns="none"` to every reviewer: the default hands it the whole conversation, so it would not be a fresh reader
+- Codex limits how many agents run at once, so larger gates run in waves
+- The tool mapping is in `codex-tools.md`. If a Codex build has no `spawn_agent`, run the gates sequentially in-session against the rubrics
 
 ### Antigravity (Full Support)
 
