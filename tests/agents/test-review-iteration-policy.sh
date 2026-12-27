@@ -1152,6 +1152,10 @@ for f in agents/issue-orchestrator.md skills/start/agents/issue-orchestrator.md 
     if grep -qF 'refusal was not run' <<<"$line"; then pass "$f: refusal rule has the bash -n exception"; else fail "$f: refusal rule has the bash -n exception: ${line:0:80}"; fi
   done < <(grep -E 'doc says (it|the command)? ?refuses' "$REPO_ROOT/$f")
 done
+for f in skills/external-tools/SKILL.md rubrics/external-tool-review-rubric.md skills/external-tools/rubrics/external-tool-review-rubric.md rubrics/adversarial-review-rubric.md skills/start/rubrics/adversarial-review-rubric.md skills/orchestrated-execution/rubrics/adversarial-review-rubric.md; do
+  assert_in "$f: a missing or wrong guard is a major finding" "$(readf "$f")" 'missing or wrong guard is a major finding'
+done
+assert_in "external-tools SKILL: refusal record only when the doc says it refuses" "$(readf skills/external-tools/SKILL.md)" 'when the doc says it refuses, also record that its refusal was not run'
 neg='a command the doc says refuses must refuse; record results for the reviewer'
 if grep -qF 'refusal was not run' <<<"$neg"; then fail "negative: refusal rule without the exception is caught"; else pass "negative: refusal rule without the exception is caught"; fi
 assert_in "orchestrated-execution: transition rule 2 says checked, not only run" "$(between skills/orchestrated-execution/SKILL.md '2. **VALIDATE → REVIEW**' '3. **REVIEW')" 'Doc snippets checked under Phase 2 step 6'
