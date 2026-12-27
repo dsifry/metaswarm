@@ -253,7 +253,7 @@ For each work unit (respecting dependency graph):
   ├── npx eslint <changed-files>
   ├── npx vitest run
   ├── Verify file scope: git diff --name-only
-  ├── Doc snippets: run each changed doc command on a scratch copy of the input it reads, or in a scratch copy of the project when it reads none; one that calls a service, sends a request or changes state outside it gets bash -n only, with the placeholders filled in; a command the doc says refuses must refuse; record results for the reviewer
+  ├── Doc snippets: run each changed doc command on a scratch copy of the input it reads, or in a scratch copy of the project when it reads none; one that calls a service, sends a request or changes state outside it gets bash -n only, with the placeholders filled in; a command the doc says refuses must refuse, except one that gets bash -n only: record that its refusal was not run, for the reviewer to check the guard by reading it; record results for the reviewer
   └── If ANY fails → back to Phase 3.1
 
   Phase 3.3: ADVERSARIAL REVIEW

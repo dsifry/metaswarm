@@ -443,7 +443,7 @@ IMPLEMENT ──→ VALIDATE ──→ REVIEW ──→ COMMIT
    - Type checking passes
    - Lint passes
    - File scope respected
-   - Doc snippets run and recorded (when the diff changes doc commands)
+   - Doc snippets checked under Phase 2 step 6 (run, or `bash -n` only where the rule says) and recorded (when the diff changes doc commands)
 3. **REVIEW → COMMIT**: ONLY if adversarial review returns PASS, or rule line 5 downgraded every remaining blocker to a follow-up
 4. **FAIL → retry**: Fix the issue, then re-run the FAILED gate (not skip it)
 5. **Re-review after fix**: MUST spawn a FRESH reviewer (new `roleType("adversarial-reviewer")` instance, no memory)

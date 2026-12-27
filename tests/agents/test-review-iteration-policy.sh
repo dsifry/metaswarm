@@ -1146,6 +1146,15 @@ assert_in "external-tools SKILL: caller runs not-run commands before PASS" "$(se
 for ux in rubrics/ux-review-rubric.md skills/start/rubrics/ux-review-rubric.md skills/design-review-gate/rubrics/ux-review-rubric.md; do
   assert_in "$ux: accessibility names requirement, DoD item or scenario" "$(readf "$ux")" 'requirement, DoD item or user scenario it breaks'
 done
+# Every "refuses" rule must carry the bash -n exception (a bash -n-only command cannot show a refusal).
+for f in agents/issue-orchestrator.md skills/start/agents/issue-orchestrator.md antigravity/agents/metaswarm-issue-orchestrator.md skills/external-tools/SKILL.md skills/orchestrated-execution/SKILL.md rubrics/external-tool-review-rubric.md skills/external-tools/rubrics/external-tool-review-rubric.md; do
+  while IFS= read -r line; do
+    if grep -qF 'refusal was not run' <<<"$line"; then pass "$f: refusal rule has the bash -n exception"; else fail "$f: refusal rule has the bash -n exception: ${line:0:80}"; fi
+  done < <(grep -E 'doc says (it|the command)? ?refuses' "$REPO_ROOT/$f")
+done
+neg='a command the doc says refuses must refuse; record results for the reviewer'
+if grep -qF 'refusal was not run' <<<"$neg"; then fail "negative: refusal rule without the exception is caught"; else pass "negative: refusal rule without the exception is caught"; fi
+assert_in "orchestrated-execution: transition rule 2 says checked, not only run" "$(between skills/orchestrated-execution/SKILL.md '2. **VALIDATE → REVIEW**' '3. **REVIEW')" 'Doc snippets checked under Phase 2 step 6'
 assert_in "external-tools SKILL: Snippet runs records how it was run" "$(section "$REPO_ROOT/skills/external-tools/SKILL.md" '^### Review')" 'how it was run'
 
 echo ""
