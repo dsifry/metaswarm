@@ -128,7 +128,7 @@ Do not mark a question `needs_user` when the design's Confirmed section already 
 | Inputs and icon buttons have labels | WARNING | Visible label or accessible name |
 | State is not conveyed by color alone | WARNING | Error text, not only a red border |
 
-Accessibility findings follow the WARNING rule: minor, unless the finding names the user scenario it breaks (for example a keyboard user who cannot complete a flow); then major. A gap that breaks an accessibility requirement the design names is BLOCKING with that requirement as `protects`.
+Accessibility findings follow the WARNING rule: minor, unless the finding names the requirement, DoD item or user scenario it breaks (for example a keyboard user who cannot complete a flow); then major. A gap that breaks an accessibility requirement the design names is BLOCKING with that requirement as `protects`.
 
 ---
 

@@ -178,7 +178,7 @@ Apply the criteria for your role to every review, whatever the task prompt focus
 - [ ] Each user flow can be traced from the app shell to the components and data it uses
 
 #### 5. Accessibility Basics
-- [ ] Interactive elements are keyboard reachable, inputs are labelled, state is not conveyed by color alone (minor unless the finding names the user flow it breaks or the design names an accessibility requirement; then major)
+- [ ] Interactive elements are keyboard reachable, inputs are labelled, state is not conveyed by color alone (minor unless the finding names the requirement, DoD item or user flow it breaks; then major)
 
 ### CTO
 
