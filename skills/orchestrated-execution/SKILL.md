@@ -321,9 +321,10 @@ When the host is `antigravity`, bracket this dispatch with the read-only change 
 
 **Orchestrator actions:**
 
-1. Spawn a **new** review subagent in adversarial mode (role type `roleType("adversarial-reviewer")`)
-2. Pass: the spec verbatim, the DoD items, and the diff command (NOT the coding subagent's self-assessment, and NOT the author's interpretation of unclear parts; see rule 2 of [`./guides/spec-fidelity.md`](./guides/spec-fidelity.md)). The work unit is not committed yet, so first mark its new files with `git ls-files -z --others --exclude-standard -- <file scope> | xargs -0 sh -c '[ "$#" -eq 0 ] || git add -N -- "$@"' sh`. It marks only the scope's untracked files that exist, skips a scope file that was never created, and runs nothing when there is no new file. The template's `git diff main` then shows the uncommitted changes, new files included. If the marking command exits non-zero (for example, `.git/index.lock` is held), do not spawn the reviewer: wait, then run it again (after three failed tries, stop and escalate to the user), because the reviewer's diff omits unmarked new files
-3. The reviewer checks each DoD item with evidence (file:line references)
+1. The work unit is not committed yet, so first mark its new files with `git ls-files -z --others --exclude-standard -- <file scope> | xargs -0 sh -c '[ "$#" -eq 0 ] || git add -N -- "$@"' sh`. It marks only the scope's untracked files that exist, skips a scope file that was never created, and runs nothing when there is no new file. The template's `git diff main` then shows the uncommitted changes, new files included. If the marking command exits non-zero (for example, `.git/index.lock` is held), do not spawn the reviewer: wait, then run it again (after three failed tries, stop and escalate to the user), because the reviewer's diff omits unmarked new files
+2. Spawn a **new** review subagent in adversarial mode (role type `roleType("adversarial-reviewer")`)
+3. Pass: the spec verbatim, the DoD items, and the diff command (NOT the coding subagent's self-assessment, and NOT the author's interpretation of unclear parts; see rule 2 of [`./guides/spec-fidelity.md`](./guides/spec-fidelity.md)).
+4. The reviewer checks each DoD item with evidence (file:line references)
 
 **Reviewer spawn template** (role type `roleType("adversarial-reviewer")`):
 

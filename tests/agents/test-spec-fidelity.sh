@@ -300,6 +300,14 @@ for f in skills/orchestrated-execution/SKILL.md agents/issue-orchestrator.md ski
   has "$f" 'after three failed tries, stop and escalate to the user'
 done
 
+# New files are marked before the reviewer is spawned.
+before() { a=$(grep -nF -- "$2" "$1" | head -1 | cut -d: -f1); b=$(grep -nF -- "$3" "$1" | head -1 | cut -d: -f1)
+  if [ -n "$a" ] && [ -n "$b" ] && [ "$a" -lt "$b" ]; then pass "$1: '$2' comes before '$3'"; else fail "$1: '$2' must come before '$3'"; fi; }
+for f in agents/issue-orchestrator.md skills/start/agents/issue-orchestrator.md antigravity/agents/metaswarm-issue-orchestrator.md; do
+  before "$f" "Mark the work unit's new files" 'Spawn FRESH Code Review Agent'
+done
+before skills/orchestrated-execution/SKILL.md 'so first mark its new files' 'Spawn a **new** review subagent'
+
 DONE=1
 echo "Results: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

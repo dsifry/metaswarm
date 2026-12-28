@@ -266,10 +266,10 @@ For each work unit (respecting dependency graph):
   └── If ANY fails → back to Phase 3.1
 
   Phase 3.3: ADVERSARIAL REVIEW
-  ├── Spawn FRESH Code Review Agent (role type roleType("adversarial-reviewer")) in adversarial mode
   ├── Mark the work unit's new files (it is not committed yet; skips scope files never created):
   │     git ls-files -z --others --exclude-standard -- <file scope> | xargs -0 sh -c '[ "$#" -eq 0 ] || git add -N -- "$@"' sh
   │     If the marking command exits non-zero (for example, `.git/index.lock` is held), do not spawn the reviewer: wait, then run it again (after three failed tries, stop and escalate to the user); unmarked new files are missing from the diff
+  ├── Spawn FRESH Code Review Agent (role type roleType("adversarial-reviewer")) in adversarial mode
   ├── Pass: spec, DoD items, diff (git diff main -- <file scope>) (NOT coding subagent's self-assessment)
   ├── Reviewer checks each DoD item with file:line evidence
   ├── If PASS → Phase 3.4
