@@ -4,6 +4,8 @@
 # the reviewer writes expectations before reading the code, and the brief leaves out the author's reading.
 
 set -euo pipefail
+# A caller's exported repo variables must not point the fixture git commands at its repository.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
@@ -292,6 +294,11 @@ while IFS= read -r d; do [ -n "$d" ] && [ -d "$d" ] && rm -rf "${d:?}"; done < "
 rm -rf "${NR_:?}" "${TD:?}"
 # N6. No comma splice before the export snippet.
 hasnt "$GUIDE" 'filled in, this does it'
+
+# Marking retries are bounded: a stale index lock escalates instead of stalling.
+for f in skills/orchestrated-execution/SKILL.md agents/issue-orchestrator.md skills/start/agents/issue-orchestrator.md; do
+  has "$f" 'after three failed tries, stop and escalate to the user'
+done
 
 DONE=1
 echo "Results: $PASS passed, $FAIL failed"
