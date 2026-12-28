@@ -41,7 +41,7 @@ Do this once per disagreement, and only when the readings differ for a realistic
 
 A fresh reviewer can always find one more unusual case, so rounds need a reason.
 
-- A finding about behaviour that quotes the statement or example that the program breaks, with an input of a kind the spec describes and the result you saw, is `blocker: yes`: divergence from the written spec is at least major, with the quote in `protects`. A crash, lost data or a regression on such an input counts too.
+- A finding about behaviour that quotes the statement or example that the program breaks, with an input of a kind the spec describes and the result you saw, is `blocker: yes`: divergence from the written spec is at least major, with the quote in `protects`. A crash, lost data or a regression on such an input counts too. When two statements conflict, a quote of the one that rule 1 sets aside does not by itself make a blocker: report the contradiction (rule 1).
 - Quoting the spec is one way to block, never a precondition for blocking: any other critical or major finding with `protects` still blocks under the finding contract in `guides/delivery-scope.md`.
 - The finding contract decides first: a finding it makes a blocker stays one, even for input nobody asked for. Other findings are follow-ups: input nobody asked for, style, and wording the spec does not fix. Fix it now if it is small, with a test that fails first. That fix does not call for another review.
 - Run another round only after fixing a blocker. The new reviewer still works blind, from the whole spec.
@@ -69,8 +69,22 @@ Do not guess at wording the spec does not contain.
 
 Tests run inside the project, with its tooling and configuration. Users do not.
 
-1. Export the committed files to an empty directory, for example with `git archive`, and install only the declared dependencies.
-2. Run the program from that copy exactly as committed. Delete nothing from the copy first: a file you remove is a file you have not tested. Cover one success and one failure for each kind of input.
+1. Export the candidate tree to an empty directory: HEAD plus the files that will be committed, exactly as they will be committed, new, changed and deleted files included, ignored files and every other file left out. In orchestrated execution the files that will be committed are the work unit's file scope; otherwise they are the files you will commit. Install only the declared dependencies. Run it from the project root with `<files to commit>` filled in. It uses a temporary index and leaves the real index alone, and on a failure it removes its temporary directories:
+
+   ```bash
+   ( set -o pipefail; FILES=(<files to commit>) && IDX_DIR= && OUT= && DONE= &&
+     trap '[ -z "$IDX_DIR" ] || rm -rf "${IDX_DIR:?}"; [ -n "$DONE" ] || [ -z "$OUT" ] || rm -rf "${OUT:?}"' EXIT &&
+     { [ "${#FILES[@]}" -gt 0 ] || { echo "no files to commit: list them in FILES" >&2; false; }; } &&
+     IDX_DIR="$(mktemp -d)" && OUT="$(mktemp -d)" &&
+     GIT_INDEX_FILE="$IDX_DIR/index" git read-tree HEAD &&
+     { git diff -z --no-renames --name-only HEAD -- "${FILES[@]}" &&
+       git ls-files -z --others --exclude-standard -- "${FILES[@]}"; } |
+       GIT_INDEX_FILE="$IDX_DIR/index" git update-index -z --add --remove --stdin &&
+     TREE="$(GIT_INDEX_FILE="$IDX_DIR/index" git write-tree)" && git archive "$TREE" | tar -x -C "$OUT" &&
+     DONE=1 && echo "clean copy: $OUT" )
+   ```
+
+2. Run the program from that copy, exactly as it will be committed. Delete nothing from the copy first: a file you remove is a file you have not tested. Cover one success for each kind of input, and one failure when the program has a failure case; record it when none applies.
 3. Use the documented command, and each other way that the project's files offer to install and run it. When a manifest or lock file is present, the tool that reads it must also be able to install the dependencies and start the program.
 4. Read stdout and stderr in full, and check the exit code. A warning that is not the program's own is a defect to trace.
 5. Then make a second copy without the files that the workflow added (test, coverage, lint and agent configuration) and run the same commands. Both copies must print and do the same. If they differ, move the file, complete it or remove it.

@@ -215,7 +215,7 @@ Reviewers come from the host's `review` list. Adapters usable per host with all 
 
 `host` means the orchestrating CLI's own subagents. On a Claude host, Claude (via Task) reviewers are spawned as fresh `roleType("adversarial-reviewer")` instances.
 
-The `--spec-file` holds the whole current spec, word for word, and every earlier spec the project has saved (or their paths in the worktree), oldest first. Leave out your own reading of the spec and any "this is intentional" note. Another review round is worth it only after fixing a blocker (`guides/spec-fidelity.md` in the plugin directory, rule 2).
+The `--spec-file` holds the whole current spec, word for word, and every earlier spec that the project has saved and that governs the behaviour the change touches (or their paths in the worktree), oldest first. Leave out your own reading of the spec and any "this is intentional" note. Another review round is worth it only after fixing a blocker (`guides/spec-fidelity.md` in the plugin directory, rule 2).
 
 Review is invoked via the adapter's `review` command. The orchestrator reads the reviewer's raw log and evaluates it independently -- the adapter never returns a pass/fail verdict.
 

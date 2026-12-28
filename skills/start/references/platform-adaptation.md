@@ -35,9 +35,9 @@ Gemini CLI has experimental sub-agent support. When unavailable:
 
 Codex dispatches subagents with `spawn_agent` (checked with 0.180.0):
 - Review gates and adversarial review run as fresh agents, as on Claude Code
-- Pass `fork_turns="none"` to every reviewer: the default hands it the whole conversation, so it would not be a fresh reader
-- Codex limits how many agents run at once, so larger gates run in waves
-- The tool mapping is in `codex-tools.md`. If a Codex build has no `spawn_agent`, run the gates sequentially in-session against the rubrics
+- Pass `fork_turns="none"` to every reviewer: the default hands it the whole conversation, so it would not be a fresh reader. On the older V1 tools, leave `fork_context` out or set it to false
+- Codex limits how many agents run at once, so larger gates run in waves. On the V1 tools, close each finished agent with `close_agent` before the next wave
+- The tool mapping is in `codex-tools.md`. A Codex build without `spawn_agent` runs the gates one at a time in-session against the rubrics
 
 ### Antigravity (Full Support)
 

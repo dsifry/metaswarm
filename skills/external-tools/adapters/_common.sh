@@ -20,6 +20,10 @@ LOG_DIR="${HOME}/.claude/sessions"
 RAW_LOG_CAP_BYTES=65536
 # First line of every prompt the antigravity and claude adapters send (design Part 1, Isolation).
 ADAPTER_PROMPT_MARKER='[metaswarm adapter run: do not orchestrate]'
+# Review prompts give the spec and rubric first, then this block, then the diff, so the reviewer
+# writes down what it expects before it sees the code (guides/spec-fidelity.md, rule 2).
+XT_EXPECTED_BEHAVIOUR_BLOCK='## Expected behaviour (write it before you read the diff)
+Before you read the diff below, list the behaviour that the specification expects: the result for each rule, what happens on each kind of bad input, and any contradictions. Then read the diff and compare the code with your list. A comment or test that explains a difference does not settle it.'
 # Warnings collected for this run (add_warning / warnings_json). The new adapters put them in the
 # envelope's optional "warnings" key; codex.sh and gemini.sh print them on stderr.
 XT_WARNINGS=()

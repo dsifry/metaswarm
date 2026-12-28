@@ -109,6 +109,16 @@ for f in templates/AGENTS.md templates/AGENTS-append.md skills/setup/templates/A
   fi
 done
 
+# 7c. The V1 tools have no fork_turns: start fresh with fork_context left out or false, and close finished
+#     agents, which hold a slot until closed. A build without spawn_agent runs the gates in-session.
+for f in templates/AGENTS.md templates/AGENTS-append.md skills/setup/templates/AGENTS.md \
+  skills/setup/templates/AGENTS-append.md skills/start/SKILL.md skills/start/references/codex-tools.md \
+  skills/start/references/platform-adaptation.md antigravity/rules/metaswarm.md; do
+  for s in 'fork_context' 'close_agent' 'without `spawn_agent`'; do
+    if grep -qF -- "$s" "$ROOT/$f" 2>/dev/null; then pass "$f has '$s'"; else fail "$f missing '$s'"; fi
+  done
+done
+
 # 8. Symlink creation dry run
 TMP_DIR=$(mktemp -d)
 # bash 3.2 exits with the EXIT trap's status (0) when `set -u` aborts the script,

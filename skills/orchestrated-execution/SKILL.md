@@ -293,7 +293,7 @@ done
 
 6. **Doc snippets.** When the diff adds or edits commands in docs or runbooks a human will paste, run each one on a scratch copy of the input it reads, or in a scratch copy of the project when it reads none; check any that calls a service, sends a request or changes state outside the scratch copy with `bash -n` (placeholders filled in) instead of running it. Record the command, the input, how it was run and the result, and hand the results to the reviewer. A snippet that fails unexpectedly, or does something other than what the doc says, is a VALIDATE failure; a command the doc says refuses passes only when it refuses, except one that gets only `bash -n`: record that its refusal was not run, for the reviewer to check the guard by reading it.
 
-**Clean run.** When the work unit completes something users run, also run it from a clean copy of the project, exactly as committed (rule 4 of [`./guides/spec-fidelity.md`](./guides/spec-fidelity.md)): one success and one failure, reading all of stdout and stderr. Output caused by the workflow's own files is a VALIDATION FAIL.
+**Clean run.** When the work unit completes something users run, also run it from a clean copy of the candidate tree: HEAD plus the files that will be committed (the work unit's changed, new and deleted files in its file scope), exactly as it will be committed, and nothing else (rule 4 of [`./guides/spec-fidelity.md`](./guides/spec-fidelity.md) shows the export): one success, and one failure when the program has a failure case (record it when none applies), reading all of stdout and stderr. Output caused by the workflow's own files is a VALIDATION FAIL.
 
 **Phase 2 outcomes:**
 
@@ -322,7 +322,7 @@ When the host is `antigravity`, bracket this dispatch with the read-only change 
 **Orchestrator actions:**
 
 1. Spawn a **new** review subagent in adversarial mode (role type `roleType("adversarial-reviewer")`)
-2. Pass: the spec verbatim, the DoD items, and the diff command (NOT the coding subagent's self-assessment, and NOT the author's interpretation of unclear parts; see rule 2 of [`./guides/spec-fidelity.md`](./guides/spec-fidelity.md))
+2. Pass: the spec verbatim, the DoD items, and the diff command (NOT the coding subagent's self-assessment, and NOT the author's interpretation of unclear parts; see rule 2 of [`./guides/spec-fidelity.md`](./guides/spec-fidelity.md)). The work unit is not committed yet, so first mark its new files with `git ls-files -z --others --exclude-standard -- <file scope> | xargs -0 sh -c '[ "$#" -eq 0 ] || git add -N -- "$@"' sh`. It marks only the scope's untracked files that exist, skips a scope file that was never created, and runs nothing when there is no new file. The template's `git diff main` then shows the uncommitted changes, new files included
 3. The reviewer checks each DoD item with evidence (file:line references)
 
 **Reviewer spawn template** (role type `roleType("adversarial-reviewer")`):
@@ -343,7 +343,7 @@ ${spec}
 ${dodItems.map((item, i) => `${i+1}. ${item}`).join('\n')}
 
 ## What to Review
-Run: git diff main..HEAD -- ${fileScope.join(' ')}
+Run: git diff main -- ${fileScope.join(' ')}
 
 ## Snippet runs
 ${snippetRuns}
@@ -482,7 +482,7 @@ after each review round (round = 1, 2, ...):
   7. otherwise                           → fix blockers, re-validate, FRESH review
 ```
 
-- **What blocks when there is a written spec.** A finding about behaviour that quotes the statement or example that the program breaks, on an input of a kind the spec describes, is `blocker: yes`: divergence from the written spec is at least major (rule 2 of [`./guides/spec-fidelity.md`](./guides/spec-fidelity.md)). Quoting the spec is never a precondition for blocking: any other critical or major finding with `protects` still blocks under the finding contract. Other findings are follow-ups, and fixing a small one does not call for another round.
+- **What blocks when there is a written spec.** A finding about behaviour that quotes the statement or example that the program breaks, on an input of a kind the spec describes, is `blocker: yes`: divergence from the written spec is at least major (rule 2 of [`./guides/spec-fidelity.md`](./guides/spec-fidelity.md)). When two statements conflict, a quote of the one that rule 1 sets aside does not by itself make a blocker: report the contradiction. Quoting the spec is never a precondition for blocking: any other critical or major finding with `protects` still blocks under the finding contract. Other findings are follow-ups, and fixing a small one does not call for another round.
 - **Single reviewer.** Phase 3 has one reviewer per work unit, so "≥2 independent reviewers" is false. Reviewers of other work units running in parallel don't count.
 - **Overengineering check (line 5).** Signals include repeated review/fix cycles without a new user-visible risk, tests for states the real storage or API cannot produce, and validation growing faster than the feature. Restate the work unit's DoD, re-classify each open blocker, and escalate only if one still names a credible scenario; otherwise downgrade them to follow-ups and commit.
 - **Malformed output.** A FAIL whose findings lack the 6 fields is re-requested once in the contract format, then escalated with the raw output. It is never treated as PASS. A blocker that lacks `needs_user` or `origin` gets one re-request too; if they are still missing they are treated as unknown, which triggers nothing. A review without a `Criteria applied:` line is re-requested once too; if it is still missing, it is accepted and the gap becomes a follow-up, so it never blocks (see the guide).
