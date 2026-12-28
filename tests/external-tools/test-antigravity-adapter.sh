@@ -26,6 +26,7 @@ FAIL=0
 # shellcheck source=tests/external-tools/helpers.sh
 source "$SCRIPT_DIR/helpers.sh"
 ms_neutral_env
+ms_mktemp_in_tmpdir
 unset OPENAI_API_KEY CODEX_API_KEY GEMINI_API_KEY GOOGLE_API_KEY GOOGLE_APPLICATION_CREDENTIALS ANTHROPIC_API_KEY
 unset CLAUDE_PLUGIN_ROOT PLUGIN_ROOT HTTPS_PROXY HTTP_PROXY NO_PROXY SSL_CERT_FILE NODE_EXTRA_CA_CERTS
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
@@ -1024,6 +1025,8 @@ SP="$(stdin_prompt)"
 [ "$(printf '%s\n' "$SP" | head -1)" = "$MARKER" ]; check "the review prompt starts with the adapter marker line" $?
 printf '%s' "$SP" | grep -q '+hi there' && printf '%s' "$SP" | grep -q 'RUBRIC-TOKEN' && printf '%s' "$SP" | grep -q 'SPEC-TOKEN' && printf '%s' "$SP" | grep -q 'TESTOUT-TOKEN'
 check "the review prompt carries the diff, the rubric, the spec and the test output" $?
+[[ "$SP" == *"## Specification"*SPEC-TOKEN*"## Review Rubric"*RUBRIC-TOKEN*"## Expected behaviour"*"before you read the diff"*"## Git Diff"*"+hi there"*"## Test Output"*TESTOUT-TOKEN*"## Instructions"* ]]
+check "the review prompt is blind first: spec, rubric, expected behaviour, then the diff and test output" $?
 printf '%s' "$SP" | grep -qi 'shell and edit tools are unavailable'; check "the review prompt says shell and edit tools are unavailable" $?
 for s in 'severity: critical | major | minor | nit' 'protects:' 'evidence:' 'blocker: yes | no' 'FAIL only if at least one finding has blocker: yes' \
   'theme: <short label>' 'needs_user: yes | no' 'origin: implementation | requirement | assumption' 'assumption: <ledger id' 'criteria_applied'; do

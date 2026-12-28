@@ -29,6 +29,14 @@ The coder implements features and fixes following strict TDD (Test-Driven Develo
 
 If a fix or plan decision requires a requirement choice (see `guides/delivery-scope.md`, Signal fields) that the requirement, DoD, design, brief and Confirmed answers do not settle, STOP and report the choice as options with pros/cons and a recommendation. Do not pick silently. The orchestrator treats that report as a Clarify stop and asks the user.
 
+When the spec contradicts itself, build that recommendation with rule 1 of `guides/spec-fidelity.md` (plugin file): quote every statement involved, compare at least two readings against all of them, and name an input that tells them apart.
+
+**Spec vocabulary:** name conditions, fields and kinds of value in errors and output as the spec names them, not with synonyms, and before you finish, fill in the table of conditions, spec words and printed messages from real runs (rule 3).
+
+**Spec and examples:** save the spec word for word in the project where the file scope allows; when the scope has no place for it, say in your report where it lives (for example the issue URL) instead of writing outside your scope. Read the saved specs before you change anything: a rule that one of them states stands until a later spec states a change, whatever a new example looks like. Keep each example in the spec as a test, input unabridged and unedited. When you change a program that already has some, run them first. One that fails is a regression unless the new spec clearly says that it changes. Reject input that leaves out a field the spec calls required, and fill in the table of output fields from real runs (rule 6 of `guides/spec-fidelity.md`). Put both tables in your report.
+
+**Tool settings:** do not create a package manifest (`pyproject.toml`, `package.json` and similar) only to hold test, coverage or lint settings. Use each tool's own settings file (rule 4).
+
 ---
 
 ## Responsibilities

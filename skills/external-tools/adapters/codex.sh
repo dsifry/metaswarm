@@ -509,15 +509,15 @@ cmd_review() {
   spec_content="$(cat "$XT_SPEC_FILE")"
 
   local review_prompt
+  # Blind first (guides/spec-fidelity.md, rule 2): the spec and rubric come before the diff.
   review_prompt="$(cat <<'PROMPT_TEMPLATE'
 You are a code reviewer. Review the following code changes against the provided rubric and specification.
-
-## Git Diff
 PROMPT_TEMPLATE
 )"
-  review_prompt+=$'\n```diff\n'"${diff_content}"$'\n```\n'
+  review_prompt+=$'\n\n## Specification\n'"${spec_content}"$'\n'
   review_prompt+=$'\n## Review Rubric\n'"${rubric_content}"$'\n'
-  review_prompt+=$'\n## Specification\n'"${spec_content}"$'\n'
+  review_prompt+=$'\n'"${XT_EXPECTED_BEHAVIOUR_BLOCK}"$'\n'
+  review_prompt+=$'\n## Git Diff\n```diff\n'"${diff_content}"$'\n```\n'
   review_prompt+=$'\n## Sandbox limits\nYou run in Codex\'s read-only sandbox: you cannot write files, so tests, builds and linters fail to start. Do not run them and do not report them as unverified; the orchestrator runs the gates itself. Judge the diff and the source.\n'
   review_prompt+="$(cat <<'PROMPT_FOOTER'
 

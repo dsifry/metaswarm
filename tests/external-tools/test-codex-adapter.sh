@@ -27,6 +27,7 @@ FAIL=0
 # shellcheck source=tests/external-tools/helpers.sh
 source "$SCRIPT_DIR/helpers.sh"
 ms_neutral_env
+ms_mktemp_in_tmpdir
 unset OPENAI_API_KEY CODEX_API_KEY CLAUDE_PLUGIN_ROOT PLUGIN_ROOT
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 export LANG=C
@@ -277,6 +278,8 @@ S="$FAKE/log/codex.stdin"
   && grep -qxF -- "--not-a-flag at the start of the spec" "$S" && grep -qF "Spec line SPEC-$MARK" "$S" \
   && [ "$(tail -n 1 "$S" | grep -c '"summary"\.$')" = 1 ]
 check "review stdin holds the whole review prompt (template, diff, rubric, spec, instructions)" "$?"
+[[ "$(cat "$S" 2>/dev/null)" == *"## Specification"*"Spec line SPEC-$MARK"*"## Review Rubric"*"Rubric line RUBRIC-$MARK"*"## Expected behaviour"*"before you read the diff"*"## Git Diff"*"+changed line DIFF-$MARK"*"## Sandbox limits"*"## Instructions"* ]]
+check "review prompt is blind first: spec, rubric, expected behaviour, then the diff" "$?"
 [ "$(cat "$FAKE/log/codex.promptfile" 2>/dev/null)" = "name=prompt.md mode=600 dir=700" ]
 check "review prompt travels from a mode-600 prompt.md in the adapter's mode-700 tmp dir" "$?"
 ran_exec && no_tmp_left

@@ -4,6 +4,7 @@
 # (the enforcement glob is tests/*/test-*.sh).
 #
 #   ms_neutral_env            host-neutral environment (see below)
+#   ms_mktemp_in_tmpdir       makes mktemp honour TMPDIR on macOS (for leftover checks)
 #   findings <jq-path>        jq -r of fixtures/agy/runtime-findings.json
 #   file_mode <path>          octal permission bits, BSD/macOS and GNU
 #   new_repo                  prints the path of a temp git repo with one commit
@@ -19,23 +20,49 @@ MS_FIXTURES="$MS_HELPERS_DIR/fixtures"
 MS_FINDINGS="$MS_FIXTURES/agy/runtime-findings.json"
 
 # ms_neutral_env: results must not depend on the CLI that launched the suite. Unsets every
-# ANTIGRAVITY_*, CLAUDE_CODE_* and CODEX_* variable plus CLAUDECODE, METASWARM_HOST and
-# METASWARM_ADAPTER_RUN, and points HOME, XDG_CONFIG_HOME and XDG_STATE_HOME at fresh temp
-# dirs under MS_NEUTRAL_ROOT (exported; the suite removes it in its EXIT trap). A suite that
-# needs CODEX_HOME sets it after this call.
+# ANTIGRAVITY_*, ANTHROPIC_*, CLAUDE_CODE_* and CODEX_* variable plus CLAUDECODE, METASWARM_HOST
+# and METASWARM_ADAPTER_RUN, and points HOME, XDG_CONFIG_HOME, XDG_STATE_HOME and TMPDIR at fresh
+# temp dirs under MS_NEUTRAL_ROOT (exported; the suite removes it in its EXIT trap). With its own
+# TMPDIR, a "nothing left behind" row does not see files of a suite that runs at the same time.
+# On macOS such a suite also needs ms_mktemp_in_tmpdir, called after this.
+# A suite that needs CODEX_HOME sets it after this call.
 ms_neutral_env() {
   local v
   for v in $(compgen -e); do
     case "$v" in
-      ANTIGRAVITY_* | CLAUDE_CODE_* | CODEX_* | CLAUDECODE | METASWARM_HOST | METASWARM_ADAPTER_RUN) unset "$v" ;;
+      ANTIGRAVITY_* | ANTHROPIC_* | CLAUDE_CODE_* | CODEX_* | CLAUDECODE | METASWARM_HOST | METASWARM_ADAPTER_RUN) unset "$v" ;;
     esac
   done
   MS_NEUTRAL_ROOT="$(mktemp -d)"
-  mkdir -p "$MS_NEUTRAL_ROOT/home" "$MS_NEUTRAL_ROOT/config" "$MS_NEUTRAL_ROOT/state"
+  mkdir -p "$MS_NEUTRAL_ROOT/home" "$MS_NEUTRAL_ROOT/config" "$MS_NEUTRAL_ROOT/state" "$MS_NEUTRAL_ROOT/tmp"
   export MS_NEUTRAL_ROOT
+  export TMPDIR="$MS_NEUTRAL_ROOT/tmp"
   export HOME="$MS_NEUTRAL_ROOT/home"
   export XDG_CONFIG_HOME="$MS_NEUTRAL_ROOT/config"
   export XDG_STATE_HOME="$MS_NEUTRAL_ROOT/state"
+}
+
+# ms_mktemp_in_tmpdir: macOS mktemp ignores TMPDIR, with -t and without a template, so a row that
+# looks for leftovers in TMPDIR would pass without seeing them. This wrapper puts such files in
+# TMPDIR, as GNU mktemp does. It is exported, so bash scripts under test use it too, and it still
+# runs the mktemp that PATH finds. Do not call it in a suite that links tools by `command -v`:
+# that prints a function's name, not a path.
+ms_mktemp_in_tmpdir() {
+  mktemp() {
+    local flags="" name=""
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        -d | -q | -u) flags="$flags $1"; shift ;;
+        -t) name="${2:?mktemp -t needs a template}"; shift 2 ;;
+        *) # a template with its own path, or an option this wrapper does not know
+          # shellcheck disable=SC2086 # flags is a list of single options
+          command mktemp $flags "$@"; return ;;
+      esac
+    done
+    # shellcheck disable=SC2086
+    command mktemp $flags "${TMPDIR:-/tmp}/${name:-tmp.XXXXXXXXXX}"
+  }
+  export -f mktemp
 }
 
 # findings <jq-path>: one recorded runtime fact, raw.

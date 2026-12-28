@@ -99,6 +99,32 @@ for tmpl in AGENTS.md AGENTS-append.md; do
   fi
 done
 
+# 7b. Codex starts reviewers fresh: the rule is where Codex always reads it, and in its tool notes
+for f in templates/AGENTS.md templates/AGENTS-append.md skills/setup/templates/AGENTS.md \
+  skills/setup/templates/AGENTS-append.md skills/start/SKILL.md skills/start/references/codex-tools.md; do
+  if grep -q 'fork_turns="none"' "$ROOT/$f" 2>/dev/null; then
+    pass "$f says to start reviewers fresh"
+  else
+    fail "$f does not say to start reviewers fresh"
+  fi
+done
+
+# 7c. The V1 tools have no fork_turns: start fresh with fork_context left out or false, and close finished
+#     agents, which hold a slot until closed. A build without spawn_agent runs the gates in-session.
+for f in templates/AGENTS.md templates/AGENTS-append.md skills/setup/templates/AGENTS.md \
+  skills/setup/templates/AGENTS-append.md skills/start/SKILL.md skills/start/references/codex-tools.md \
+  skills/start/references/platform-adaptation.md antigravity/rules/metaswarm.md; do
+  for s in 'fork_context' 'close_agent' 'without `spawn_agent`'; do
+    if grep -qF -- "$s" "$ROOT/$f" 2>/dev/null; then pass "$f has '$s'"; else fail "$f missing '$s'"; fi
+  done
+done
+
+# 7d. The agent limit: 6 spawned agents on the V1 tools, 4 concurrent threads per session on V2.
+f=skills/start/references/codex-tools.md
+for s in '6 spawned agents by default' '4 concurrent' 'agent_max_threads'; do
+  if grep -qF -- "$s" "$ROOT/$f" 2>/dev/null; then pass "$f states the limit '$s'"; else fail "$f does not state the limit '$s'"; fi
+done
+
 # 8. Symlink creation dry run
 TMP_DIR=$(mktemp -d)
 # bash 3.2 exits with the EXIT trap's status (0) when `set -u` aborts the script,

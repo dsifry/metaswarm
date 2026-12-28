@@ -85,7 +85,8 @@ done
 # Every command has frontmatter with a description, so plugin installs list it for the model
 # (`claude plugin validate` flags commands without one). The description must be a valid YAML
 # scalar: a plain value can't contain ": " or " #" or start with an indicator character, so
-# such values must be quoted. Ruby's Psych parses the block too when it's available.
+# such values must be quoted. Ruby's Psych parses the block too when it's available; -E sets the
+# encoding, because Ruby otherwise takes it from LANG and fails on non-ASCII text when LANG is unset.
 echo "Command frontmatter"
 FM_CHECK='
   const fs = require("fs");
@@ -115,7 +116,7 @@ for f in "$REPO_ROOT"/commands/*.md; do
     fail "$rel has a valid frontmatter description ($why)"
   fi
   if [ "$HAVE_PSYCH" = 1 ]; then
-    if ruby -rpsych -e 'fm = File.read(ARGV[0])[/\A---\n(.*?)\n---\n/m, 1]; d = Psych.safe_load(fm)["description"]; exit((d.is_a?(String) && !d.strip.empty?) ? 0 : 1)' "$f" 2>/dev/null; then
+    if ruby -EUTF-8:UTF-8 -rpsych -e 'fm = File.read(ARGV[0])[/\A---\n(.*?)\n---\n/m, 1]; d = Psych.safe_load(fm)["description"]; exit((d.is_a?(String) && !d.strip.empty?) ? 0 : 1)' "$f" 2>/dev/null; then
       pass "$rel frontmatter parses as YAML (Psych)"
     else
       fail "$rel frontmatter parses as YAML (Psych)"
