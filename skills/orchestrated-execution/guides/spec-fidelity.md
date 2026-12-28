@@ -79,8 +79,8 @@ Tests run inside the project, with its tooling and configuration. Users do not.
      GIT_INDEX_FILE="$IDX_DIR/index" git read-tree HEAD &&
      { git diff -z --no-renames --name-only HEAD -- "${FILES[@]}" &&
        git ls-files -z --others --exclude-standard -- "${FILES[@]}"; } |
-       GIT_INDEX_FILE="$IDX_DIR/index" git update-index -z --add --remove --stdin &&
-     TREE="$(GIT_INDEX_FILE="$IDX_DIR/index" git write-tree)" && git archive "$TREE" | tar -x -C "$OUT" &&
+       GIT_INDEX_FILE="$IDX_DIR/index" git update-index -z --add --remove --replace --stdin &&
+     GIT_INDEX_FILE="$IDX_DIR/index" git checkout-index -a --prefix="$OUT/" &&
      DONE=1 && echo "clean copy: $OUT" )
    ```
 

@@ -119,6 +119,12 @@ for f in templates/AGENTS.md templates/AGENTS-append.md skills/setup/templates/A
   done
 done
 
+# 7d. The agent limit: 6 spawned agents on the V1 tools, 4 concurrent threads per session on V2.
+f=skills/start/references/codex-tools.md
+for s in '6 spawned agents by default' '4 concurrent' 'agent_max_threads'; do
+  if grep -qF -- "$s" "$ROOT/$f" 2>/dev/null; then pass "$f states the limit '$s'"; else fail "$f does not state the limit '$s'"; fi
+done
+
 # 8. Symlink creation dry run
 TMP_DIR=$(mktemp -d)
 # bash 3.2 exits with the EXIT trap's status (0) when `set -u` aborts the script,

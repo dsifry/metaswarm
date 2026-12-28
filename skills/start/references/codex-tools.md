@@ -28,7 +28,7 @@ Checked with Codex 0.180.0:
 
 - **Metaswarm's workflows ask for subagents.** Where a skill, command or guide dispatches an agent, call `spawn_agent`; do not play the role yourself in-session. A Codex build without `spawn_agent` runs the gates one at a time in-session against the rubrics.
 - **Pass `fork_turns="none"`** for every reviewer and for any other agent that must start fresh. The default, `"all"`, gives the new agent the whole parent conversation, so a blind review would not be blind. The older V1 tools (namespace `multi_agent_v1`) have no `fork_turns`: leave `fork_context` out or set it to false, which starts the agent with only its first message. Put everything the agent needs in `message`: the role file to read, the task, the paths and the spec.
-- **Codex limits how many agents are active at once** (4 by default, the lead included). When a gate has more reviewers than free slots, run them in waves; never drop a reviewer. On the V1 tools a finished agent holds its slot until closed: close it with `close_agent` once you have its result, before the next wave.
+- **Codex limits how many agents are active at once** (on the V1 tools 6 spawned agents by default, `agent_max_threads`; on the V2 tools 4 concurrent threads per session). When a gate has more reviewers than free slots, run them in waves; never drop a reviewer. On the V1 tools a finished agent holds its slot until closed: close it with `close_agent` once you have its result, before the next wave.
 - Wait for results with `wait_agent`, using timeouts of minutes. Do not finish while an agent you need is still running.
 
 ## Role types on this host

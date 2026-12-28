@@ -137,7 +137,7 @@ has "$GUIDE" 'GIT_INDEX_FILE'
 SNIP="$(awk '/leaves the real index alone/{f=1; next} f && /^ *```bash$/{on=1; next} on && /^ *```$/{exit} on' "$GUIDE")"
 SR="$(mktemp -d)"
 ( cd "$SR" && git init -q -b main && git config user.email t@example.invalid && git config user.name t \
-  && printf 'old\n' > kept.txt && printf 'ignored/\n' > .gitignore && git add -A && git commit -qm init \
+  && printf 'old\n' > kept.txt && printf 'ignored/\n' > .gitignore && git add -A && git -c commit.gpgsign=false -c core.hooksPath=/dev/null commit -qm init \
   && printf 'new\n' > kept.txt && printf 'fresh\n' > added.txt && mkdir ignored && printf 'x\n' > ignored/junk.txt ) >/dev/null 2>&1
 BEFORE="$(git -C "$SR" status --porcelain)"
 OUTLINE="$( cd "$SR" && bash -c "${SNIP//<files to commit>/kept.txt added.txt}" 2>&1 )" || true
@@ -193,7 +193,7 @@ hasnt "$OE" 'git add -N -- <file scope>'
 MARK="$(grep -oE '`git ls-files -z --others --exclude-standard -- <file scope> \| [^`]*`' "$OE" | head -1 | tr -d '`' || true)"
 MR="$(mktemp -d)"
 ( cd "$MR" && git init -q -b main && git config user.email t@example.invalid && git config user.name t \
-  && printf 'a\n' > mod.txt && git add -A && git commit -qm init && printf 'b\n' >> mod.txt && printf 'n\n' > 'new file.txt' \
+  && printf 'a\n' > mod.txt && git add -A && git -c commit.gpgsign=false -c core.hooksPath=/dev/null commit -qm init && printf 'b\n' >> mod.txt && printf 'n\n' > 'new file.txt' \
   && printf 'o\n' > outside.txt ) >/dev/null 2>&1
 S1="mod.txt 'new file.txt' never.txt"; S2="mod.txt never.txt"
 m1="$( cd "$MR" && bash -c "${MARK//<file scope>/$S1}" 2>&1 )" && r1=0 || r1=$?
@@ -208,7 +208,7 @@ SNIP="$(awk '/leaves the real index alone/{f=1; next} f && /^ *```bash$/{on=1; n
 SR="$(mktemp -d)"
 ( cd "$SR" && git init -q -b main && git config user.email t@example.invalid && git config user.name t \
   && printf 'old\n' > kept.txt && printf 'gone\n' > gone.txt && printf 'keep\n' > other.txt && printf 's0\n' > staged.txt \
-  && printf 'ignored/\n' > .gitignore && git add -A && git commit -qm init \
+  && printf 'ignored/\n' > .gitignore && git add -A && git -c commit.gpgsign=false -c core.hooksPath=/dev/null commit -qm init \
   && printf 'new\n' > kept.txt && rm gone.txt && printf 'fresh\n' > added.txt && printf 'ita\n' > ita.txt && git add -N ita.txt \
   && printf 's1\n' > staged.txt && git add staged.txt && printf 'stray\n' > stray.txt && printf 'changed\n' > other.txt ) >/dev/null 2>&1
 BEFORE="$(git -C "$SR" status --porcelain)"
@@ -237,6 +237,25 @@ SIMPLE="$(awk '/^### 2\. Simple Task Flow/{on=1} /^### 3\./{on=0} on' commands/s
 if grep -qF 'git add -N -- <new files>' <<<"$SIMPLE" && grep -qF '`git diff main`' <<<"$SIMPLE"; then pass "simple flow names the reviewer's diff command"; else fail "simple flow names no diff command"; fi
 
 echo "Test 15: review-round fixes 3 (PR #167): the scope check is back to its pre-PR text; export cleans up"
+# B4b. A directory replaced by a file exports; export-ignore files are not dropped.
+SNIP="$(awk '/leaves the real index alone/{f=1; next} f && /^ *```bash$/{on=1; next} on && /^ *```$/{exit} on' "$GUIDE")"
+SR="$(mktemp -d)"
+( cd "$SR" && git init -q -b main && git config user.email t@example.invalid && git config user.name t \
+  && mkdir d && printf 'x\n' > d/x && printf 'keep.cfg export-ignore\n' > .gitattributes && printf 'cfg\n' > keep.cfg \
+  && git add -A && git -c commit.gpgsign=false -c core.hooksPath=/dev/null commit -qm init \
+  && rm -r d && printf 'file\n' > d ) >/dev/null 2>&1
+OUTLINE="$( cd "$SR" && bash -c "${SNIP//<files to commit>/d d/x keep.cfg .gitattributes}" 2>&1 )" || true
+CC="$(printf '%s\n' "$OUTLINE" | sed -n 's/^clean copy: //p' | tail -1)"
+if [ -n "$CC" ] && [ -f "$CC/d" ] && [ ! -e "$CC/d/x" ]; then pass "clean copy: a directory replaced by a file exports"
+else fail "directory replaced by a file did not export (output: $OUTLINE)"; fi
+if [ -n "$CC" ] && [ "$(cat "$CC/keep.cfg" 2>/dev/null)" = cfg ]; then pass "clean copy keeps files marked export-ignore"
+else fail "clean copy dropped an export-ignore file (output: $OUTLINE)"; fi
+rm -rf "${SR:?}"
+if [ -n "$CC" ] && [ -d "$CC" ]; then rm -rf "${CC:?}"; fi
+# B6. A failed marking command stops the reviewer from being spawned.
+for f in skills/orchestrated-execution/SKILL.md agents/issue-orchestrator.md skills/start/agents/issue-orchestrator.md; do
+  has "$f" 'If the marking command exits non-zero'
+done
 REVIEWERS=(agents/adversarial-reviewer.md skills/start/agents/adversarial-reviewer.md antigravity/agents/metaswarm-adversarial-reviewer.md)
 RUBRICS=(rubrics/adversarial-review-rubric.md skills/orchestrated-execution/rubrics/adversarial-review-rubric.md skills/start/rubrics/adversarial-review-rubric.md)
 # The reviewer's file-scope step and the rubric's section 4 list a committed unit's files, as before this PR.
