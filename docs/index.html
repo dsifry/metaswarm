@@ -360,6 +360,20 @@
 
     .callout p { margin-bottom: 0; }
 
+    /* Benchmark report card */
+    .report-card { display: grid; grid-template-columns: 1.5fr 1fr; gap: 32px; align-items: center; background: var(--surface); border: 1px solid var(--accent); border-radius: 14px; padding: 26px 28px; color: var(--text); transition: background 0.15s; }
+    .report-card:hover { background: var(--accent-subtle); text-decoration: none; }
+    .report-copy > *, .report-cap { display: block; }
+    .report-eyebrow { font-size: 14px; font-weight: 600; color: var(--accent-fg); margin-bottom: 6px; }
+    .report-title { font-size: 22px; line-height: 1.3; margin-bottom: 10px; }
+    .report-text { font-size: 15px; color: var(--text-muted); margin-bottom: 12px; }
+    .report-more { font-weight: 600; color: var(--accent-fg); }
+    .report-cap { font-size: 13px; color: var(--text-muted); margin-bottom: 10px; }
+    .report-row { display: grid; grid-template-columns: 74px 1fr 46px; gap: 10px; align-items: center; font-size: 14px; margin-bottom: 8px; }
+    .report-row i { display: block; height: 14px; width: var(--w); border-radius: 0 4px 4px 0; background: var(--accent); }
+    .report-row b { text-align: right; }
+    @media (max-width: 640px) { .report-card { grid-template-columns: 1fr; gap: 20px; padding: 20px; } }
+
     /* Footer */
     footer {
       padding: 48px 0;
@@ -373,6 +387,7 @@
 
     .footer-links {
       display: flex;
+      flex-wrap: wrap;
       justify-content: center;
       gap: 24px;
       margin-bottom: 16px;
@@ -415,11 +430,12 @@
 
 <div class="container">
 
-  <nav style="display: flex; align-items: center; gap: 24px; padding: 24px 0; font-size: 14px;">
+  <nav style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; padding: 24px 0; font-size: 14px;">
     <a href="https://github.com/dsifry/metaswarm">GitHub</a>
     <a href="https://github.com/dsifry/metaswarm/blob/main/INSTALL.md">Install</a>
     <a href="https://github.com/dsifry/metaswarm/blob/main/GETTING_STARTED.md">Getting Started</a>
     <a href="https://github.com/dsifry/metaswarm/blob/main/USAGE.md">Usage</a>
+    <a href="benchmark/"><strong>Benchmark</strong></a>
     <button class="theme-toggle" onclick="toggleTheme()" aria-label="Toggle light/dark mode">
       <span id="theme-icon">&#9788;</span>
     </button>
@@ -429,6 +445,24 @@
     <h1><a href="https://github.com/dsifry/metaswarm" style="color: inherit; text-decoration: none;"><span>meta</span>swarm</a></h1>
     <p class="tagline">A self-improving multi-agent orchestration framework for Claude Code, Antigravity, Gemini CLI, and Codex CLI. 31 agents coordinate through the full development lifecycle, from GitHub issue to merged PR, with TDD, cross-model adversarial review, and spec-driven development.</p>
   </header>
+
+  <!-- BENCHMARK REPORT -->
+  <section style="padding: 32px 0; border-bottom: 0;">
+    <a class="report-card" href="benchmark/">
+      <div class="report-copy">
+        <span class="report-eyebrow">Preliminary benchmark report</span>
+        <strong class="report-title">Does metaswarm keep AI-written code maintainable as requirements change?</strong>
+        <span class="report-text">We ran Claude, Codex and DeepSeek with and without it on programs whose requirements keep changing (24 for Claude so far, 36 for the others). All three wrote less tangled code, with no clear change in fully solved checkpoints, at 4 to 10 times the cost. New runs on 0.99.6 are under way.</span>
+        <span class="report-more">Read the full report &rarr;</span>
+      </div>
+      <div class="report-bars">
+        <span class="report-cap">Change in code erosion (lower is better)</span>
+        <span class="report-row"><span>DeepSeek</span><i style="--w: 100%"></i><b>&minus;40%</b></span>
+        <span class="report-row"><span>Claude</span><i style="--w: 87.5%"></i><b>&minus;35%</b></span>
+        <span class="report-row"><span>Codex</span><i style="--w: 22.5%"></i><b>&minus;9%</b></span>
+      </div>
+    </a>
+  </section>
 
   <!-- EXPLAINER FILM -->
   <section id="film" style="padding: 24px 0 8px;">
@@ -997,6 +1031,7 @@ When all work units pass, create a PR.</code></pre>
       <a href="https://github.com/dsifry/metaswarm/blob/main/INSTALL.md">Install</a>
       <a href="https://github.com/dsifry/metaswarm/blob/main/GETTING_STARTED.md">Getting Started</a>
       <a href="https://github.com/dsifry/metaswarm/blob/main/USAGE.md">Usage</a>
+      <a href="benchmark/">Benchmark</a>
       <a href="https://github.com/dsifry/metaswarm/issues">Issues</a>
     </div>
     <p>MIT License. Built by <a href="https://linkedin.com/in/dsifry">Dave Sifry</a>, founder of Technorati, Linuxcare, and Warmstart. Former tech exec at Lyft and Reddit.</p>
