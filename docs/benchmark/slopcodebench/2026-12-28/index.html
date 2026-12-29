@@ -16,6 +16,7 @@ a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}:fo
 h1{font-size:clamp(30px,4.6vw,48px);line-height:1.12;letter-spacing:-.02em;margin:28px 0 14px;max-width:920px;text-wrap:balance}
 h2{font-size:28px;line-height:1.25;letter-spacing:-.01em;margin:72px 0 16px;scroll-margin-top:20px;text-wrap:balance}
 p,ul{margin-bottom:16px}ul{padding-left:24px}li{margin-bottom:8px}p,li{color:var(--muted)}strong{color:var(--text)}.by{font-size:14px;margin-bottom:28px}
+.wip{position:sticky;top:0;z-index:8;background:#f5c542;color:#1f2328;text-align:center;font-size:14px;line-height:1.4;padding:9px 12px 7px}.wip strong{color:inherit;letter-spacing:.06em;margin-right:6px}html{scroll-padding-top:48px}@media(max-width:480px){.wip{font-size:12px}}
 .prelim{border:1px solid var(--border);background:var(--surface);border-radius:12px;padding:16px 20px;margin:0 0 28px;max-width:none}.prelim p{margin:0;font-size:16px;color:var(--text)}.wide td{white-space:nowrap}.wide table{min-width:900px;font-size:14px}
 .lead p{font-size:18px}.lead p strong{font-weight:600}
 code{font:14px "SF Mono",Menlo,Consolas,monospace;background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:1px 5px}
@@ -43,7 +44,7 @@ footer{border-top:1px solid var(--border);margin-top:80px;padding:36px 0 56px;fo
 @media(max-width:760px){.cards{grid-template-columns:1fr}.steps{grid-template-columns:1fr 1fr}figure{padding:18px 16px}h2{margin-top:56px}.wrap{padding:0 18px}.tbl table{min-width:520px}}
 @media(max-width:560px){.maps{grid-template-columns:1fr}}
 @media print{#bar,nav.top,.tabs,.toc{display:none}figure,.card{break-inside:avoid}}
-</style></head><body><div id="bar"></div><div class="wrap">
+</style></head><body><div id="bar"></div><div class="wip" role="status"><strong>PRELIMINARY</strong> New runs under way; numbers may change.</div><div class="wrap">
 <nav class="top"><a href="../../../">&larr; metaswarm</a><a href="https://github.com/dsifry/metaswarm">GitHub</a><a href="https://github.com/dsifry/metaswarm/blob/main/INSTALL.md">Install</a><button class="toggle" aria-label="Toggle light/dark mode"><span id="theme-icon"></span></button></nav>
 <main><h1>Keeping AI-written code maintainable as requirements change: Metaswarm vs vanilla Opus 5.6, Astra 6.3, Neon, and DeepSeek on SlopCodeBench</h1><p class="by">Dave Sifry &middot; December 28, 2026</p><div class="prelim" role="note"><p><strong>Preliminary results.</strong> These come from prerelease versions of Metaswarm 0.99.6, with one full Metaswarm run per model. New runs of all 36 problems on the released 0.99.6 are under way with Claude, Codex and DeepSeek, and one with Antigravity is queued. We will update this report as they finish, whichever way the numbers go.</p></div><div class="hero"><div class="lead">
 <p class="text">AI agents and the latest frontier models can write a working first version of a program. In production the harder part comes later, when requirements change and the agent has to keep extending its own code without breaking it or turning it into a tangle.</p>
