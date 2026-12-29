@@ -1112,7 +1112,7 @@ check "the adapter code never names --bare, plan mode, bypassPermissions or --da
 [ -n "$CODE" ] && ! printf '%s\n' "$CODE" | grep -Eq '(^|[^_[:alnum:]])eval[[:space:]]'; check "the adapter never uses eval" $?
 [ -n "$CODE" ] && ! printf '%s\n' "$A" | grep -q 'external-tools.yaml" *\]\|awk.*external-tools'; check "the adapter does not read external-tools.yaml itself (metaswarm-host.sh config does)" $?
 [ -n "$CODE" ] && ! printf '%s\n' "$A" | grep -Eq '2\.1\.302|RISK_VERSION=|CL_MIN=[0-9"]*[0-9]|CL_MAX_MINOR=[0-9"]*[0-9]|anthropic\)|openai'; check "the adapter does not copy the resolver's version range, risk version or family map" $?
-printf '%s\n' "$A" | grep -qF 'ADAPTER_PROMPT_MARKER'; check "the adapter uses the shared prompt marker" $?
+grep -qF 'ADAPTER_PROMPT_MARKER' <<<"$A"; check "the adapter uses the shared prompt marker" $?
 # One path to the binary: every line that starts claude does so under env -i.
 RUNS="$(printf '%s\n' "$CODE" | grep -F '"$TOOL_CMD"' | grep -v 'command -v' || true)"
 [ -n "$RUNS" ] && [ -z "$(printf '%s\n' "$RUNS" | grep -v 'env -i' || true)" ] && [ "$(printf '%s\n' "$RUNS" | wc -l | tr -d ' ')" = 2 ]
