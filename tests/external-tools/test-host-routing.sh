@@ -66,7 +66,7 @@ j() { printf '%s' "$OUT" | jq -r "$1" 2>/dev/null; }
 one_json_line() {
   [ "$(printf '%s\n' "$OUT" | wc -l | tr -d ' ')" = 1 ] && printf '%s' "$OUT" | jq -e 'type == "object"' >/dev/null 2>&1
 }
-UNKNOWN_WARNING='metaswarm could not detect its host; set METASWARM_HOST or pass --host (claude|codex|antigravity|gemini)'
+UNKNOWN_WARNING='metaswarm could not detect its host; set METASWARM_HOST or pass --host (claude|codex|antigravity|gemini|pi)'
 
 echo "== resolve"
 

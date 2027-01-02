@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **pi is a supported host.** `pi install git:github.com/dsifry/metaswarm` adds the skills, the commands, the session-start context and one `metaswarm-<role>` agent per role (dispatch needs `pi install npm:pi-subagents`). `metaswarm-host.sh` takes the model family from the model pi runs, so an adapter of the same family is never its reviewer.
+
 ## 0.99.6
 
 ### Added

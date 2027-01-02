@@ -58,7 +58,7 @@ keep the round and append the first unused suffix (`_2`, `_3`, ...), for example
 without additional tool calls. Keep Team Mode names unchanged.
 Hosts without task names use the existing calls below.
 
-When the host is `antigravity`, bracket this dispatch with the read-only change check (`skills/start/references/antigravity-tools.md`, steps 1-4).
+When the host is `antigravity` or `pi`, bracket this dispatch with the read-only change check (steps 1-4 in `antigravity-tools.md` or `pi-tools.md` in `skills/start/references/`).
 
 ```typescript
 // Spawn all six agents in parallel for efficiency.

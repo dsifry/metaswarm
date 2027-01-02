@@ -160,6 +160,7 @@ EXEMPT=(
   "templates/todo-management.md: a note format for BEADS, not an ask"
   "skills/setup/templates/todo-management.md: copy of templates/todo-management.md"
   "antigravity/agents/: generated copies of agents/*.md, which Test 5 already covers in their originals"
+  "pi/agents/: generated copies of agents/*.md, which Test 5 already covers in their originals"
 )
 # An entry ending in / exempts every path under that directory; any other entry is an exact path.
 exempt_has() {

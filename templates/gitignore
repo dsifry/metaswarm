@@ -20,3 +20,6 @@ coverage/
 # BEADS execution state (working files for context recovery)
 .beads/context/
 .beads/plans/
+
+# pi-subagents run logs
+.pi/subagents/

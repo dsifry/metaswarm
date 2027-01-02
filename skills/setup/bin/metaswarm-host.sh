@@ -15,7 +15,7 @@
 #   metaswarm-host.sh consent <tool>             in a terminal: shows the statement, asks for the tool name
 #   metaswarm-host.sh reviewers [--config <path>]   {"host","review","implement","excluded","warnings"}
 #
-# --host H (claude|codex|antigravity|gemini) is a global option, accepted before or after the
+# --host H (claude|codex|antigravity|gemini|pi) is a global option, accepted before or after the
 # subcommand. Every subcommand prints exactly one JSON line on stdout and exits 0 (yes / ok) or
 # 1 (no / out of range). A usage or read error exits 2 with a message on stderr and NOTHING on
 # stdout, so a caller that does not get the documented JSON must treat the answer as "no".
@@ -31,7 +31,7 @@ AGY_MAX_MINOR=1.5
 CLAUDE_MIN=2.1.302
 CLAUDE_MAX_MINOR=2.1
 RISK_VERSION=1
-UNKNOWN_HOST_WARNING="metaswarm could not detect its host; set METASWARM_HOST or pass --host (claude|codex|antigravity|gemini)"
+UNKNOWN_HOST_WARNING="metaswarm could not detect its host; set METASWARM_HOST or pass --host (claude|codex|antigravity|gemini|pi)"
 # Environment signals (tests/external-tools/fixtures/agy/runtime-findings.json .host_signals).
 # No Gemini CLI signal is verified, so none is listed; the Gemini instruction files pass --host.
 CODEX_SIGNALS="CODEX_THREAD_ID"
@@ -72,7 +72,7 @@ usage: $MS_SELF [--host H]
        $MS_SELF [--host H] consent --list
        $MS_SELF [--host H] consent <antigravity|claude>     (in a terminal: asks for the tool name)
        $MS_SELF [--host H] reviewers [--config <path>]
-  H and <tool>: claude | codex | antigravity | gemini
+  H and <tool>: claude | codex | antigravity | gemini; H can also be pi
   <key>: adapters.<tool>.enabled | adapters.<tool>.timeout_seconds | adapters.<tool>.allowed_commands |
          adapters.codex.sandbox_mode | adapters.codex.writable_dirs | adapters.codex.sandbox (Codex only) |
          escalation_order | snapshot.watch_ignored | snapshot.exempt
@@ -83,8 +83,19 @@ die_usage() { echo "metaswarm-host.sh: $1" >&2; usage; exit 2; }
 die() { echo "metaswarm-host.sh: $1" >&2; exit 2; }
 
 is_host() {
-  case "$1" in claude | codex | antigravity | gemini) return 0 ;; esac
+  case "$1" in claude | codex | antigravity | gemini | pi) return 0 ;; esac
   return 1
+}
+
+# pi_family: pi runs any model, so the family comes from the model pi reports to its shell. "other" is a
+# model none of the adapters runs (DeepSeek, GLM, ...): every adapter then counts as cross-model.
+pi_family() {
+  case "$(printf '%s/%s' "${PI_PROVIDER:-}" "${PI_MODEL:-}" | tr '[:upper:]' '[:lower:]')" in
+    anthropic/* | *claude*) echo anthropic ;;
+    openai/* | openai-codex/* | *gpt-*) echo openai ;;
+    google*/* | *gemini*) echo google ;;
+    *) echo other ;;
+  esac
 }
 
 # family_of <tool-or-host>: prints the model family; returns 1 for an unknown name.
@@ -93,6 +104,7 @@ family_of() {
     claude) echo anthropic ;;
     codex) echo openai ;;
     antigravity | gemini) echo google ;;
+    pi) pi_family ;;
     *) return 1 ;;
   esac
 }
@@ -121,7 +133,7 @@ cmd_resolve() {
   if [ -n "$env_host" ]; then
     if is_host "$env_host"; then env_valid=1; else
       # The value is not echoed: it is whatever the environment held.
-      w2="METASWARM_HOST is not one of claude|codex|antigravity|gemini; ignored"
+      w2="METASWARM_HOST is not one of claude|codex|antigravity|gemini|pi; ignored"
     fi
   fi
   # 1. ANTIGRAVITY_AGENT wins: AGENTS.md is shared with Codex and Claude variables leak into nested hosts.
@@ -138,6 +150,8 @@ cmd_resolve() {
   if [ -n "$OPT_HOST" ]; then emit_with_warnings "$OPT_HOST" flag "" ""; return 0; fi
   if [ "$env_valid" = 1 ]; then emit_with_warnings "$env_host" env:METASWARM_HOST "" ""; return 0; fi
   # 3. Other environment signals.
+  # pi first: it marks its own process, and it inherits the variables of a host that started it.
+  if [ "${PI_CODING_AGENT:-}" = true ]; then emit_with_warnings pi env:PI_CODING_AGENT "" "$w2"; return 0; fi
   # shellcheck disable=SC2086  # word-split the signal lists on purpose
   if [ -n "$CODEX_SIGNALS" ] && first_set $CODEX_SIGNALS; then emit_with_warnings codex env:CODEX "" "$w2"; return 0; fi
   # shellcheck disable=SC2086
@@ -1030,7 +1044,7 @@ main() {
     case "$1" in
       --host)
         [ "$#" -ge 2 ] || die_usage "--host needs a value"
-        is_host "$2" || die_usage "--host must be one of claude|codex|antigravity|gemini"
+        is_host "$2" || die_usage "--host must be one of claude|codex|antigravity|gemini|pi"
         OPT_HOST="$2"; shift 2 ;;
       --config)
         [ "$#" -ge 2 ] || die_usage "--config needs a path"
