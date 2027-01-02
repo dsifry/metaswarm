@@ -249,6 +249,7 @@ This means the knowledge base can grow to hundreds or thousands of entries witho
 | Antigravity (`agy`) | Plugin (`agy plugin install`) | `/start-task`, `/setup`, etc. |
 | [Gemini CLI](https://github.com/google-gemini/gemini-cli) | Extension (`gemini extensions install`) | `/metaswarm:start-task`, etc. |
 | [Codex CLI](https://github.com/openai/codex) | Plugin marketplace | `$start`, `$setup`, etc. |
+| [pi](https://pi.dev) | Package (`pi install git:github.com/dsifry/metaswarm` and `pi install npm:pi-subagents`) | `/start-task`, `/setup`, etc. |
 
 ## Requirements
 

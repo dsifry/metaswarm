@@ -38,7 +38,7 @@ This skill auto-activates when:
 
 Each reviewer is a fresh `Task()` instance with read-only access to the codebase. Reviewers report every finding in the 6-field contract (`title`, `description`, `severity`, `protects`, `evidence`, `blocker`) plus the signal fields (`theme` on every finding; `needs_user`, `origin` and `assumption` on blockers) from `./guides/delivery-scope.md`, and return PASS/FAIL: FAIL only if at least one finding has `blocker: yes`.
 
-When the host is `antigravity`, bracket this dispatch with the read-only change check (`skills/start/references/antigravity-tools.md`, steps 1-4).
+When the host is `antigravity` or `pi`, bracket this dispatch with the read-only change check (steps 1-4 in `antigravity-tools.md` or `pi-tools.md` in `skills/start/references/`).
 
 **Reading the check tables.** The tables below keep their wording and map onto the contract:
 

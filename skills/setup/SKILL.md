@@ -57,8 +57,9 @@ Where:
   - jest/npm → `"npx jest --coverage"`
   - go → `"go run .metaswarm/go-coverage-gate.go"` (`go test` has no threshold flag; the script writes this gate program, which runs `go test -coverprofile=coverage.out ./...` and fails below the thresholds in `.coverage-thresholds.json`)
   - cargo → `"cargo tarpaulin --fail-under <threshold>"`
-- `<platform>` is `codex`, `claude`, `gemini`, `antigravity`, or `all`. Prefer:
+- `<platform>` is `codex`, `claude`, `gemini`, `antigravity`, `pi`, or `all`. Prefer:
   - `antigravity` when running in Antigravity (`ANTIGRAVITY_AGENT` is set). Check this first, before the others: `agy` shares `AGENTS.md` with Codex, and Claude or Codex variables can leak into a nested `agy` session
+  - `pi` when running in pi (`PI_CODING_AGENT` is `true`). Check this second: pi inherits the variables of a host that started it
   - `codex` when running in Codex (`PLUGIN_ROOT` or `CODEX_HOME` is present, or the user invoked `$setup`)
   - `claude` when running in Claude Code (`CLAUDE_PLUGIN_ROOT` is present, or the setup skill was invoked there)
   - `gemini` when running in Gemini (`extensionPath` is present, or the setup skill was invoked there)
@@ -66,7 +67,7 @@ Where:
 - `--reconfigure`: always pass it from interactive setup, so the user's answers apply even when `.coverage-thresholds.json` already exists (a re-run, or a first run after `npx metaswarm setup` copied the template). It updates the thresholds, a `--cov-fail-under`/`--fail-under` value in `enforcement.command` and an old bare `go test` command, and keeps every other setting. Only the session hook's self-heal omits it, so a silent background run never changes the file.
 
 The script handles:
-1. **Instruction file** — `AGENTS.md` for Codex, `CLAUDE.md` for Claude, `GEMINI.md` for Gemini; appends metaswarm section (or writes new), skips if already present. For Antigravity it is the shared `AGENTS.md`: the script adds the `## metaswarm on Antigravity` section when the file lacks it, even if the file already has the Codex metaswarm section, and leaves the Codex text as it is
+1. **Instruction file** — `AGENTS.md` for Codex, `CLAUDE.md` for Claude, `GEMINI.md` for Gemini; appends metaswarm section (or writes new), skips if already present. For Antigravity it is the shared `AGENTS.md`: the script adds the `## metaswarm on Antigravity` section when the file lacks it, even if the file already has the Codex metaswarm section, and leaves the Codex text as it is. pi works the same way with `## metaswarm on pi`
 2. **`.coverage-thresholds.json`** — writes at project root with correct thresholds and command (with `--reconfigure`, updates an existing one). For Go it also writes `.metaswarm/go-coverage-gate.go`
 3. **Claude command shims** — for Claude/all only, writes `.claude/commands/start-task.md`, `prime.md`, `review-design.md`, `self-reflect.md`, `pr-shepherd.md`, `brainstorm.md`
 
@@ -652,6 +653,7 @@ Before saying "setup complete", run this Bash command to verify the 3 mandatory 
 
 ```bash
 platform="${ANTIGRAVITY_AGENT:+antigravity}"   # first: agy shares AGENTS.md with Codex, and other hosts' variables leak into it
+[ -z "$platform" ] && [ "${PI_CODING_AGENT:-}" = true ] && platform=pi
 platform="${platform:-${METASWARM_PLATFORM:-${CLAUDE_PLUGIN_ROOT:+claude}}}"
 platform="${platform:-${extensionPath:+gemini}}"
 platform="${platform:-${CODEX_HOME:+codex}}"
@@ -661,12 +663,15 @@ case "$platform" in
   claude) instruction_file="CLAUDE.md" ;;
   gemini) instruction_file="GEMINI.md" ;;
   codex) instruction_file="AGENTS.md" ;;
-  antigravity) instruction_file="AGENTS.md" ;;
+  antigravity | pi) instruction_file="AGENTS.md" ;;
   *) echo "UNKNOWN PLATFORM: $platform"; exit 1 ;;
 esac
 echo "$instruction_file:"; grep -c "metaswarm" "$instruction_file" 2>/dev/null || echo "MISSING"
 if [ "$platform" = "antigravity" ]; then
   echo "antigravity section:"; grep -c "metaswarm on Antigravity" "$instruction_file" 2>/dev/null || echo "MISSING"
+fi
+if [ "$platform" = "pi" ]; then
+  echo "pi section:"; grep -c "metaswarm on pi" "$instruction_file" 2>/dev/null || echo "MISSING"
 fi
 echo "coverage:"; ls .coverage-thresholds.json 2>/dev/null || echo "MISSING"
 if [ "$platform" = "claude" ]; then

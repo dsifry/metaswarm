@@ -26,8 +26,8 @@
 #             a staged change, and every file under each snapshot.watch_ignored
 #             path. Ignored files are not checked anywhere else. A tracked file that carries an
 #             index flag which hides it from git status (assume-unchanged, skip-worktree) is
-#             recorded with the flag and its content. .beads/ and snapshot.exempt paths are never
-#             checked. The two settings are read from the MAIN checkout's
+#             recorded with the flag and its content. .beads/, .pi/subagents/ (run logs)
+#             and snapshot.exempt paths are never checked. The two settings are read from the MAIN checkout's
 #             .metaswarm/external-tools.yaml through metaswarm-host.sh config, and their values
 #             are part of the hash, so a setting changed during the review is itself a change.
 #   git meta  in the common git directory: config (and the values it includes), every file
@@ -179,10 +179,11 @@ hash_files() {
 
 EXEMPT=()
 WATCH=()
-# is_exempt <worktree-relative path>: under .beads/ or a snapshot.exempt path (literal match).
+# is_exempt <worktree-relative path>: under .beads/, .pi/subagents/ (pi-subagents writes its run logs
+# there while a reviewer runs) or a snapshot.exempt path (literal match).
 is_exempt() {
   local p="$1" e
-  case "$p" in .beads | .beads/*) return 0 ;; esac
+  case "$p" in .beads | .beads/* | .pi/subagents | .pi/subagents/*) return 0 ;; esac
   for e in ${EXEMPT[@]+"${EXEMPT[@]}"}; do
     case "$p" in "$e" | "$e"/*) return 0 ;; esac
   done

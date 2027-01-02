@@ -231,7 +231,7 @@ P="$TMP/m-notmpl"; mkdir -p "$P"; cp "$ROOT/templates/AGENTS-append.md" "$P/AGEN
 OUT="$(PATH="$TOOLS" bash "$PR2/lib/setup-mandatory-files.sh" "$P" 100 "x" --platform antigravity 2>&1)"
 [ "$(jget .status)" = errors ] && jget '.errors[]' | grep -q 'AGENTS-antigravity-append.md'
 check "a missing Antigravity template is reported as an error" $?
-grep -q -- '--platform claude|codex|gemini|antigravity|all' "$MANDATORY"
+grep -q -- '--platform claude|codex|gemini|antigravity|pi|all' "$MANDATORY"
 check "the script's usage names antigravity" $?
 
 echo "Test 4: consent wiring in the setup skill (content)"
@@ -281,9 +281,9 @@ grep -qF 'Codex/Antigravity/Claude' "$SETUP_SKILL" && ! grep -qF 'Codex/Gemini' 
 check "setup question 2 is reworded Codex/Antigravity/Claude" $?
 grep -qF 'refresh-antigravity --if-template' "$SETUP_SKILL" && grep -qF 'stale-antigravity' "$SETUP_SKILL"
 check "setup runs refresh-antigravity --if-template / stale-antigravity beside the Codex steps" $?
-grep -qE 'antigravity\) instruction_file="AGENTS.md"' "$SETUP_SKILL"
+grep -qE 'antigravity \| pi\) instruction_file="AGENTS.md"' "$SETUP_SKILL"
 check "setup final verification maps antigravity to AGENTS.md" $?
-grep -qE '`codex`, `claude`, `gemini`, `antigravity`,? or `all`' "$SETUP_SKILL"
+grep -qE '`codex`, `claude`, `gemini`, `antigravity`, `pi`,? or `all`' "$SETUP_SKILL"
 check "setup platform list adds antigravity" $?
 
 echo "Test 5: the consent decision request (four carriers)"

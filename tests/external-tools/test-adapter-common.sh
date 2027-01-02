@@ -340,7 +340,7 @@ RC=0; OUT="$(cd "$TMP_BASE" && PATH="$JQBIN:/usr/bin:/bin" bash -c 'source "$COP
 cm 'parse_args --host codex; host_family; printf " %s %s %s" "$XT_HOST_NAME" "$XT_HOST_FAMILY" "$(warnings_json)"'
 [ "$OUT" = "openai codex openai []" ]; check "host_family prints the family and records the host (no warning for a known host)" "$?"
 cm 'parse_args; host_family >/dev/null; printf "%s|%s|%s" "$XT_HOST_NAME" "$XT_HOST_FAMILY" "$(warnings_json | jq -r ".[0]")"'
-[ "$OUT" = "unknown|anthropic|metaswarm could not detect its host; set METASWARM_HOST or pass --host (claude|codex|antigravity|gemini)" ]
+[ "$OUT" = "unknown|anthropic|metaswarm could not detect its host; set METASWARM_HOST or pass --host (claude|codex|antigravity|gemini|pi)" ]
 check "host_family on an undetected host: anthropic plus the resolver's warning in XT_WARNINGS" "$?"
 RC=0; OUT="$(cd "$TMP_BASE" && PATH="$JQBIN:/usr/bin:/bin" bash -c 'source "$COPYC"; parse_args --host codex; host_family; printf "|%s|" "$XT_HOST_NAME"; warnings_json | jq -r "length"' 2>/dev/null)" || RC=$?
 [ "$OUT" = "anthropic|unknown|1" ]; check "host_family with the resolver missing: anthropic, host unknown, one warning" "$?"

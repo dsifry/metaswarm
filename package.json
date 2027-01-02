@@ -23,11 +23,26 @@
     "rules.json",
     "agents.json",
     "antigravity/",
+    "pi/",
+    "hooks/",
     "ORCHESTRATION.md",
     "AGENTS.md",
     "GEMINI.md",
     "gemini-extension.json"
   ],
+  "pi": {
+    "extensions": [
+      "./pi/extension.mjs"
+    ],
+    "skills": [
+      "./skills"
+    ],
+    "subagents": {
+      "agents": [
+        "./pi/agents"
+      ]
+    }
+  },
   "keywords": [
     "claude-code",
     "codex-cli",
@@ -35,7 +50,8 @@
     "agents",
     "orchestration",
     "tdd",
-    "beads"
+    "beads",
+    "pi-package"
   ],
   "license": "MIT",
   "repository": {

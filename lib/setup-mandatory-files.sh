@@ -3,14 +3,14 @@
 # Writes the 3 mandatory setup files that the agent keeps skipping.
 # Called by the setup skill after detection and user questions.
 #
-# Usage: setup-mandatory-files.sh <project-dir> <coverage-threshold> <coverage-command> [--platform claude|codex|gemini|antigravity|all] [--reconfigure]
+# Usage: setup-mandatory-files.sh <project-dir> <coverage-threshold> <coverage-command> [--platform claude|codex|gemini|antigravity|pi|all] [--reconfigure]
 #
 # Arguments:
 #   project-dir       - Project root directory
 #   coverage-threshold - Coverage percentage (e.g., 100)
 #   coverage-command   - Coverage enforcement command (e.g., "pytest --cov --cov-fail-under=100")
-#   --platform        - Target platform(s): claude (default), codex, gemini, antigravity, or all.
-#                       antigravity shares AGENTS.md with codex and adds its own section to it.
+#   --platform        - Target platform(s): claude (default), codex, gemini, antigravity, pi, or all.
+#                       antigravity and pi share AGENTS.md with codex and add their own section to it.
 #   --reconfigure     - Explicit setup re-run: update an existing .coverage-thresholds.json
 #                       to the new threshold (other settings kept). Without it an existing
 #                       file is never changed (the session hook's self-heal omits it).
@@ -21,7 +21,7 @@
 
 set -euo pipefail
 
-PROJECT_DIR="${1:?Usage: setup-mandatory-files.sh <project-dir> <coverage-threshold> <coverage-command> [--platform claude|codex|gemini|antigravity|all]}"
+PROJECT_DIR="${1:?Usage: setup-mandatory-files.sh <project-dir> <coverage-threshold> <coverage-command> [--platform claude|codex|gemini|antigravity|pi|all]}"
 COVERAGE_THRESHOLD="${2:?Missing coverage threshold}"
 COVERAGE_COMMAND="${3:?Missing coverage command}"
 
@@ -33,7 +33,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --platform)
       if [ $# -lt 2 ]; then
-        echo "Error: --platform requires a value (claude, codex, gemini, antigravity, or all)" >&2
+        echo "Error: --platform requires a value (claude, codex, gemini, antigravity, pi, or all)" >&2
         exit 1
       fi
       PLATFORM="$2"; shift 2 ;;
@@ -112,6 +112,10 @@ write_antigravity_section() {
   write_instruction_file "Antigravity" "AGENTS.md" "$TEMPLATE_DIR/AGENTS-antigravity-append.md" "$TEMPLATE_DIR/AGENTS.md" "$ANTIGRAVITY_MARKER"
 }
 
+write_pi_section() {
+  write_instruction_file "pi" "AGENTS.md" "$TEMPLATE_DIR/AGENTS-pi-append.md" "$TEMPLATE_DIR/AGENTS.md" "metaswarm on pi"
+}
+
 # --- File 1: Instruction file(s) based on platform ---
 case "$PLATFORM" in
   claude)
@@ -126,14 +130,18 @@ case "$PLATFORM" in
   antigravity)
     write_antigravity_section
     ;;
+  pi)
+    write_pi_section
+    ;;
   all)
     write_instruction_file "claude" "CLAUDE.md" "$TEMPLATE_DIR/CLAUDE-append.md" "$TEMPLATE_DIR/CLAUDE.md"
     write_instruction_file "codex" "AGENTS.md" "$TEMPLATE_DIR/AGENTS-append.md" "$TEMPLATE_DIR/AGENTS.md"
     write_instruction_file "gemini" "GEMINI.md" "$TEMPLATE_DIR/GEMINI-append.md" "$TEMPLATE_DIR/GEMINI.md"
     write_antigravity_section
+    write_pi_section
     ;;
   *)
-    errors+=("Unknown platform: $PLATFORM (expected: claude, codex, gemini, antigravity, or all)")
+    errors+=("Unknown platform: $PLATFORM (expected: claude, codex, gemini, antigravity, pi, or all)")
     ;;
 esac
 

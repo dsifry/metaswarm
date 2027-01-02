@@ -137,7 +137,7 @@ done
 echo "  INFO: skills over 23,000 body bytes:$near"
 
 echo "Test 5: bracket lines and the five-file content test"
-LINE='When the host is `antigravity`, bracket this dispatch with the read-only change check (`skills/start/references/antigravity-tools.md`, steps 1-4).'
+LINE='When the host is `antigravity` or `pi`, bracket this dispatch with the read-only change check (steps 1-4 in `antigravity-tools.md` or `pi-tools.md` in `skills/start/references/`).'
 bad=""
 for nm in design-review-gate plan-review-gate orchestrated-execution; do
   c="$(grep -cxF -- "$LINE" "$ROOT/skills/$nm/SKILL.md")"

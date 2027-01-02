@@ -16,9 +16,10 @@ METASWARM_PLATFORM="${METASWARM_PLATFORM:-}"
 # PLUGIN_ROOT, which must not be taken as Codex.
 for hook_arg in "$@"; do
   [ "$hook_arg" = "--antigravity" ] && METASWARM_PLATFORM="antigravity"
+  [ "$hook_arg" = "--pi" ] && METASWARM_PLATFORM="pi" # run by pi/extension.mjs with cwd = the project
 done
-# On agy the plugin root is the copy this hook runs from: variables agy inherits can name another host's copy.
-[ "$METASWARM_PLATFORM" = "antigravity" ] && PLUGIN_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+# On agy and pi the plugin root is the copy this hook runs from: variables they inherit can name another host's copy.
+{ [ "$METASWARM_PLATFORM" = "antigravity" ] || [ "$METASWARM_PLATFORM" = "pi" ]; } && PLUGIN_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 if [ -z "$METASWARM_PLATFORM" ]; then
   if [ -n "${CLAUDE_PLUGIN_ROOT:-}" ]; then
     METASWARM_PLATFORM="claude"
@@ -121,7 +122,7 @@ if [ "$new_project" = false ] && [ "$legacy_install" = false ]; then
   case "$METASWARM_PLATFORM" in
     codex) instruction_file="AGENTS.md" ;;
     gemini) instruction_file="GEMINI.md" ;;
-    antigravity) instruction_file="AGENTS.md" ;;
+    antigravity | pi) instruction_file="AGENTS.md" ;;
     *) instruction_file="CLAUDE.md" ;;
   esac
 
@@ -183,7 +184,7 @@ setup_cmd='$setup'
 start_cmd='$start'
 migrate_cmd='$migrate'
 case "$METASWARM_PLATFORM" in
-  claude|antigravity)
+  claude|antigravity|pi)
     setup_cmd='/setup'
     start_cmd='/start-task'
     migrate_cmd='/migrate'
